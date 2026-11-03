@@ -160,8 +160,12 @@ export async function omc({ days, omcDir, options = {} }) {
     // then names every property and edge the new schema no longer accepts, instead of
     // surfacing as a thrown error partway through or a silently missing relationship.
     const check = checkMappings({ mappings: omcMappings, options });
-    if (!check.valid) {
-        const problems = check.problems.map((p) => `  ${p.kind}: ${p.where} — ${p.detail}`);
+    // omc-util warns of a property or edge its own builder would skip; this pipeline has its own
+    // builder, so here they are still refusals.
+    const SKIPPED = new Set(['unknownProperty', 'edgeNotAllowed', 'unknownEdgeTarget']);
+    const unknown = check.warnings.filter((w) => SKIPPED.has(w.kind));
+    if (!check.valid || unknown.length) {
+        const problems = [...check.problems, ...unknown].map((p) => `  ${p.kind}: ${p.where} — ${p.detail}`);
         throw new Error([`Mappings do not fit ${check.schemaVersion}:`, ...problems].join('\n'));
     }
 
