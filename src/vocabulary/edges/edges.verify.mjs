@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 
 import { checkEdges, namesNow } from './check.js';
 import { classIndex, className } from './classes.js';
+import { edgeTable, propertyTables } from './docTables.js';
 import { toEdgeDocument } from './generators/document.js';
 import { toEdgeDefinitions } from './generators/json.js';
 import { toEdgeMarkdown } from './generators/markdown.js';
@@ -744,6 +745,41 @@ check('an exclusion the spread no longer reaches is reported, not refused once s
     const result = validateEdge(stale, spreadValidation([]), stale);
     assert.equal(result.ok, true);
     assert.equal(result.warnings.length, 1);
+});
+
+check('a class\'s members are what it holds, not its subclasses', () => {
+    assert.deepEqual(cls('c:asset').members.map((one) => [one.id, one.kind]), [['c:prov', 'record'], ['c:function', 'record']]);
+    const [slot] = cls('c:participant').members;
+    assert.deepEqual([slot.kind, slot.holds.map((one) => one.id)], ['slot', ['c:role']]);
+});
+
+check('doc tables: properties cover the class and its subclasses, each with its superclasses', () => {
+    const blocks = propertyTables({ index, edges: [], id: 'c:structure' });
+    assert.deepEqual(blocks.map((block) => block.class.id), ['c:structure', 'c:digital']);
+    assert.deepEqual(blocks[1].supers.map((one) => one.id), ['c:structure']);
+    assert.deepEqual(blocks[0].rows.map((row) => [row.attribute, row.kind]), [['Provenance', 'record']]);
+});
+
+check('doc tables: an edge is written from each end, with the direction answering it', () => {
+    const edges = [edgeOf('e:1', 'c:character', 'c:realization')];
+    assert.deepEqual(edgeTable({ index, edges, id: 'c:character' }).map((row) => [row.domain.id, row.out, row.back, row.range.label]),
+        [['c:character', 'realizedBy', 'realizes', 'Realization']]);
+    assert.deepEqual(edgeTable({ index, edges, id: 'c:realization' }).map((row) => [row.out, row.back, row.range.label]),
+        [['realizes', 'realizedBy', 'Character']]);
+});
+
+check('doc tables: an intrinsic direction is a property of the class holding it, and an edge at the other end', () => {
+    const edge = edgeOf('e:13', 'c:character', 'c:realization');
+    edge.forward.names.placement = { value: 'property', override: null };
+    assert.deepEqual(edgeTable({ index, edges: [edge], id: 'c:character' }), []);
+    const [block] = propertyTables({ index, edges: [edge], id: 'c:character' });
+    assert.deepEqual(block.rows.map((row) => [row.attribute, row.type]), [['realizedBy→', 'Realization']]);
+    assert.deepEqual(edgeTable({ index, edges: [edge], id: 'c:realization' }).map((row) => [row.out, row.back]), [['realizes', 'realizedBy']]);
+});
+
+check('doc tables: a term that is not a class has no tables', () => {
+    assert.equal(propertyTables({ index, edges: [], id: 'c:audio' }), null);
+    assert.equal(edgeTable({ index, edges: [], id: 'c:audio' }), null);
 });
 
 console.log(`edges.verify: ${passed} checks passed`);

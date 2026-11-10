@@ -11,6 +11,7 @@
 
 import express from 'express';
 
+import { edgeTable, propertyTables } from '../vocabulary/edges/docTables.js';
 import { edgeFormats, generateEdges, isEdgeFormat } from '../vocabulary/edges/generators/index.js';
 import { describeEdgeProblem } from '../vocabulary/edges/problems.js';
 import {
@@ -84,6 +85,32 @@ router.get('/edge-classes', authenticated, async (req, res, next) => {
             qualifiers: index.qualifiers,
             problems: index.problems,
         });
+    } catch (err) {
+        next(err);
+    }
+});
+
+/**
+ * A class's properties or edges as table rows, for the Doc Editor (`docTables.js`).
+ *
+ * `?view=properties` or `?view=edges`. **404 when the id is not a class in the entity structure**, so
+ * a document citing one shows it as a problem.
+ */
+router.get('/doc-tables/:id', authenticated, async (req, res, next) => {
+    try {
+        const view = req.query.view;
+        if (view !== 'properties' && view !== 'edges') {
+            res.status(400).json({ message: 'view must be properties or edges' });
+            return;
+        }
+        const [{ index }, edges] = await Promise.all([loadEdgeContext(), listEdges({ status: statusFrom(req.query) })]);
+        const build = view === 'edges' ? edgeTable : propertyTables;
+        const rows = build({ index, edges, id: req.params.id });
+        if (!rows) {
+            res.status(404).json({ message: `Not a class in the entity structure: ${req.params.id}` });
+            return;
+        }
+        res.json({ view, id: req.params.id, rows });
     } catch (err) {
         next(err);
     }

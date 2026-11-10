@@ -82,6 +82,18 @@ export const className = ((label) => String(label ?? '')
  * @property {number} placements
  * @property {string|null} jsonTerm - The class this one projects to in OMC-JSON
  * @property {string|null} jsonType - That class's OMC-JSON entityType
+ * @property {ClassMember[]} members - What it holds, in the view's order; its subclasses are not members
+ */
+
+/**
+ * @typedef {object} ClassMember
+ * @property {string} id - The term id
+ * @property {string} label
+ * @property {string|null} definition
+ * @property {'field'|'record'|'slot'|'member'} kind - A field carries a datatype; a record is attached;
+ *   a slot names a relationship and `holds` the records it reaches; anything else is a member
+ * @property {string} [datatype] - A field's datatype tag
+ * @property {Array<{id: string, label: string}>} [holds] - A slot's records
  */
 
 /**
@@ -246,6 +258,24 @@ export function classIndex(doc, settings = {}) {
         // about what the class projects to in OMC-JSON, `ambiguousProjection` says so below.
         entry.supers = [...supers];
         classes.set(entry.id, entry);
+    });
+
+    // What each class holds, in the view's order: the placements written directly under it that are
+    // not its subclasses. Read by the same predicates as the classes above.
+    const placedUnder = new Map();
+    nodes.forEach((node) => {
+        if (node.parent) placedUnder.set(node.parent, [...(placedUnder.get(node.parent) ?? []), node]);
+    });
+    const memberOf = ((node) => {
+        const base = { id: node.term.id, label: node.term.label, definition: node.term.definition ?? null };
+        if (isSlot(node)) return { ...base, kind: 'slot', holds: kids(node).map((child) => ({ id: child.id, label: child.label })) };
+        if (isDatatype(node)) return { ...base, kind: 'field', datatype: node.tags.find((tag) => DATATYPE_TAGS.includes(tag)) };
+        if (isAttached(node) || has(node, 'record')) return { ...base, kind: 'record' };
+        if (node.kind === 'class') return null;
+        return { ...base, kind: 'member' };
+    });
+    classes.forEach((entry) => {
+        entry.members = (placedUnder.get(canonical.get(entry.id)) ?? []).map(memberOf).filter(Boolean);
     });
 
     // Every superclass, nearest first, breadth-first so a nearer one is always listed before a farther.
