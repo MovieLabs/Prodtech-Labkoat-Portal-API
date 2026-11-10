@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 
 import { checkEdges, namesNow } from './check.js';
 import { classIndex, className } from './classes.js';
-import { edgeTable, propertyTables } from './docTables.js';
+import { edgeTable, propertyTable } from './docTables.js';
 import { toEdgeDocument } from './generators/document.js';
 import { toEdgeDefinitions } from './generators/json.js';
 import { toEdgeMarkdown } from './generators/markdown.js';
@@ -753,11 +753,10 @@ check('a class\'s members are what it holds, not its subclasses', () => {
     assert.deepEqual([slot.kind, slot.holds.map((one) => one.id)], ['slot', ['c:role']]);
 });
 
-check('doc tables: properties cover the class and its subclasses, each with its superclasses', () => {
-    const blocks = propertyTables({ index, edges: [], id: 'c:structure' });
-    assert.deepEqual(blocks.map((block) => block.class.id), ['c:structure', 'c:digital']);
-    assert.deepEqual(blocks[1].supers.map((one) => one.id), ['c:structure']);
-    assert.deepEqual(blocks[0].rows.map((row) => [row.attribute, row.kind]), [['Provenance', 'record']]);
+check('doc tables: properties cover the one class, saying what it subclasses', () => {
+    const table = propertyTable({ index, edges: [], id: 'c:structure' });
+    assert.deepEqual(table.rows.map((row) => [row.attribute, row.kind]), [['Provenance', 'record']]);
+    assert.deepEqual(propertyTable({ index, edges: [], id: 'c:digital' }).supers.map((one) => one.id), ['c:structure']);
 });
 
 check('doc tables: an edge is written from each end, with the direction answering it', () => {
@@ -772,13 +771,13 @@ check('doc tables: an intrinsic direction is a property of the class holding it,
     const edge = edgeOf('e:13', 'c:character', 'c:realization');
     edge.forward.names.placement = { value: 'property', override: null };
     assert.deepEqual(edgeTable({ index, edges: [edge], id: 'c:character' }), []);
-    const [block] = propertyTables({ index, edges: [edge], id: 'c:character' });
+    const block = propertyTable({ index, edges: [edge], id: 'c:character' });
     assert.deepEqual(block.rows.map((row) => [row.attribute, row.type]), [['realizedBy→', 'Realization']]);
     assert.deepEqual(edgeTable({ index, edges: [edge], id: 'c:realization' }).map((row) => [row.out, row.back]), [['realizes', 'realizedBy']]);
 });
 
 check('doc tables: a term that is not a class has no tables', () => {
-    assert.equal(propertyTables({ index, edges: [], id: 'c:audio' }), null);
+    assert.equal(propertyTable({ index, edges: [], id: 'c:audio' }), null);
     assert.equal(edgeTable({ index, edges: [], id: 'c:audio' }), null);
 });
 

@@ -11,7 +11,7 @@
 
 import express from 'express';
 
-import { edgeTable, propertyTables } from '../vocabulary/edges/docTables.js';
+import { edgeTable, propertyTable } from '../vocabulary/edges/docTables.js';
 import { edgeFormats, generateEdges, isEdgeFormat } from '../vocabulary/edges/generators/index.js';
 import { describeEdgeProblem } from '../vocabulary/edges/problems.js';
 import {
@@ -104,13 +104,13 @@ router.get('/doc-tables/:id', authenticated, async (req, res, next) => {
             return;
         }
         const [{ index }, edges] = await Promise.all([loadEdgeContext(), listEdges({ status: statusFrom(req.query) })]);
-        const build = view === 'edges' ? edgeTable : propertyTables;
-        const rows = build({ index, edges, id: req.params.id });
-        if (!rows) {
+        const build = view === 'edges' ? edgeTable : propertyTable;
+        const table = build({ index, edges, id: req.params.id });
+        if (!table) {
             res.status(404).json({ message: `Not a class in the entity structure: ${req.params.id}` });
             return;
         }
-        res.json({ view, id: req.params.id, rows });
+        res.json({ view, id: req.params.id, table });
     } catch (err) {
         next(err);
     }
