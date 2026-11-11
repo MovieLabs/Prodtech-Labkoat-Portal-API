@@ -18,6 +18,7 @@ import addFormats from 'ajv-formats';
 import { checkModel } from './check.js';
 import { genJsonSchema } from './generators/jsonSchema.js';
 import { openModel } from './openModel.js';
+import { readSchema } from './seed/readSchema.js';
 
 let checked = 0;
 
@@ -103,5 +104,23 @@ cases.filter((one) => one.expect.json).forEach((one) => {
     const valid = validate(one.instance);
     ok(`${one.name} is ${one.expect.json}`, valid === (one.expect.json === 'valid'), JSON.stringify(validate.errors));
 });
+
+// ---- the seed's schema reader gives back what the generator wrote ----
+
+const model = openModel(raw);
+const read = readSchema(genJsonSchema(model));
+ok('reading the generated schema finds nothing it cannot place', read.findings.length === 0, JSON.stringify(read.findings));
+const readClass = ((name) => read.classes.find((one) => one.name === name));
+const keysOf = ((rows) => rows.map((row) => row.key).join(' '));
+const assetId = 'mlv:c-000034';
+ok('Asset is read as an Entity with its rows, Mixin rows included',
+    readClass('Asset')?.kind === 'entity' && keysOf(readClass('Asset').rows) === model.allRows(assetId).map((row) => model.jsonKey(row.property)).join(' '));
+const assetRow = ((key) => readClass('Asset').rows.find((row) => row.key === key));
+ok('an intrinsic edge is read as an edge to its Entity', assetRow('AssetStructure').value.edge
+&& assetRow('AssetStructure').value.types[0].class === 'AssetStructure' && assetRow('AssetStructure').max === 1);
+ok('a required row is read with min 1', readClass('Asset').rows.find((row) => row.key === 'identifier').min === 1);
+ok('the Subclass-only rows are read from the open properties object',
+    keysOf(readClass('AssetStructureProperties').rows) === model.subclassOnlyRows('mlv:c-000035').map((row) => model.jsonKey(row.property)).join(' '));
+ok('a closed class is read as closed', readClass('Identifier').closed && !readClass('AssetStructureProperties').closed);
 
 console.log(`model: ${checked} checks pass`);
