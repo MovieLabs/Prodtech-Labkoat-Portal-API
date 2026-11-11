@@ -776,6 +776,14 @@ check('doc tables: an intrinsic direction is a property of the class holding it,
     assert.deepEqual(edgeTable({ index, edges: [edge], id: 'c:realization' }).map((row) => [row.out, row.back]), [['realizes', 'realizedBy']]);
 });
 
+check('doc tables: each property row names the classes its value is, by id, for linking', () => {
+    assert.deepEqual(propertyTable({ index, edges: [], id: 'c:structure' }).rows.map((row) => row.types), [[{ id: 'c:prov', label: 'Provenance' }]]);
+    assert.deepEqual(propertyTable({ index, edges: [], id: 'c:participant' }).rows.map((row) => row.types.map((one) => one.id)), [['c:role']]);
+    const edge = edgeOf('e:14', 'c:character', 'c:realization');
+    edge.forward.names.placement = { value: 'property', override: null };
+    assert.deepEqual(propertyTable({ index, edges: [edge], id: 'c:character' }).rows.map((row) => row.types), [[{ id: 'c:realization', label: 'Realization' }]]);
+});
+
 check('doc tables: a term that is not a class has no tables', () => {
     assert.equal(propertyTable({ index, edges: [], id: 'c:audio' }), null);
     assert.equal(edgeTable({ index, edges: [], id: 'c:audio' }), null);

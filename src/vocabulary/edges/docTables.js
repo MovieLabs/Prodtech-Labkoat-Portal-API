@@ -75,12 +75,17 @@ export function propertyTable({ index, edges, id }) {
     if (!entry) return null;
     const ref = ((classId) => ({ id: classId, label: index.classes.get(classId)?.label ?? classId }));
 
+    // `types` names each class a row's value is, so the Doc Editor can link it to where it is defined.
     const held = (entry.members ?? []).map((member) => {
         const base = { id: member.id, attribute: member.label, description: member.definition ?? '' };
-        if (member.kind === 'field') return { ...base, kind: 'field', type: member.datatype };
-        if (member.kind === 'record') return { ...base, kind: 'record', type: member.label };
-        if (member.kind === 'slot') return { ...base, kind: 'slot', type: member.holds.map((one) => one.label).join(' or ') };
-        return { ...base, kind: 'member', type: '' };
+        if (member.kind === 'field') return { ...base, kind: 'field', type: member.datatype, types: [] };
+        if (member.kind === 'record') return { ...base, kind: 'record', type: member.label, types: [{ id: member.id, label: member.label }] };
+        if (member.kind === 'slot') {
+            return {
+                ...base, kind: 'slot', type: member.holds.map((one) => one.label).join(' or '), types: member.holds.map((one) => ({ id: one.id, label: one.label })),
+            };
+        }
+        return { ...base, kind: 'member', type: '', types: [] };
     });
 
     const intrinsic = [];
@@ -96,6 +101,7 @@ export function propertyTable({ index, edges, id }) {
                 kind: 'relationship',
                 attribute: `${name}→`,
                 type: range.label,
+                types: [{ id: range.id, label: range.label }],
                 description: index.classes.get(range.id)?.definition ?? '',
             });
         });
