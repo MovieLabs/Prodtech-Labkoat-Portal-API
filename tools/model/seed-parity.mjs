@@ -123,6 +123,33 @@ if (generated) {
         say(`It does not compile: ${err.message}`);
     }
 
+    // ---- key by key ----
+    const differences = parity(published, generated);
+    writeFileSync(join(outDir, 'parity.json'), json(differences));
+    const kinds = ['missing', 'extra', 'differs'].map((kind) => [kind, differences.filter((d) => d.kind === kind)]);
+    /** Differences already decided, each with the decision that settles it. */
+    const DECIDED = [
+        {
+            because: 'every optional property accepts null (finding 1)',
+            is: ((d) => d.fields.join() === 'nullable' && d.published.min === 0 && !d.published.nullable),
+        },
+        {
+            because: 'every intrinsic edge is an array, its cardinality set by maxItems; v3.0 writing one as a single object is a bug',
+            is: ((d) => d.fields.join() === 'array' && d.published.edge && !d.published.array && d.generated.array),
+        },
+    ];
+    const decisionFor = ((d) => DECIDED.find((rule) => rule.is(d)) ?? null);
+    const open = kinds[2][1].filter((d) => !decisionFor(d));
+    // The keys whose decided difference can change an example's verdict.
+    const decidedKeys = new Set(kinds[2][1].filter((d) => decisionFor(d) === DECIDED[1]).map((d) => d.path.split('.').pop()));
+    /** A copy of a document with each single edge at a decided key made an array of one. */
+    const asDecided = ((value, key = null) => {
+        if (Array.isArray(value)) return value.map((one) => asDecided(one));
+        if (!value || typeof value !== 'object') return value;
+        if (key && decidedKeys.has(key)) return [asDecided(value)];
+        return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, asDecided(v, k)]));
+    });
+
     // ---- examples ----
     const validatePublished = ajvFor(false).compile(published);
     const examples = [];
@@ -142,30 +169,31 @@ if (generated) {
             }
             const was = validatePublished(doc);
             const is = validateGenerated(doc);
-            return { file, was, is, errors: is ? [] : validateGenerated.errors.slice(0, 3) };
+            const errors = is ? [] : validateGenerated.errors.filter((e) => e.instancePath).slice(0, 3);
+            // Explained when the document, rewritten as the decision says (a single edge made an
+            // array of one), is valid.
+            const explained = !is && validateGenerated(asDecided(doc));
+            return { file, was, is, explained, errors };
         });
         const agree = verdicts.filter((v) => !v.unreadable && v.was === v.is);
+        const disagree = verdicts.filter((v) => !v.unreadable && v.was !== v.is);
+        const explained = disagree.filter((v) => v.explained);
         say();
         say(`### The ${examples.length} published examples`);
         say();
         say(`${agree.length} get the same verdict from both schemas (${agree.filter((v) => v.is).length} valid, ${agree.filter((v) => !v.is).length} invalid). ${verdicts.filter((v) => v.unreadable).length} could not be read as JSON.`);
-        const disagree = verdicts.filter((v) => !v.unreadable && v.was !== v.is);
-        summary.push(`- **Examples:** ${agree.length} of ${examples.length} get the published schema's verdict; ${disagree.length} do not.`);
+        summary.push(`- **Examples:** ${agree.length} of ${examples.length} get the published schema's verdict; ${explained.length} more differ only where a decision changed the rule, and ${disagree.length - explained.length} are open.`);
         if (disagree.length) {
             say();
-            say('| Example | Published | Generated | First reasons |');
-            say('|---|---|---|---|');
-            disagree.forEach((v) => say(`| ${relative(omcJson, v.file).replaceAll('\\', '/')} | ${v.was ? 'valid' : 'invalid'} | ${v.is ? 'valid' : 'invalid'} | ${v.errors.map((e) => `\`${e.instancePath || '/'}\` ${e.message}`).join('; ')} |`));
+            say('| Example | Published | Generated | Decided | First reasons |');
+            say('|---|---|---|---|---|');
+            disagree.forEach((v) => say(`| ${relative(omcJson, v.file).replaceAll('\\', '/')} | ${v.was ? 'valid' : 'invalid'} | ${v.is ? 'valid' : 'invalid'} | ${v.explained ? 'yes' : 'no'} | ${v.errors.map((e) => `\`${e.instancePath || '/'}\` ${e.message}`).join('; ')} |`));
         }
     }
 
-    // ---- key by key ----
-    const differences = parity(published, generated);
-    writeFileSync(join(outDir, 'parity.json'), json(differences));
     say();
     say('### Key by key');
     say();
-    const kinds = ['missing', 'extra', 'differs'].map((kind) => [kind, differences.filter((d) => d.kind === kind)]);
     say(`${kinds.map(([kind, list]) => `${list.length} ${kind}`).join(', ')}. Missing means the published schema has the path and the generated one does not; extra, the reverse. \`edges\` is not compared: no inverses are seeded yet.`);
     // Group "differs" by which fields differ, so one cause reads as one line.
     const byFields = new Map();
@@ -174,24 +202,21 @@ if (generated) {
         if (!byFields.has(key)) byFields.set(key, []);
         byFields.get(key).push(d);
     });
-    // An optional row that v3.0 wrote without null is the decided rule (finding 1), not a difference to settle.
-    const decided = ((d) => d.fields.join() === 'nullable' && d.published.min === 0 && !d.published.nullable);
     say();
-    say('| Differs in | Paths | Examples (published → generated) |');
-    say('|---|---|---|');
+    say('| Differs in | Paths | Decided | Examples (published → generated) |');
+    say('|---|---|---|---|');
     [...byFields].sort((a, b) => b[1].length - a[1].length).forEach(([fields, list]) => {
         const show = list.slice(0, 3).map((d) => `\`${d.path}\` ${d.fields.map((f) => `${f} ${JSON.stringify(d.published[f])} → ${JSON.stringify(d.generated[f])}`).join(', ')}`);
-        const note = list.every(decided) ? ' (decided: every optional property accepts null)' : '';
-        say(`| ${fields}${note} | ${list.length} | ${show.join('<br>')} |`);
+        const rules = [...new Set(list.map((d) => decisionFor(d)?.because ?? 'open'))];
+        say(`| ${fields} | ${list.length} | ${rules.join('; ')} | ${show.join('<br>')} |`);
     });
-    const open = kinds[2][1].filter((d) => !decided(d));
     if (open.length) {
         say();
         say('Every difference not already decided:');
         say();
         open.forEach((d) => say(`- \`${d.path}\`: ${d.fields.map((f) => `${f} ${JSON.stringify(d.published[f])} → ${JSON.stringify(d.generated[f])}`).join(', ')}`));
     }
-    summary.push(`- **Key by key:** ${kinds.map(([kind, list]) => `${list.length} ${kind}`).join(', ')}; of the differences, ${kinds[2][1].length - open.length} are the decided null rule and ${open.length} are open.`);
+    summary.push(`- **Key by key:** ${kinds.map(([kind, list]) => `${list.length} ${kind}`).join(', ')}; of the differences, ${kinds[2][1].length - open.length} are decided and ${open.length} are open.`);
     ['missing', 'extra'].forEach((kind) => {
         const list = differences.filter((d) => d.kind === kind);
         if (!list.length) return;
