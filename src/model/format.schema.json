@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2019-09/schema",
+  "$id": "https://movielabs.com/omc/model/format.schema.json",
+  "title": "The shape of a Line's model.json",
+  "type": "object",
+  "required": ["modelFormat", "line", "terms", "classes", "properties", "vocabularies", "edges", "rules"],
+  "additionalProperties": false,
+  "properties": {
+    "$comment": { "type": "string" },
+    "modelFormat": { "const": 1 },
+    "line": {
+      "type": "object",
+      "required": ["id", "label", "forkedFrom", "frozen", "json", "rdf"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "forkedFrom": { "type": ["string", "null"] },
+        "frozen": { "type": "boolean" },
+        "json": {
+          "type": "object", "required": ["schemaVersion"], "additionalProperties": false,
+          "properties": {
+            "schemaVersion": { "type": "string", "format": "uri" },
+            "layout": {
+              "description": "Where this Line's schema keeps definitions that consumers follow by $ref path. Absent: every class at $defs/<Name>.",
+              "type": "object", "additionalProperties": false,
+              "properties": {
+                "reference": { "$ref": "#/$defs/pointer" },
+                "classes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/pointer" } },
+                "properties": { "type": "object", "additionalProperties": { "$ref": "#/$defs/pointer" } }
+              }
+            }
+          }
+        },
+        "rdf": {
+          "type": "object", "required": ["namespace", "vocabularyBase", "ontology", "versionIRI", "versionInfo"], "additionalProperties": false,
+          "properties": {
+            "namespace": { "type": "string", "format": "uri" },
+            "vocabularyBase": { "type": "string", "format": "uri" },
+            "ontology": { "type": "string", "format": "uri" },
+            "versionIRI": { "type": "string", "format": "uri" },
+            "versionInfo": { "type": "string" }
+          }
+        }
+      }
+    },
+    "terms": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/termId" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["label", "definition", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "label": { "type": "string", "minLength": 1 },
+          "definition": { "type": "string" },
+          "omcToken": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*$" },
+          "status": { "enum": ["draft", "published", "deprecated"] }
+        }
+      }
+    },
+    "classes": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/termId" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["kind", "abstract", "is_a", "mixins", "properties", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "enum": ["entity", "utility", "mixin"] },
+          "abstract": { "type": "boolean" },
+          "is_a": { "anyOf": [{ "$ref": "#/$defs/termId" }, { "type": "null" }] },
+          "mixins": { "type": "array", "items": { "$ref": "#/$defs/termId" }, "uniqueItems": true },
+          "closed": { "type": "boolean", "description": "No properties beyond those it has: JSON additionalProperties false, SHACL sh:closed." },
+          "class_uri": { "type": "string", "pattern": "^omc:[A-Za-z][A-Za-z0-9]*$", "description": "Overrides the RDF class name. Listed by the model check." },
+          "properties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["property", "min", "max"],
+              "additionalProperties": false,
+              "properties": {
+                "property": { "$ref": "#/$defs/termId" },
+                "min": { "type": "integer", "minimum": 0 },
+                "max": { "type": ["integer", "null"], "minimum": 1 },
+                "note": { "type": "string", "minLength": 1, "description": "Markdown, added to the doc table's Definition cell. Links from the project root." }
+              }
+            }
+          },
+          "status": { "$ref": "#/$defs/status" }
+        }
+      }
+    },
+    "properties": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/termId" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["types", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "types": {
+            "type": "array", "minItems": 1, "uniqueItems": true,
+            "items": {
+              "anyOf": [
+                { "enum": ["string", "integer", "number", "boolean", "date", "dateTime", "uri", "any"] },
+                { "type": "string", "pattern": "^class:" }
+              ]
+            }
+          },
+          "vocabulary": { "$ref": "#/$defs/termId" },
+          "format": { "enum": ["date", "date-time", "uri", "language", "country"] },
+          "pattern": { "type": "string", "format": "regex" },
+          "minimum_value": { "type": "number" },
+          "maximum_value": { "type": "number" },
+          "alias": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*$", "description": "Overrides the JSON key. Listed by the model check." },
+          "slot_uri": { "type": "string", "pattern": "^omc:[A-Za-z][A-Za-z0-9]*$", "description": "Overrides the RDF property name. Listed by the model check." },
+          "status": { "$ref": "#/$defs/status" }
+        }
+      }
+    },
+    "vocabularies": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/termId" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["strictness", "values", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "strictness": { "enum": ["suggested", "closed"] },
+          "status": { "$ref": "#/$defs/status" },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["term", "notation", "broader", "selects"],
+              "additionalProperties": false,
+              "properties": {
+                "term": { "$ref": "#/$defs/termId" },
+                "notation": { "type": "string", "minLength": 1 },
+                "broader": { "anyOf": [{ "$ref": "#/$defs/termId" }, { "type": "null" }] },
+                "selects": { "anyOf": [{ "$ref": "#/$defs/termId" }, { "type": "null" }] }
+              }
+            }
+          }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["intrinsic", "inverse"],
+        "additionalProperties": false,
+        "properties": {
+          "$comment": { "type": "string" },
+          "intrinsic": {
+            "type": "object", "required": ["class", "property"], "additionalProperties": false,
+            "properties": { "class": { "$ref": "#/$defs/termId" }, "property": { "$ref": "#/$defs/termId" } }
+          },
+          "inverse": {
+            "type": "object", "required": ["jsonVerb", "rdfName", "label"], "additionalProperties": false,
+            "properties": { "jsonVerb": { "type": "string" }, "rdfName": { "type": "string" }, "label": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "rules": { "type": "array", "maxItems": 0 }
+  },
+  "$defs": {
+    "termId": { "type": "string", "pattern": "^(mlv:c-[0-9A-Fa-f]{6}|draft:[A-Za-z][A-Za-z0-9]*)$" },
+    "status": { "enum": ["draft", "published", "deprecated"] },
+    "pointer": { "type": "string", "pattern": "^#/\\$defs/" }
+  }
+}

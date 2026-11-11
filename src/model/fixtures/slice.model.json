@@ -1,0 +1,816 @@
+{
+  "$comment": "A test slice of the v3.0 Line: Entity, Asset, Asset Structure and Asset Function, with their utility classes and vocabularies. Term ids are real where the Entity Structure view has the term; ids starting draft: stand for terms the vocabulary does not have yet.",
+  "modelFormat": 1,
+  "line": {
+    "id": "v3.0",
+    "label": "OMC v3.0",
+    "forkedFrom": null,
+    "frozen": false,
+    "json": {
+      "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
+      "layout": {
+        "reference": "#/$defs/core/properties/reference",
+        "classes": {
+          "Asset": "#/$defs/Asset/properties/Asset",
+          "AssetStructure": "#/$defs/Asset/properties/AssetStructure",
+          "EntityName": "#/$defs/Utility/properties/basicName",
+          "Identifier": "#/$defs/Utility/properties/identifier/items"
+        },
+        "properties": {
+          "identifier": "#/$defs/Utility/properties/identifier"
+        }
+      }
+    },
+    "rdf": {
+      "namespace": "https://movielabs.com/omc/rdf/schema#",
+      "vocabularyBase": "https://movielabs.com/omc/rdf/vocab/",
+      "ontology": "https://movielabs.com/omc/rdf/schema",
+      "versionIRI": "https://movielabs.com/omc/rdf/schema/v3.0",
+      "versionInfo": "3.0"
+    }
+  },
+  "terms": {
+    "mlv:c-000552": {
+      "label": "Entity",
+      "omcToken": "entity",
+      "status": "published",
+      "definition": "Anything in OMC that has meaningful existence on its own. In concrete terms, an Entity has an Identifier."
+    },
+    "draft:entityProperties": {
+      "label": "Entity Properties",
+      "omcToken": "entityProperties",
+      "status": "draft",
+      "definition": "The properties every Entity has."
+    },
+    "mlv:c-000020": {
+      "label": "Identifier",
+      "omcToken": "identifier",
+      "status": "published",
+      "definition": "A string of characters that uniquely identifies an object within a particular scope."
+    },
+    "mlv:c-0003AC": {
+      "label": "Identifier Scope",
+      "omcToken": "identifierScope",
+      "status": "published",
+      "definition": "The universe within which an identifier is valid and unique."
+    },
+    "mlv:c-000551": {
+      "label": "Identifier Value",
+      "omcToken": "identifierValue",
+      "status": "published",
+      "definition": "A string of characters that uniquely identifies an object within a particular scope."
+    },
+    "mlv:c-00055a": {
+      "label": "Combined Form",
+      "omcToken": "combinedForm",
+      "status": "published",
+      "definition": "A combination of the Identifier Scope and Value that is useful for utilizing the identifier in a system."
+    },
+    "mlv:c-00055b": {
+      "label": "URL",
+      "omcToken": "url",
+      "status": "published",
+      "definition": "A URL or IRI that can be used for resolving the Identifier Value within the Identifier Scope."
+    },
+    "draft:label": {
+      "label": "Label",
+      "omcToken": "label",
+      "status": "draft",
+      "definition": "A label for the entity, primarily for human consumption in things like user interfaces. It should not be considered a canonical name."
+    },
+    "mlv:c-000553": {
+      "label": "Description",
+      "omcToken": "description",
+      "status": "published",
+      "definition": "A brief description of the entity, primarily for human consumption."
+    },
+    "mlv:c-000560": {
+      "label": "Entity Name",
+      "omcToken": "entityName",
+      "status": "published",
+      "definition": "A name for the entity."
+    },
+    "mlv:c-000561": {
+      "label": "Full Name",
+      "omcToken": "fullName",
+      "status": "published",
+      "definition": "The full name."
+    },
+    "mlv:c-000562": {
+      "label": "Alt Name",
+      "omcToken": "altName",
+      "status": "published",
+      "definition": "An alternative name."
+    },
+    "mlv:c-000034": {
+      "label": "Asset",
+      "omcToken": "asset",
+      "status": "published",
+      "definition": "A physical or digital object or collection of objects specific to the creation of a Creative Work."
+    },
+    "draft:assetName": {
+      "label": "Asset Name",
+      "omcToken": "assetName",
+      "status": "draft",
+      "definition": "The name of the Asset."
+    },
+    "mlv:c-00004D": {
+      "label": "Asset Function",
+      "omcToken": "assetFunction",
+      "status": "published",
+      "definition": "Describes the use or purpose of an Asset within the production process."
+    },
+    "draft:assetFunctionType": {
+      "label": "Asset Function Type",
+      "omcToken": "assetFunctionType",
+      "status": "draft",
+      "definition": "The use an Asset is put to; its value selects the Asset Function."
+    },
+    "mlv:c-000448": {
+      "label": "Audio Track",
+      "omcToken": "audioTrack",
+      "status": "published",
+      "definition": "A temporally continuous sequence of related samples."
+    },
+    "draft:audioTrackName": {
+      "label": "Audio Track Name",
+      "omcToken": "audioTrackName",
+      "status": "draft",
+      "definition": "Further differentiation for the Audio Track."
+    },
+    "mlv:c-00043f": {
+      "label": "CG Model",
+      "omcToken": "cgModel",
+      "status": "published",
+      "definition": "A generic use for Geometry."
+    },
+    "draft:audio": {
+      "label": "Audio",
+      "omcToken": "audio",
+      "status": "draft",
+      "definition": "An Asset used for its sound."
+    },
+    "draft:cg": {
+      "label": "CG",
+      "omcToken": "cg",
+      "status": "draft",
+      "definition": "An Asset used in computer graphics."
+    },
+    "mlv:c-000035": {
+      "label": "Asset Structure",
+      "omcToken": "assetStructure",
+      "status": "published",
+      "definition": "Describes the form of an Asset along with the attributes specific to that asset's form."
+    },
+    "draft:assetStructureType": {
+      "label": "Asset Structure Type",
+      "omcToken": "assetStructureType",
+      "status": "draft",
+      "definition": "A canonical description of the asset's form; its value selects the Asset Structure."
+    },
+    "draft:assetStructureName": {
+      "label": "Asset Structure Name",
+      "omcToken": "assetStructureName",
+      "status": "draft",
+      "definition": "The name of the Asset Structure."
+    },
+    "mlv:c-000481": {
+      "label": "Digital Object",
+      "omcToken": "digitalObject",
+      "status": "published",
+      "definition": "An Asset Structure that consists of digital data or information."
+    },
+    "mlv:c-000043": {
+      "label": "Digital Audio",
+      "omcToken": "digitalAudio",
+      "status": "published",
+      "definition": "Sound stored as a set of digital values."
+    },
+    "mlv:c-00003D": {
+      "label": "Digital Image",
+      "omcToken": "digitalImage",
+      "status": "published",
+      "definition": "An Image stored digitally that represents individual pixel values."
+    },
+    "mlv:c-0003ef": {
+      "label": "Geometry",
+      "omcToken": "geometry",
+      "status": "published",
+      "definition": "A shape defined in three dimensions."
+    },
+    "mlv:c-00045a": {
+      "label": "Analog Object",
+      "omcToken": "analogObject",
+      "status": "published",
+      "definition": "An Asset Structure that is analog."
+    },
+    "mlv:c-0004a2": {
+      "label": "Physical Object",
+      "omcToken": "physicalObject",
+      "status": "published",
+      "definition": "An Asset Structure that is a physical thing."
+    },
+    "mlv:c-000443": {
+      "label": "Audio Sample Rate",
+      "omcToken": "audioSampleRate",
+      "status": "published",
+      "definition": "The average number of samples per second taken from the source audio input in KHz."
+    },
+    "mlv:c-000445": {
+      "label": "Audio Bit Rate",
+      "omcToken": "audioBitRate",
+      "status": "published",
+      "definition": "The number of bits in one second of sampled audio, expressed in Kbits per second."
+    },
+    "mlv:c-000444": {
+      "label": "Audio Sample Size",
+      "omcToken": "audioSampleSize",
+      "status": "published",
+      "definition": "The number of bits per audio sample."
+    },
+    "mlv:c-0003e4": {
+      "label": "Codec",
+      "omcToken": "codec",
+      "status": "published",
+      "definition": "A system that compresses or decompresses digitized audio, video, or images."
+    },
+    "mlv:c-0003f0": {
+      "label": "Geometry Type",
+      "omcToken": "geometryType",
+      "status": "published",
+      "definition": "A description of the general underlying form of a three-dimensional shape."
+    },
+    "mlv:c-0003f5": {
+      "label": "Level Of Detail",
+      "omcToken": "levelOfDetail",
+      "status": "published",
+      "definition": "Percentage of the screen that an object can reasonably take up."
+    },
+    "draft:mesh": {
+      "label": "Mesh",
+      "omcToken": "mesh",
+      "status": "draft",
+      "definition": "A surface made of polygons."
+    },
+    "draft:nurbsSurface": {
+      "label": "NURBS Surface",
+      "omcToken": "nurbsSurface",
+      "status": "draft",
+      "definition": "A surface defined by non-uniform rational B-splines."
+    },
+    "draft:cube": {
+      "label": "Cube",
+      "omcToken": "cube",
+      "status": "draft",
+      "definition": "A primitive cube."
+    }
+  },
+  "classes": {
+    "mlv:c-000552": {
+      "kind": "entity",
+      "abstract": true,
+      "is_a": null,
+      "mixins": [
+        "draft:entityProperties"
+      ],
+      "properties": [],
+      "status": "published",
+      "closed": false
+    },
+    "draft:entityProperties": {
+      "kind": "mixin",
+      "abstract": false,
+      "is_a": null,
+      "mixins": [],
+      "properties": [
+        {
+          "property": "mlv:c-000020",
+          "min": 1,
+          "max": null
+        },
+        {
+          "property": "draft:label",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "property": "mlv:c-000553",
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "status": "draft"
+    },
+    "mlv:c-000020": {
+      "kind": "utility",
+      "abstract": false,
+      "is_a": null,
+      "mixins": [],
+      "properties": [
+        {
+          "property": "mlv:c-0003AC",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "property": "mlv:c-000551",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "property": "mlv:c-00055a",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "property": "mlv:c-00055b",
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "status": "published",
+      "closed": true
+    },
+    "mlv:c-000560": {
+      "kind": "utility",
+      "abstract": false,
+      "is_a": null,
+      "mixins": [],
+      "properties": [
+        {
+          "property": "mlv:c-000561",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "property": "mlv:c-000562",
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "status": "published",
+      "closed": true
+    },
+    "mlv:c-000034": {
+      "kind": "entity",
+      "abstract": false,
+      "is_a": "mlv:c-000552",
+      "mixins": [],
+      "properties": [
+        {
+          "property": "draft:assetName",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "property": "mlv:c-000035",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "property": "mlv:c-00004D",
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "status": "published",
+      "closed": false
+    },
+    "mlv:c-00004D": {
+      "kind": "utility",
+      "abstract": false,
+      "is_a": null,
+      "mixins": [],
+      "properties": [
+        {
+          "property": "draft:assetFunctionType",
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "status": "published",
+      "closed": false
+    },
+    "mlv:c-000448": {
+      "kind": "utility",
+      "abstract": false,
+      "is_a": "draft:audio",
+      "mixins": [],
+      "properties": [
+        {
+          "property": "draft:audioTrackName",
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "status": "published",
+      "closed": false
+    },
+    "mlv:c-00043f": {
+      "kind": "utility",
+      "abstract": false,
+      "is_a": "draft:cg",
+      "mixins": [],
+      "properties": [],
+      "status": "published",
+      "closed": false,
+      "class_uri": "omc:CGModel"
+    },
+    "mlv:c-000035": {
+      "kind": "entity",
+      "abstract": false,
+      "is_a": "mlv:c-000552",
+      "mixins": [],
+      "properties": [
+        {
+          "property": "draft:assetStructureType",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "property": "draft:assetStructureName",
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "status": "published",
+      "closed": false
+    },
+    "mlv:c-000481": {
+      "kind": "entity",
+      "abstract": false,
+      "is_a": "mlv:c-000035",
+      "mixins": [],
+      "properties": [],
+      "status": "published",
+      "closed": false
+    },
+    "mlv:c-000043": {
+      "kind": "entity",
+      "abstract": false,
+      "is_a": "mlv:c-000481",
+      "mixins": [],
+      "properties": [
+        {
+          "property": "mlv:c-000443",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "property": "mlv:c-000445",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "property": "mlv:c-000444",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "property": "mlv:c-0003e4",
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "status": "published",
+      "closed": false
+    },
+    "mlv:c-00003D": {
+      "kind": "entity",
+      "abstract": false,
+      "is_a": "mlv:c-000481",
+      "mixins": [],
+      "properties": [
+        {
+          "property": "mlv:c-0003e4",
+          "min": 0,
+          "max": 1,
+          "note": "See the [Utility Data Types](/Utilities/UtilityDataTypes.md) for codec lists."
+        }
+      ],
+      "status": "published",
+      "closed": false
+    },
+    "mlv:c-0003ef": {
+      "kind": "entity",
+      "abstract": false,
+      "is_a": "mlv:c-000481",
+      "mixins": [],
+      "properties": [
+        {
+          "property": "mlv:c-0003f0",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "property": "mlv:c-0003f5",
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "status": "published",
+      "closed": false
+    },
+    "mlv:c-00045a": {
+      "kind": "entity",
+      "abstract": false,
+      "is_a": "mlv:c-000035",
+      "mixins": [],
+      "properties": [],
+      "status": "published",
+      "closed": false
+    },
+    "mlv:c-0004a2": {
+      "kind": "entity",
+      "abstract": false,
+      "is_a": "mlv:c-000035",
+      "mixins": [],
+      "properties": [],
+      "status": "published",
+      "closed": false
+    },
+    "draft:audio": {
+      "kind": "utility",
+      "abstract": false,
+      "is_a": "mlv:c-00004D",
+      "mixins": [],
+      "properties": [],
+      "status": "draft",
+      "closed": false
+    },
+    "draft:cg": {
+      "kind": "utility",
+      "abstract": false,
+      "is_a": "mlv:c-00004D",
+      "mixins": [],
+      "properties": [],
+      "status": "draft",
+      "closed": false,
+      "class_uri": "omc:CG"
+    }
+  },
+  "properties": {
+    "mlv:c-000020": {
+      "types": [
+        "class:mlv:c-000020"
+      ],
+      "status": "published"
+    },
+    "mlv:c-0003AC": {
+      "types": [
+        "string"
+      ],
+      "status": "published"
+    },
+    "mlv:c-000551": {
+      "types": [
+        "string"
+      ],
+      "status": "published"
+    },
+    "mlv:c-00055a": {
+      "types": [
+        "string"
+      ],
+      "status": "published"
+    },
+    "mlv:c-00055b": {
+      "types": [
+        "uri"
+      ],
+      "status": "published"
+    },
+    "draft:label": {
+      "types": [
+        "string"
+      ],
+      "status": "draft"
+    },
+    "mlv:c-000553": {
+      "types": [
+        "string"
+      ],
+      "status": "published"
+    },
+    "mlv:c-000561": {
+      "types": [
+        "string"
+      ],
+      "status": "published"
+    },
+    "mlv:c-000562": {
+      "types": [
+        "string"
+      ],
+      "status": "published"
+    },
+    "draft:assetName": {
+      "types": [
+        "class:mlv:c-000560"
+      ],
+      "status": "draft"
+    },
+    "mlv:c-000035": {
+      "types": [
+        "class:mlv:c-000035"
+      ],
+      "status": "published"
+    },
+    "mlv:c-00004D": {
+      "types": [
+        "class:mlv:c-00004D"
+      ],
+      "status": "published"
+    },
+    "draft:assetFunctionType": {
+      "types": [
+        "string"
+      ],
+      "vocabulary": "draft:assetFunctionType",
+      "status": "draft"
+    },
+    "draft:audioTrackName": {
+      "types": [
+        "string"
+      ],
+      "status": "draft"
+    },
+    "draft:assetStructureType": {
+      "types": [
+        "string"
+      ],
+      "vocabulary": "draft:assetStructureType",
+      "status": "draft"
+    },
+    "draft:assetStructureName": {
+      "types": [
+        "class:mlv:c-000560"
+      ],
+      "status": "draft"
+    },
+    "mlv:c-000443": {
+      "types": [
+        "integer"
+      ],
+      "status": "published"
+    },
+    "mlv:c-000445": {
+      "types": [
+        "integer"
+      ],
+      "status": "published"
+    },
+    "mlv:c-000444": {
+      "types": [
+        "integer"
+      ],
+      "status": "published"
+    },
+    "mlv:c-0003e4": {
+      "types": [
+        "string"
+      ],
+      "status": "published"
+    },
+    "mlv:c-0003f0": {
+      "types": [
+        "string"
+      ],
+      "vocabulary": "mlv:c-0003f0",
+      "status": "published"
+    },
+    "mlv:c-0003f5": {
+      "types": [
+        "integer"
+      ],
+      "status": "published",
+      "minimum_value": 1,
+      "maximum_value": 100
+    }
+  },
+  "vocabularies": {
+    "draft:assetStructureType": {
+      "strictness": "suggested",
+      "status": "draft",
+      "values": [
+        {
+          "term": "mlv:c-000035",
+          "notation": "assetStructure",
+          "broader": null,
+          "selects": "mlv:c-000035"
+        },
+        {
+          "term": "mlv:c-000481",
+          "notation": "digital",
+          "broader": "mlv:c-000035",
+          "selects": "mlv:c-000481"
+        },
+        {
+          "term": "mlv:c-000043",
+          "notation": "digital.audio",
+          "broader": "mlv:c-000481",
+          "selects": "mlv:c-000043"
+        },
+        {
+          "term": "mlv:c-00003D",
+          "notation": "digital.visual.image",
+          "broader": "mlv:c-000481",
+          "selects": "mlv:c-00003D"
+        },
+        {
+          "term": "mlv:c-0003ef",
+          "notation": "digital.geometry",
+          "broader": "mlv:c-000481",
+          "selects": "mlv:c-0003ef"
+        },
+        {
+          "term": "mlv:c-00045a",
+          "notation": "analog",
+          "broader": "mlv:c-000035",
+          "selects": "mlv:c-00045a"
+        },
+        {
+          "term": "mlv:c-0004a2",
+          "notation": "physical",
+          "broader": "mlv:c-000035",
+          "selects": "mlv:c-0004a2"
+        }
+      ]
+    },
+    "draft:assetFunctionType": {
+      "strictness": "suggested",
+      "status": "draft",
+      "values": [
+        {
+          "term": "mlv:c-00004D",
+          "notation": "assetFunction",
+          "broader": null,
+          "selects": "mlv:c-00004D"
+        },
+        {
+          "term": "draft:audio",
+          "notation": "audio",
+          "broader": "mlv:c-00004D",
+          "selects": "draft:audio"
+        },
+        {
+          "term": "mlv:c-000448",
+          "notation": "audio.track",
+          "broader": "draft:audio",
+          "selects": "mlv:c-000448"
+        },
+        {
+          "term": "draft:cg",
+          "notation": "cg",
+          "broader": "mlv:c-00004D",
+          "selects": "draft:cg"
+        },
+        {
+          "term": "mlv:c-00043f",
+          "notation": "cg.cgModel",
+          "broader": "draft:cg",
+          "selects": "mlv:c-00043f"
+        }
+      ]
+    },
+    "mlv:c-0003f0": {
+      "strictness": "suggested",
+      "status": "draft",
+      "values": [
+        {
+          "term": "draft:mesh",
+          "notation": "mesh",
+          "broader": null,
+          "selects": null
+        },
+        {
+          "term": "draft:nurbsSurface",
+          "notation": "nurbsSurface",
+          "broader": null,
+          "selects": null
+        },
+        {
+          "term": "draft:cube",
+          "notation": "cube",
+          "broader": null,
+          "selects": null
+        }
+      ]
+    }
+  },
+  "edges": [
+    {
+      "$comment": "The inverse of an intrinsic edge, as the Edge Editor defines it.",
+      "intrinsic": {
+        "class": "mlv:c-000034",
+        "property": "mlv:c-000035"
+      },
+      "inverse": {
+        "jsonVerb": "for",
+        "rdfName": "forAsset",
+        "label": "for"
+      }
+    }
+  ],
+  "rules": []
+}

@@ -1,0 +1,107 @@
+/**
+ * Runnable check of the model check and the JSON Schema generator, on a slice of the v3.0 Line.
+ *
+ * `node src/model/model.verify.mjs`
+ *
+ * The slice (`fixtures/slice.model.json`) is Entity, Asset, Asset Structure and Asset Function with
+ * their utility classes and vocabularies. Its test instances (`fixtures/slice.cases.json`) carry the
+ * verdict the published v3.0 schema gives, so the generated schema must agree with each one.
+ *
+ * Throws on failure; prints a summary on success. Reaches no network service.
+ */
+
+import { readFileSync } from 'node:fs';
+
+import Ajv2019 from 'ajv/dist/2019.js';
+import addFormats from 'ajv-formats';
+
+import { checkModel } from './check.js';
+import { genJsonSchema } from './generators/jsonSchema.js';
+import { openModel } from './openModel.js';
+
+let checked = 0;
+
+/**
+ * @param {string} what
+ * @param {boolean} ok
+ * @param {string} [detail]
+ */
+function ok(what, pass, detail = '') {
+    if (!pass) throw new Error(`${what}${detail ? `\n  ${detail}` : ''}`);
+    checked += 1;
+}
+
+const readJson = ((name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8')));
+const raw = readJson('./fixtures/slice.model.json');
+const cases = readJson('./fixtures/slice.cases.json');
+
+// ---- the model check passes the slice ----
+
+const findings = checkModel(openModel(raw));
+const errors = findings.filter((f) => f.severity === 'error');
+ok('the slice has no errors', errors.length === 0, errors.map((f) => `${f.where}: ${f.message}`).join('\n  '));
+ok('each name override is listed as a warning', findings.filter((f) => /name override/.test(f.message)).length === 2);
+ok('Draft records are left for the release cut', findings.some((f) => f.severity === 'release'));
+
+// ---- and refuses each broken copy ----
+
+/**
+ * @param {string} what
+ * @param {function(object): void} breakIt
+ * @param {RegExp} pattern - The error message expected
+ */
+function refuses(what, breakIt, pattern) {
+    const broken = structuredClone(raw);
+    breakIt(broken);
+    const hit = checkModel(openModel(broken)).find((f) => f.severity === 'error' && pattern.test(f.message));
+    ok(`refuses ${what}`, Boolean(hit));
+}
+
+refuses('a selector property allowed 3 values', (m) => {
+    m.classes['mlv:c-000035'].properties[0].max = 3;
+}, /max must be 1/);
+refuses('a term with no omcToken', (m) => {
+    delete m.terms['mlv:c-0003e4'].omcToken;
+}, /no omcToken/);
+refuses('a class that is its own parent', (m) => {
+    m.classes['mlv:c-000043'].is_a = 'mlv:c-000043';
+}, /own ancestor/);
+refuses('a selector value that names no class', (m) => {
+    m.vocabularies['draft:assetFunctionType'].values.find((v) => v.notation === 'cg').selects = null;
+}, /selects no class/);
+refuses('a value range on a string property', (m) => {
+    m.properties['mlv:c-0003e4'].maximum_value = 10;
+}, /needs a numeric type/);
+refuses('a Mixin with a parent', (m) => {
+    m.classes['draft:entityProperties'].is_a = 'mlv:c-000552';
+}, /Mixin has no parent/);
+refuses('a Subclass selected by two values', (m) => {
+    m.vocabularies['draft:assetStructureType'].values.push({ term: 'mlv:c-000043', notation: 'digital.audio2', broader: null, selects: 'mlv:c-000043' });
+}, /selected by 2 values/);
+refuses('a Published class whose term is a Draft', (m) => {
+    m.terms['mlv:c-000034'].status = 'draft';
+}, /Published, but its term is not/);
+refuses('a Mixin used as a type', (m) => {
+    m.properties['mlv:c-000553'].types = ['class:draft:entityProperties'];
+}, /a Mixin is taken in/);
+refuses('a JSON key used twice on one class', (m) => {
+    m.terms['draft:label'].omcToken = 'description';
+}, /names both/);
+refuses('a row naming a property that does not exist', (m) => {
+    m.classes['mlv:c-000034'].properties.push({ property: 'mlv:c-0000ZZ', min: 0, max: 1 });
+}, /shape|not a property/);
+
+// ---- the generated schema compiles strictly and agrees with v3.0 on every case ----
+
+const ajv = new Ajv2019({ allErrors: true, strict: true });
+addFormats(ajv);
+ajv.addKeyword({ keyword: 'x-controlledValues', schemaType: 'array' });
+const validate = ajv.compile(genJsonSchema(openModel(raw)));
+checked += 1;
+
+cases.filter((one) => one.expect.json).forEach((one) => {
+    const valid = validate(one.instance);
+    ok(`${one.name} is ${one.expect.json}`, valid === (one.expect.json === 'valid'), JSON.stringify(validate.errors));
+});
+
+console.log(`model: ${checked} checks pass`);

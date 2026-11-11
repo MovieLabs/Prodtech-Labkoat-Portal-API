@@ -1,0 +1,332 @@
+[
+  {
+    "name": "digital-audio-structure",
+    "says": "A Digital Audio structure with its own properties in assetStructureProperties.",
+    "expect": {
+      "json": "valid",
+      "shacl": "conforms"
+    },
+    "instance": {
+      "entityType": "AssetStructure",
+      "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
+      "identifier": [
+        {
+          "identifierScope": "labkoat",
+          "identifierValue": "as-001"
+        }
+      ],
+      "assetStructureType": "digital.audio",
+      "assetStructureName": {
+        "fullName": "Dialog stem"
+      },
+      "assetStructureProperties": {
+        "audioSampleRate": 48,
+        "audioBitRate": 1536,
+        "audioSampleSize": 24,
+        "codec": "pcm"
+      }
+    }
+  },
+  {
+    "name": "asset-with-structure-and-function",
+    "says": "An Asset pointing at its structure by reference, with an Audio Track function.",
+    "expect": {
+      "json": "valid",
+      "shacl": "conforms"
+    },
+    "instance": [
+      {
+        "entityType": "Asset",
+        "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
+        "identifier": [
+          {
+            "identifierScope": "labkoat",
+            "identifierValue": "a-001"
+          }
+        ],
+        "label": "Dialog stem, reel 1",
+        "assetName": {
+          "fullName": "Dialog stem",
+          "altName": "DX"
+        },
+        "AssetStructure": [
+          {
+            "identifier": [
+              {
+                "identifierScope": "labkoat",
+                "identifierValue": "as-001"
+              }
+            ]
+          }
+        ],
+        "assetFunction": {
+          "assetFunctionType": "audio.track",
+          "assetFunctionProperties": {
+            "audioTrackName": "Dialog"
+          }
+        }
+      },
+      {
+        "entityType": "AssetStructure",
+        "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
+        "identifier": [
+          {
+            "identifierScope": "labkoat",
+            "identifierValue": "as-001"
+          }
+        ],
+        "assetStructureType": "digital.audio",
+        "assetStructureProperties": {
+          "audioSampleRate": 48
+        }
+      }
+    ]
+  },
+  {
+    "name": "geometry-structure",
+    "says": "A Geometry with a suggested Geometry Type value and a level of detail.",
+    "expect": {
+      "json": "valid",
+      "shacl": "conforms"
+    },
+    "instance": {
+      "entityType": "AssetStructure",
+      "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
+      "identifier": [
+        {
+          "identifierScope": "labkoat",
+          "identifierValue": "as-002"
+        }
+      ],
+      "assetStructureType": "digital.geometry",
+      "assetStructureProperties": {
+        "geometryType": "mesh",
+        "levelOfDetail": 40
+      }
+    }
+  },
+  {
+    "name": "missing-identifier",
+    "says": "An Asset without the identifier every Entity requires.",
+    "expect": {
+      "json": "invalid",
+      "shacl": "violation"
+    },
+    "instance": {
+      "entityType": "Asset",
+      "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
+      "assetName": {
+        "fullName": "Nameless"
+      }
+    }
+  },
+  {
+    "name": "level-of-detail-out-of-range",
+    "says": "levelOfDetail is a percentage, 1 to 100.",
+    "expect": {
+      "json": "invalid",
+      "shacl": "violation"
+    },
+    "instance": {
+      "entityType": "AssetStructure",
+      "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
+      "identifier": [
+        {
+          "identifierScope": "labkoat",
+          "identifierValue": "as-003"
+        }
+      ],
+      "assetStructureType": "digital.geometry",
+      "assetStructureProperties": {
+        "levelOfDetail": 500
+      }
+    }
+  },
+  {
+    "name": "two-structures",
+    "says": "An Asset has at most one Asset Structure. The references are untyped here, so only the count is reported.",
+    "expect": {
+      "json": "invalid",
+      "shacl": "violation",
+      "notMessages": [
+        "does not have class"
+      ]
+    },
+    "instance": {
+      "entityType": "Asset",
+      "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
+      "identifier": [
+        {
+          "identifierScope": "labkoat",
+          "identifierValue": "a-002"
+        }
+      ],
+      "AssetStructure": [
+        {
+          "identifier": [
+            {
+              "identifierScope": "labkoat",
+              "identifierValue": "as-001"
+            }
+          ]
+        },
+        {
+          "identifier": [
+            {
+              "identifierScope": "labkoat",
+              "identifierValue": "as-002"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "sample-rate-as-text",
+    "says": "audioSampleRate is an integer.",
+    "expect": {
+      "json": "invalid",
+      "shacl": "violation"
+    },
+    "instance": {
+      "entityType": "AssetStructure",
+      "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
+      "identifier": [
+        {
+          "identifierScope": "labkoat",
+          "identifierValue": "as-004"
+        }
+      ],
+      "assetStructureType": "digital.audio",
+      "assetStructureProperties": {
+        "audioSampleRate": "48k"
+      }
+    }
+  },
+  {
+    "name": "audio-property-on-an-image",
+    "says": "A Digital Image carrying an audio property. The schema allows it (the Subclass properties are open, with no if/then); the validation layer warns.",
+    "expect": {
+      "json": "valid",
+      "shacl": "warning"
+    },
+    "instance": {
+      "entityType": "AssetStructure",
+      "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
+      "identifier": [
+        {
+          "identifierScope": "labkoat",
+          "identifierValue": "as-005"
+        }
+      ],
+      "assetStructureType": "digital.visual.image",
+      "assetStructureProperties": {
+        "codec": "jpeg",
+        "audioSampleRate": 48
+      }
+    }
+  },
+  {
+    "name": "unlisted-geometry-type",
+    "says": "A value outside a suggested vocabulary: allowed by the schema, advice from the validation layer.",
+    "expect": {
+      "json": "valid",
+      "shacl": "info"
+    },
+    "instance": {
+      "entityType": "AssetStructure",
+      "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
+      "identifier": [
+        {
+          "identifierScope": "labkoat",
+          "identifierValue": "as-006"
+        }
+      ],
+      "assetStructureType": "digital.geometry",
+      "assetStructureProperties": {
+        "geometryType": "blob"
+      }
+    }
+  },
+  {
+    "name": "extra-key-in-identifier",
+    "says": "Identifier is closed. In JSON the extra key is an error; JSON-to-RDF cannot carry an unknown key (it is reported), so the RDF case below tests the closed shape.",
+    "expect": {
+      "json": "invalid",
+      "shacl": "conforms"
+    },
+    "instance": {
+      "entityType": "Asset",
+      "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
+      "identifier": [
+        {
+          "identifierScope": "labkoat",
+          "identifierValue": "a-003",
+          "issuedBy": "someone"
+        }
+      ]
+    }
+  },
+  {
+    "name": "generic-asset-function",
+    "says": "An Audio function: valid, but generic, so the validation layer advises a narrower kind.",
+    "expect": {
+      "json": "valid",
+      "shacl": "info"
+    },
+    "instance": {
+      "entityType": "Asset",
+      "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
+      "identifier": [
+        {
+          "identifierScope": "labkoat",
+          "identifierValue": "a-004"
+        }
+      ],
+      "assetFunction": {
+        "assetFunctionType": "audio"
+      }
+    }
+  },
+  {
+    "name": "edge-to-the-wrong-type",
+    "says": "An Asset whose Asset Structure is given as an Asset.",
+    "expect": {
+      "json": "invalid",
+      "shacl": "violation"
+    },
+    "instance": {
+      "entityType": "Asset",
+      "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
+      "identifier": [
+        {
+          "identifierScope": "labkoat",
+          "identifierValue": "a-005"
+        }
+      ],
+      "AssetStructure": [
+        {
+          "entityType": "Asset",
+          "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
+          "identifier": [
+            {
+              "identifierScope": "labkoat",
+              "identifierValue": "a-006"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "rdf-extra-property-on-identifier",
+    "says": "RDF only: an Identifier carrying a property it does not have. Identifier is closed, so this is a violation.",
+    "expect": {
+      "shacl": "violation"
+    },
+    "turtle": [
+      "<urn:omc:labkoat:a-007> rdf:type omc:Asset ; omc:hasIdentifier _:i .",
+      "_:i rdf:type omc:Identifier ; omc:identifierScope \"labkoat\" ; omc:identifierValue \"a-007\" ; omc:codec \"pcm\" ."
+    ]
+  }
+]
