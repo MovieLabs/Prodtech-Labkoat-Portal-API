@@ -54,6 +54,7 @@
     "mime-types": "^2.1.35",
     "mlHelpers": "file:./mlHelpers",
     "mongodb": "^6.21.0",
+    "n3": "2.13.12",
     "node-fetch": "^2.6.9",
     "omc-util": "github:MovieLabs/omc-util#semver:^3.8.0",
     "papaparse": "^5.5.3",

@@ -17,8 +17,11 @@ import addFormats from 'ajv-formats';
 
 import { checkModel } from './check.js';
 import { genJsonSchema } from './generators/jsonSchema.js';
+import { genOntology, genShapes } from './generators/rdf.js';
+import { jsonToRdf } from './jsonToRdf.js';
 import { openModel } from './openModel.js';
 import { parity } from './parity.js';
+import { checkRdf } from './rdfCheck.js';
 import { assemble } from './seed/assemble.js';
 import { matchTerms } from './seed/matchTerms.js';
 import { readSchema } from './seed/readSchema.js';
@@ -183,5 +186,22 @@ ok('the seed finds the Subclasses the values select', Object.keys(seeded.classes
 === Object.keys(raw.classes).filter((id) => model.selectionRoot(id) === 'mlv:c-000035').length);
 const roundTrip = parity(firstSchema, genJsonSchema(seededModel));
 ok('the schema generated from the seed matches the first, key by key', !roundTrip.length, JSON.stringify(roundTrip.slice(0, 5)));
+
+// ---- RDF: both files parse and nothing dangles; the test instances convert ----
+
+const sliceOntology = genOntology(openModel(raw));
+const sliceShapes = genShapes(openModel(raw));
+const rdf = checkRdf(sliceOntology, sliceShapes, raw.line.rdf.namespace);
+ok('the ontology and shapes parse, and nothing in them dangles', rdf.problems.length === 0, rdf.problems.join('\n  '));
+ok('a value that selects a Subclass is that class, with no RDF property of its own',
+    sliceOntology.includes('omc:DigitalAudio\n') && !sliceOntology.includes('omc:assetStructureType'));
+ok('a Subclass-only property used elsewhere is a warning, not a violation',
+    /omc:audioSampleRateUsageShape[^.]*sh:severity sh:Warning/s.test(sliceShapes));
+ok('an edge verb is a property beneath the generic verb, inverse of the intrinsic end',
+    /omc:forAsset\n[^.]*rdfs:subPropertyOf omc:for[^.]*owl:inverseOf omc:hasAssetStructure/s.test(sliceOntology));
+cases.filter((one) => one.instance && one.expect.json === 'valid').forEach((one) => {
+    const { unknown } = jsonToRdf(openModel(raw), one.instance);
+    ok(`${one.name} converts to RDF with every key known`, !unknown.length, unknown.join(', '));
+});
 
 console.log(`model: ${checked} checks pass`);
