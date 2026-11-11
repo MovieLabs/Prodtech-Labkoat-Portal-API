@@ -135,19 +135,26 @@ export function genJsonSchema(model) {
         };
     });
 
-    /** The `edges` object on an Entity: by verb, then by the type of Entity at the other end, as v3.0 has it. */
-    const edgesSchema = ((classId) => {
+    /**
+     * An `edges` object: by verb, then by the type of Entity at the other end, as v3.0 has it. For
+     * one Entity it holds that Entity's ends; shared (`holder` null), every Entity's. An end
+     * reaching an abstract class names no type, so the verb accepts any.
+     */
+    const edgesSchema = ((holder) => {
         const properties = {};
-        model.raw.edges.filter((edge) => model.classTypes(edge.intrinsic.property).includes(classId)).forEach((edge) => {
-            const verb = edge.inverse.jsonVerb;
-            properties[verb] ??= { type: ['object', 'null'], properties: {} };
-            properties[verb].properties[model.className(edge.intrinsic.class)] = {
-                description: `The ${model.label(edge.intrinsic.class)} this is the ${model.label(edge.intrinsic.property)} of.`,
-                type: ['array', 'null'],
-                items: { anyOf: [REFERENCE, ref(edge.intrinsic.class)] },
-            };
-        });
-        return { type: ['object', 'null'], properties, additionalProperties: true };
+        model.edgeEnds().filter(({ end, holder: at }) => end.placement === 'edges' && end.json && (holder === null || at === holder))
+            .forEach(({ end, target }) => {
+                properties[end.verb] ??= { type: ['object', 'null'], properties: {} };
+                // A Subclass is written as the Entity a document holds it as.
+                const entity = model.jsonEntityOf(target);
+                if (!entity) return;
+                properties[end.verb].properties[model.className(entity)] = {
+                    title: model.label(entity),
+                    type: ['array', 'null'],
+                    items: { anyOf: [REFERENCE, ref(entity)] },
+                };
+            });
+        return { type: ['object', 'null'], title: 'Edges', properties, additionalProperties: true };
     });
 
     const classDef = ((classId) => {
@@ -164,7 +171,7 @@ export function genJsonSchema(model) {
                     entityType: { title: 'Entity Type', const: model.className(classId) },
                     schemaVersion: { title: 'Schema Version', enum: [model.raw.line.json.schemaVersion] },
                     ...properties,
-                    edges: edgesSchema(classId),
+                    edges: layout.edges ? { $ref: layout.edges } : edgesSchema(classId),
                 }
                 : properties,
         };
@@ -195,13 +202,15 @@ export function genJsonSchema(model) {
     const entities = model.jsonEntities();
     [...model.jsonUtilities(), ...entities].forEach((id) => placements.push([classPath(id), classDef(id)]));
     placedProperties.forEach((value, path) => placements.push([path, value]));
+    if (layout.edges) placements.push([layout.edges, edgesSchema(null)]);
 
     // Where a document's top level is: one Entity, an array of them, or an entity map of arrays.
     const anyEntity = { oneOf: entities.map(ref) };
     const rootEntity = layout.rootEntity ? { $ref: layout.rootEntity } : anyEntity;
     if (layout.rootEntity) placements.push([layout.rootEntity, anyEntity]);
     const top = [rootEntity, { type: 'array', items: rootEntity }];
-    if (layout.entityMap) {
+    // A model holding the entity map as a class has it placed with the classes.
+    if (layout.entityMap && !Object.values(layout.classes ?? {}).includes(layout.entityMap)) {
         placements.push([layout.entityMap, {
             type: ['object'],
             title: 'Entity Map',
@@ -212,8 +221,8 @@ export function genJsonSchema(model) {
             }])),
             additionalProperties: false,
         }]);
-        top.unshift({ $ref: layout.entityMap });
     }
+    if (layout.entityMap) top.unshift({ $ref: layout.entityMap });
 
     // Shallow paths first, so a definition kept inside another (Identifier, inside `identifier`'s
     // items) is written into its holder rather than overwritten by it.

@@ -87,3 +87,27 @@ export function parity(published, generated) {
     });
     return out;
 }
+
+/**
+ * Compare the edges objects of two schemas: for each verb, the Entity types it reaches.
+ *
+ * @param {object} published
+ * @param {object} generated
+ * @param {string} pointer - Where both keep their edges object
+ * @returns {Array<{verb: string, published: boolean, generated: boolean, missing: string[], extra: string[]}>}
+ *   Only the verbs that differ
+ */
+export function edgeParity(published, generated, pointer) {
+    const at = ((schema) => pointer.replace(/^#\//, '').split('/').reduce((node, part) => node?.[part], schema));
+    const verbs = ((schema) => new Map(Object.entries(at(schema)?.properties ?? {})
+        .map(([verb, def]) => [verb, new Set(Object.keys(def.properties ?? {}))])));
+    const a = verbs(published);
+    const b = verbs(generated);
+    return [...new Set([...a.keys(), ...b.keys()])].sort().map((verb) => ({
+        verb,
+        published: a.has(verb),
+        generated: b.has(verb),
+        missing: [...(a.get(verb) ?? [])].filter((type) => !b.get(verb)?.has(type)).sort(),
+        extra: [...(b.get(verb) ?? [])].filter((type) => !a.get(verb)?.has(type)).sort(),
+    })).filter((one) => !one.published || !one.generated || one.missing.length || one.extra.length);
+}

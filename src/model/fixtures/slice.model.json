@@ -800,16 +800,25 @@
   },
   "edges": [
     {
-      "$comment": "The inverse of an intrinsic edge, as the Edge Editor defines it.",
-      "intrinsic": {
-        "class": "mlv:c-000034",
-        "property": "mlv:c-000035"
+      "$comment": "Asset has its Asset Structure as an intrinsic property; the Asset Structure holds the reverse in its edges object.",
+      "domain": "mlv:c-000034",
+      "range": "mlv:c-000035",
+      "forward": {
+        "placement": "property",
+        "path": [
+          "mlv:c-000035"
+        ],
+        "json": true,
+        "rdf": true
       },
-      "inverse": {
-        "jsonVerb": "for",
+      "reverse": {
+        "placement": "edges",
+        "verb": "for",
         "rdfName": "forAsset",
-        "label": "for"
-      }
+        "json": true,
+        "rdf": true
+      },
+      "status": "published"
     }
   ],
   "rules": []

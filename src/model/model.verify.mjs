@@ -94,6 +94,32 @@ refuses('a JSON key used twice on one class', (m) => {
 refuses('a row naming a property that does not exist', (m) => {
     m.classes['mlv:c-000034'].properties.push({ property: 'mlv:c-0000ZZ', min: 0, max: 1 });
 }, /shape|not a property/);
+refuses('an edge path that does not lead to its range', (m) => {
+    m.edges[0].forward.path = ['mlv:c-000553'];
+}, /does not lead from Asset to Asset Structure/);
+refuses('an edge to a class that is not an Entity', (m) => {
+    m.edges[0].range = 'draft:assetFunctionType';
+}, /is not an Entity/);
+refuses('two edges holding one verb to one Entity', (m) => {
+    m.edges.push(structuredClone(m.edges[0]));
+}, /held by two edges/);
+
+/** The slice with one more edge, checked. */
+const withEdge = ((edge) => {
+    const copy = structuredClone(raw);
+    copy.edges.push(edge);
+    return checkModel(openModel(copy)).filter((f) => f.severity === 'error');
+});
+const verbEnd = ((verb) => ({ placement: 'edges', verb, rdfName: verb, json: true, rdf: true }));
+ok('a symmetric edge holding one verb at both ends is one edge, not two',
+    !withEdge({ domain: 'mlv:c-000034', range: 'mlv:c-000034', forward: verbEnd('related'), reverse: verbEnd('related'), status: 'published' }).length);
+const sliceSchema = genJsonSchema(openModel(raw));
+ok('an edge written in the edges object is under its verb, on the Entity holding it',
+    Boolean(sliceSchema.$defs.Asset.properties.AssetStructure.properties.edges.properties.for?.properties.Asset));
+const shared = genJsonSchema(openModel({ ...raw, line: { ...raw.line, json: { ...raw.line.json, layout: { ...raw.line.json.layout, edges: '#/$defs/core/properties/edges' } } } }));
+ok('with the layout naming one, every Entity shares one edges object',
+    shared.$defs.Asset.properties.Asset.properties.edges.$ref === '#/$defs/core/properties/edges'
+    && Boolean(shared.$defs.core.properties.edges.properties.for.properties.Asset));
 
 // ---- the generated schema compiles strictly and agrees with v3.0 on every case ----
 

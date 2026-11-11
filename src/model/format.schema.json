@@ -28,6 +28,7 @@
                 "reference": { "$ref": "#/$defs/pointer" },
                 "rootEntity": { "$ref": "#/$defs/pointer", "description": "Where the definition accepting any one Entity goes. Absent: it is written at the top level." },
                 "entityMap": { "$ref": "#/$defs/pointer", "description": "Where the entity map goes: an object of arrays, one per Entity. Absent: no entity map." },
+                "edges": { "$ref": "#/$defs/pointer", "description": "Where the one edges object every Entity shares goes. Absent: each Entity has its own, holding only its own edges." },
                 "classes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/pointer" } },
                 "properties": { "type": "object", "additionalProperties": { "$ref": "#/$defs/pointer" } }
               }
@@ -149,21 +150,20 @@
       }
     },
     "edges": {
+      "description": "Every relationship between two Entities, as the Edge Editor holds it. Each end is held by one Entity: the forward end by the domain, the reverse end by the range.",
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["intrinsic", "inverse"],
+        "required": ["domain", "range", "forward", "reverse", "status"],
         "additionalProperties": false,
         "properties": {
           "$comment": { "type": "string" },
-          "intrinsic": {
-            "type": "object", "required": ["class", "property"], "additionalProperties": false,
-            "properties": { "class": { "$ref": "#/$defs/termId" }, "property": { "$ref": "#/$defs/termId" } }
-          },
-          "inverse": {
-            "type": "object", "required": ["jsonVerb", "rdfName", "label"], "additionalProperties": false,
-            "properties": { "jsonVerb": { "type": "string" }, "rdfName": { "type": "string" }, "label": { "type": "string" } }
-          }
+          "domain": { "$ref": "#/$defs/termId" },
+          "range": { "$ref": "#/$defs/termId" },
+          "spread": { "type": "boolean", "description": "Reaches the range and every Subclass of it, as one edge." },
+          "forward": { "$ref": "#/$defs/edgeEnd" },
+          "reverse": { "anyOf": [{ "$ref": "#/$defs/edgeEnd" }, { "type": "null" }] },
+          "status": { "$ref": "#/$defs/status" }
         }
       }
     },
@@ -172,6 +172,24 @@
   "$defs": {
     "termId": { "type": "string", "pattern": "^(mlv:c-[0-9A-Fa-f]{6}|draft:[A-Za-z][A-Za-z0-9]*)$" },
     "status": { "enum": ["draft", "published", "deprecated"] },
+    "edgeEnd": {
+      "description": "One direction of an edge: an intrinsic property the Entity holding it reaches by a path, or a verb in its edges object. json and rdf say which serialisations carry it.",
+      "type": "object",
+      "required": ["placement", "json", "rdf"],
+      "additionalProperties": false,
+      "properties": {
+        "placement": { "enum": ["property", "edges"] },
+        "path": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/termId" }, "description": "The properties from the holding Entity to the edge, the last one intrinsic: versionInfo then Revision. A Subclass-only property is reached through its Subclass, with no step for the open properties object." },
+        "verb": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
+        "rdfName": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
+        "json": { "type": "boolean" },
+        "rdf": { "type": "boolean" }
+      },
+      "oneOf": [
+        { "properties": { "placement": { "const": "property" }, "path": true }, "required": ["path"] },
+        { "properties": { "placement": { "const": "edges" }, "verb": true, "rdfName": true }, "required": ["verb", "rdfName"] }
+      ]
+    },
     "pointer": { "type": "string", "pattern": "^#/\\$defs/" }
   }
 }

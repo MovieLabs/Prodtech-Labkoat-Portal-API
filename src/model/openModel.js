@@ -114,6 +114,53 @@ export function openModel(raw) {
         }));
         return [...seen.values()];
     });
+    /** The classes whose rows a step from these classes can use: the classes, and every Subclass of each. */
+    const withSubclasses = ((ids) => [...new Set(ids.flatMap((id) => [id, ...descendants(id)]))]);
+
+    /**
+     * The property ids a path of JSON keys names from a class, or null where a key is not there.
+     * The open object a selection root keeps its Subclasses' properties in is not a step.
+     *
+     * @param {string} from - Class id
+     * @param {string[]} keys - As JSON writes them: `['versionInfo', 'Revision']`
+     * @returns {string[]|null}
+     */
+    const resolvePath = ((from, keys) => {
+        let at = [from];
+        const ids = [];
+        for (const key of keys) {
+            const bag = at.find((id) => selectionRoot(id) === id && `${lowerFirst(className(id))}Properties` === key);
+            if (bag) {
+                at = descendants(bag);
+            } else {
+                const row = withSubclasses(at).flatMap(allRows).find((one) => jsonKey(one.property) === key);
+                if (!row) return null;
+                ids.push(row.property);
+                at = classTypes(row.property);
+            }
+        }
+        return ids;
+    });
+
+    /** Whether a path of property ids leads from a class, row by row, to a property reaching the target. */
+    const pathReaches = ((from, path, target) => {
+        let at = [from];
+        for (const propertyId of path) {
+            if (!withSubclasses(at).flatMap(allRows).some((row) => row.property === propertyId)) return false;
+            at = classTypes(propertyId);
+        }
+        return withSubclasses(at).includes(target) || ancestors(target).some((id) => at.includes(id));
+    });
+
+    /** The class JSON writes an Entity as: itself, or the nearest class above it that a document holds. */
+    const jsonEntityOf = ((classId) => [classId, ...ancestors(classId)].find((id) => jsonEntities().includes(id)) ?? null);
+
+    /** Each end of each edge, with the Entity holding it and the one it reaches. */
+    const edgeEnds = (() => raw.edges.flatMap((edge) => [
+        { edge, end: edge.forward, holder: edge.domain, target: edge.range },
+        ...(edge.reverse ? [{ edge, end: edge.reverse, holder: edge.range, target: edge.domain }] : []),
+    ]));
+
     /** Classes that take in a Mixin, directly. */
     const includers = ((mixinId) => Object.keys(raw.classes).filter((id) => cls(id).mixins.includes(mixinId)));
     /** The classes a property's rows sit on, with a Mixin's row given to every class taking it in. */
@@ -125,6 +172,6 @@ export function openModel(raw) {
         raw, term, cls, prop, label, token, classIdOf, classTypes, isEntity, isIntrinsic,
         className, jsonKey, rdfPropertyName, ancestors, subclasses, descendants, ownRows, allRows,
         selectorVocabulary, selectorOf, selectionRoot, selectingValue, isGeneric, subclassTable,
-        jsonEntities, jsonUtilities, subclassOnlyRows, includers, domains,
+        jsonEntities, jsonUtilities, subclassOnlyRows, includers, domains, edgeEnds, resolvePath, pathReaches, jsonEntityOf,
     };
 }

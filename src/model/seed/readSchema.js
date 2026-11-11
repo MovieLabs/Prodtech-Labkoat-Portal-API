@@ -7,8 +7,9 @@
  * the cardinality and the value shape the schema gives it. What the reader cannot place is returned
  * as a finding, never dropped.
  *
- * Three definitions are generated from the model rather than read as classes: the entity map, the
- * root-entity dispatch and the `edges` object. The base entity definition is read as a Mixin.
+ * Two definitions are generated from the model rather than read as classes: the root-entity
+ * dispatch and the `edges` object. The entity map is read as a Utility class, one edge per Entity,
+ * because a row (a Collection's `includes`) can reach it. The base entity definition is a Mixin.
  *
  * @module model/seed/readSchema
  */
@@ -73,7 +74,7 @@ export function readSchema(schema) {
     const at = ((pointer) => pointer.replace(/^#\//, '').split('/').reduce((node, part) => node?.[part], schema));
 
     const core = '#/$defs/core/properties';
-    const generated = new Set([`${core}/entityMap`, `${core}/rootEntity`, `${core}/rootObject`, `${core}/edges`]);
+    const generated = new Set([`${core}/rootEntity`, `${core}/rootObject`, `${core}/edges`]);
     const baseEntity = `${core}/baseEntity`;
     const reference = `${core}/reference`;
 

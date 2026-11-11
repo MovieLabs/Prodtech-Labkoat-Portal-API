@@ -19,12 +19,14 @@ import addFormats from 'ajv-formats';
 import { checkModel } from '../../src/model/check.js';
 import { genJsonSchema } from '../../src/model/generators/jsonSchema.js';
 import { openModel } from '../../src/model/openModel.js';
-import { parity } from '../../src/model/parity.js';
+import { edgeParity, parity } from '../../src/model/parity.js';
 import { assemble } from '../../src/model/seed/assemble.js';
 import { matchTerms } from '../../src/model/seed/matchTerms.js';
 import { readSchema } from '../../src/model/seed/readSchema.js';
+import { seedEdges } from '../../src/model/seed/seedEdges.js';
 
 const ROOT_ENTITY = 'mlv:c-000552';
+const EDGES = '#/$defs/core/properties/edges';
 
 const [omcJson, vocabDir = '.scratchpad', outDir = '.scratchpad/seed-v3.0'] = process.argv.slice(2);
 if (!omcJson) {
@@ -38,6 +40,7 @@ mkdirSync(outDir, { recursive: true });
 const published = readJson(join(omcJson, 'OMC-JSON-v3.0.schema.json'));
 const terms = readJson(join(vocabDir, 'vocab-terms.json'));
 const structure = readJson(join(vocabDir, 'vocab-view-trees.json'))['view:entity-structure'];
+const edgeRecords = readJson(join(vocabDir, 'vocab-edges.json')).edges;
 
 // ---- seed ----
 const read = readSchema(published);
@@ -48,6 +51,7 @@ const layout = {
     reference: read.layout.reference,
     rootEntity: '#/$defs/core/properties/rootEntity',
     entityMap: '#/$defs/core/properties/entityMap',
+    edges: EDGES,
     classes: read.layout.classes,
     properties: Object.fromEntries(Object.entries(read.layout.properties)
         .filter(([name, pointer]) => rowKeys.has(name) && pointer.endsWith(`/properties/${name}`) && pointer.split('/').length === 5)),
@@ -67,6 +71,9 @@ const line = {
     },
 };
 const { raw, decisions } = assemble(read, matched, line, ROOT_ENTITY);
+const seededEdges = seedEdges(edgeRecords, openModel(raw));
+raw.edges = seededEdges.edges;
+decisions.push(...seededEdges.decisions);
 writeFileSync(join(outDir, 'v3.0.model.json'), json(raw));
 
 const out = [];
@@ -225,6 +232,21 @@ if (generated) {
         say();
         say(list.map((d) => `\`${d.path}\``).join(', '));
     });
+
+    // ---- edges ----
+    const edgeDifferences = edgeParity(published, generated, EDGES);
+    const verbCount = Object.keys(generated.$defs?.core?.properties?.edges?.properties ?? {}).length;
+    say();
+    say('### The edges object');
+    say();
+    say(`${raw.edges.length} edges seeded from ${edgeRecords.length} Edge Editor records. The generated edges object has ${verbCount} verbs; ${edgeDifferences.length} verbs differ from v3.0 in the Entity types they reach.`);
+    if (edgeDifferences.length) {
+        say();
+        say('| Verb | In v3.0 | Generated | Types only in v3.0 | Types only generated |');
+        say('|---|---|---|---|---|');
+        edgeDifferences.forEach((d) => say(`| ${d.verb} | ${d.published ? 'yes' : 'no'} | ${d.generated ? 'yes' : 'no'} | ${d.missing.join(', ')} | ${d.extra.join(', ')} |`));
+    }
+    summary.push(`- **Edges:** ${raw.edges.length} seeded; ${edgeDifferences.length} verbs reach different Entity types from v3.0.`);
 }
 
 // ---- decisions ----

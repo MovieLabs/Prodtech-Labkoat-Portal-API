@@ -138,11 +138,33 @@ export function checkModel(model) {
         if (vocabulary.status === 'draft') add('release', `vocabulary ${id}`, `${model.label(id)} is a Draft`);
     });
 
+    // Edges: each end is held by an Entity, as an intrinsic property it has or a verb in its edges object.
     raw.edges.forEach((edge, i) => {
-        const { class: classId, property } = edge.intrinsic;
-        const row = raw.classes[classId]?.properties.find((r) => r.property === property);
-        if (!row) add('error', `edges[${i}]`, `${classId} has no property ${property}`);
-        else if (!model.isIntrinsic(property)) add('error', `edges[${i}]`, 'an inverse is defined for an intrinsic edge only (kept and flagged, not deleted, when it stops being one)');
+        const where = `edges[${i}] ${model.label(edge.domain)} → ${model.label(edge.range)}`;
+        [edge.domain, edge.range].forEach((id) => {
+            if (!model.isEntity(id)) add('error', where, `${id} is not an Entity`);
+        });
+        if (edge.status === 'published' && (raw.classes[edge.domain]?.status !== 'published' || raw.classes[edge.range]?.status !== 'published')) {
+            add('error', where, 'Published, but an Entity it joins is not');
+        }
+        if (edge.status === 'draft') add('release', where, 'the edge is a Draft');
+    });
+    const held = new Map();
+    model.edgeEnds().forEach(({ edge, end, holder, target }) => {
+        const where = `edge ${model.label(holder)} → ${model.label(target)}`;
+        if (end.placement === 'property') {
+            // A path that stopped reaching its target keeps its edge, flagged rather than deleted.
+            if (raw.classes[holder] && !model.pathReaches(holder, end.path, target)) {
+                add('error', where, `${end.path.map(model.label).join('.')} does not lead from ${model.label(holder)} to ${model.label(target)}`);
+            } else if (raw.properties[end.path[end.path.length - 1]] && !model.isIntrinsic(end.path[end.path.length - 1])) {
+                add('error', where, `${model.label(end.path[end.path.length - 1])} is not an intrinsic property`);
+            }
+            return;
+        }
+        // A symmetric edge (related, both ways) holds the same verb at both ends: one edge, not two.
+        const key = `${holder} ${end.verb} ${target}`;
+        if (held.has(key) && held.get(key) !== edge) add('error', where, `edges.${end.verb}.${model.className(target)} is held by two edges`);
+        held.set(key, edge);
     });
 
     // Names must not collide where they are used.
