@@ -49,6 +49,9 @@ export function checkModel(model) {
 
     Object.entries(raw.terms).forEach(([id, term]) => {
         if (!term.omcToken) add('error', id, 'has no omcToken, so it has no JSON or RDF name');
+        else if ((raw.classes[id] || raw.properties[id]) && !/^[A-Za-z][A-Za-z0-9]*$/.test(term.omcToken)) {
+            add('error', id, `token ${term.omcToken} is not letters and digits starting with a letter, which a JSON key and an RDF name must be`);
+        }
     });
 
     Object.entries(raw.classes).forEach(([id, c]) => {

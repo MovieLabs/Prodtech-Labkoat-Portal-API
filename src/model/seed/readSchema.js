@@ -44,6 +44,7 @@ export const upperFirst = ((s) => s[0].toUpperCase() + s.slice(1));
  * @property {number} min
  * @property {number|null} max
  * @property {boolean} nullable
+ * @property {boolean} array - Written as an array, whatever its max
  * @property {ValueShape} value
  */
 
@@ -80,6 +81,9 @@ export function readSchema(schema) {
     const definitions = new Map();
     Object.entries(schema.$defs ?? {}).forEach(([group, holder]) => Object.entries(holder.properties ?? {})
         .forEach(([name, def]) => definitions.set(`#/$defs/${group}/properties/${name}`, { name, def })));
+    /** A definition's name: its key in a group, else the last part of its path. */
+    const defName = ((pointer, key) => definitions.get(pointer)?.name
+        ?? pointer.split('/').filter((part) => part && part !== 'items').pop() ?? key);
 
     const isObject = ((def) => Boolean(def) && (def.properties || def.allOf) && !def.items
         && [def.type].flat().filter(Boolean).every((t) => t === 'object' || t === 'null'));
@@ -104,7 +108,17 @@ export function readSchema(schema) {
         let kind = 'utility';
         if (entityType) kind = 'entity';
         if (pointer === baseEntity) kind = 'mixin';
-        const name = pointer === baseEntity ? 'EntityProperties' : (entityType ?? upperFirst(fallbackName));
+        let name = pointer === baseEntity ? 'EntityProperties' : (entityType ?? upperFirst(fallbackName));
+        // Two inline objects under one key (each Entity's own `versionInfo`) are two classes; the
+        // later one takes its owner's name in front.
+        if (inline && byName.has(name)) {
+            const owner = [...classes.values()].filter((one) => pointer.startsWith(`${one.pointer}/`))
+                .sort((a, b) => b.pointer.length - a.pointer.length)[0];
+            if (owner) {
+                note(pointer, `a second ${name}, named ${owner.name}${name}`);
+                name = `${owner.name}${name}`;
+            }
+        }
         const cls = {
             name,
             pointer,
@@ -156,6 +170,7 @@ export function readSchema(schema) {
             min: required ? Math.max(1, shape.minItems ?? 1) : 0,
             max: shape.many ? (shape.maxItems ?? null) : 1,
             nullable: shape.nullable,
+            array: shape.many,
             value: shape.value,
         };
     }
@@ -175,17 +190,28 @@ export function readSchema(schema) {
                 return { value: { types: ['any'], edge: false }, many: false, nullable: true };
             }
             if (isObject(target)) {
-                const name = classAt(sub.$ref, target, definitions.get(sub.$ref)?.name ?? key, false);
+                const name = classAt(sub.$ref, target, defName(sub.$ref, key), false);
                 return { value: { types: [{ class: name }], edge: false }, many: false, nullable: nullableOf(target) };
             }
-            const shape = shapeOf(sub.$ref, definitions.get(sub.$ref)?.name ?? key, target);
+            const shape = shapeOf(sub.$ref, defName(sub.$ref, key), target);
             return { ...shape, value: { ...shape.value, shared: sub.$ref } };
         }
 
         const alternatives = sub.oneOf ?? sub.anyOf;
         if (alternatives) {
             const nonNull = alternatives.filter((alt) => !isNullOnly(alt));
-            const nullable = nonNull.length < alternatives.length;
+            const nullable = nonNull.length < alternatives.length || [sub.type].flat().includes('null');
+            // A single reference or Entity, not an array of them: an edge holding at most one.
+            const refs = nonNull.map((alt) => alt.$ref);
+            if (refs.includes(reference)) {
+                const targets = refs.filter((r) => r && r !== reference && at(r));
+                targets.forEach((r) => classAt(r, at(r), defName(r, key), false));
+                return {
+                    value: { types: targets.map((r) => ({ class: entityTypeOf(at(r)) ?? defName(r, key) })), edge: true, single: true },
+                    many: false,
+                    nullable,
+                };
+            }
             if (nonNull.length === 1) {
                 const shape = shapeOf(pointer, key, { ...nonNull[0], title: sub.title });
                 return { ...shape, nullable: shape.nullable || nullable };
@@ -206,9 +232,9 @@ export function readSchema(schema) {
             const items = sub.items ?? {};
             const refs = (items.anyOf ?? []).map((alt) => alt.$ref);
             if (refs.includes(reference)) {
-                const targets = refs.filter((r) => r !== reference).map((r) => entityTypeOf(at(r)) ?? definitions.get(r)?.name ?? r);
+                const targets = refs.filter((r) => r !== reference).map((r) => entityTypeOf(at(r)) ?? defName(r, key));
                 // Read each target once, so an Entity reached only by an edge is still a class.
-                refs.filter((r) => r !== reference && at(r)).forEach((r) => classAt(r, at(r), definitions.get(r)?.name ?? key, false));
+                refs.filter((r) => r !== reference && at(r)).forEach((r) => classAt(r, at(r), defName(r, key), false));
                 return {
                     value: { types: targets.map((name) => ({ class: name })), edge: true },
                     many: true,
@@ -251,7 +277,8 @@ export function readSchema(schema) {
         Object.keys(sub).filter((k) => !['type', 'format', 'pattern', 'minimum', 'maximum', 'enum', 'x-controlledValues', 'const', 'items', 'maxItems', 'minItems', 'additionalProperties']
             .includes(k) && !ANNOTATIONS.has(k))
             .forEach((k) => note(pointer, `keyword ${k} on a value not read`));
-        return { value, many: false, nullable: nullable || sub.enum?.includes(null) };
+        // A closed list takes null only when it names it, whatever `type` says.
+        return { value, many: false, nullable: sub.enum ? sub.enum.includes(null) : nullable };
     }
 
     const isNullOnly = ((alt) => [alt.type].flat().filter(Boolean).every((t) => t === 'null') && Boolean(alt.type));

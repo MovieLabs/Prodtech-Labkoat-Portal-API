@@ -33,7 +33,8 @@ const lowerFirst = ((s) => s[0].toLowerCase() + s.slice(1));
  * @param {object} read - From `readSchema`
  * @param {Array<object>} terms - Every vocabulary term
  * @param {object} structure - The Entity Structure view, from `toViewJson`
- * @returns {{classes: Map<string, Match>, rows: Map<string, Match>}} Rows are keyed `Class.key`
+ * @returns {{classes: Map<string, Match>, rows: Map<string, Match>, index: object}} Rows are keyed
+ *   `Class.key`. `index` says what is placed under a term (`under`, `subtree`) and a term's token.
  */
 export function matchTerms(read, terms, structure) {
     const byId = new Map(terms.map((term) => [term._id, term]));
@@ -60,11 +61,15 @@ export function matchTerms(read, terms, structure) {
             structureClasses.get(name).add(node.id);
         }
         if (parent) {
-            if (!under.has(parent)) under.set(parent, new Set());
-            under.get(parent).add(node.id);
+            [under, structureUnder].forEach((map) => {
+                if (!map.has(parent)) map.set(parent, new Set());
+                map.get(parent).add(node.id);
+            });
         }
         walk(node.children ?? [], node.id);
     }));
+    // The Entity Structure's placements alone, before the terms' own arrangements are added.
+    const structureUnder = new Map();
     walk(structure.tree, null);
     // A term's own arrangements place terms under it too.
     terms.forEach((term) => (term.fork ?? []).forEach((fork) => (fork.member ?? []).forEach((member) => {
@@ -102,15 +107,48 @@ export function matchTerms(read, terms, structure) {
             || className(labelOfType(term)) === key;
     });
 
+    /** Every term placed below a term, nearest first: in the Entity Structure alone, or with the terms' own arrangements. */
+    const subtree = ((id, structureOnly = false) => {
+        const map = structureOnly ? structureUnder : under;
+        const seen = new Set();
+        const queue = [...(map.get(id) ?? [])];
+        while (queue.length) {
+            const next = queue.shift();
+            if (!seen.has(next) && next !== id) {
+                seen.add(next);
+                queue.push(...(map.get(next) ?? []));
+            }
+        }
+        return [...seen];
+    });
+
+    // An inline class with no term of its own (a `…Properties` object) is searched under the term
+    // of the class that holds it.
+    const holder = new Map();
+    read.classes.forEach((cls) => cls.rows.forEach((row) => row.value.types
+        .filter((type) => typeof type !== 'string' && !row.value.edge && !holder.has(type.class))
+        .forEach((type) => holder.set(type.class, cls.name))));
+    const searchRoot = ((name, seen = new Set()) => {
+        if (classes.get(name)?.id) return classes.get(name).id;
+        if (seen.has(name) || !holder.has(name)) return null;
+        seen.add(name);
+        return searchRoot(holder.get(name), seen);
+    });
+
     const rows = new Map();
     read.classes.forEach((cls) => cls.rows.forEach((row) => {
-        const owner = classes.get(cls.name)?.id;
+        const owner = searchRoot(cls.name);
         const near = owner ? [...(under.get(owner) ?? [])].filter((id) => answers(id, row.key)) : [];
-        rows.set(`${cls.name}.${row.key}`, decide('structure', near)
+        const below = owner && !near.length ? subtree(owner).filter((id) => answers(id, row.key)) : [];
+        rows.set(`${cls.name}.${row.key}`, decide('structure', near) ?? decide('structure', below)
         ?? decide('token', [...(byToken.get(row.key) ?? []), ...(byToken.get(lowerFirst(row.key)) ?? [])])
         ?? decide('label', [...(byLabelToken.get(lowerFirst(row.key)) ?? [])])
         ?? { id: null, how: 'none', candidates: [] });
     }));
 
-    return { classes, rows };
+    const tokenOf = ((id) => {
+        const term = byId.get(id);
+        return term ? (authoredToken(term) ?? tokenFromName(prefLabel(term))) : null;
+    });
+    return { classes, rows, index: { byId, under, structureUnder, subtree, tokenOf } };
 }

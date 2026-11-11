@@ -18,6 +18,9 @@ import addFormats from 'ajv-formats';
 import { checkModel } from './check.js';
 import { genJsonSchema } from './generators/jsonSchema.js';
 import { openModel } from './openModel.js';
+import { parity } from './parity.js';
+import { assemble } from './seed/assemble.js';
+import { matchTerms } from './seed/matchTerms.js';
 import { readSchema } from './seed/readSchema.js';
 
 let checked = 0;
@@ -94,7 +97,7 @@ refuses('a row naming a property that does not exist', (m) => {
 
 // ---- the generated schema compiles strictly and agrees with v3.0 on every case ----
 
-const ajv = new Ajv2019({ allErrors: true, strict: true });
+const ajv = new Ajv2019({ allErrors: true, strict: true, allowUnionTypes: true });
 addFormats(ajv);
 ajv.addKeyword({ keyword: 'x-controlledValues', schemaType: 'array' });
 const validate = ajv.compile(genJsonSchema(openModel(raw)));
@@ -122,5 +125,37 @@ ok('a required row is read with min 1', readClass('Asset').rows.find((row) => ro
 ok('the Subclass-only rows are read from the open properties object',
     keysOf(readClass('AssetStructureProperties').rows) === model.subclassOnlyRows('mlv:c-000035').map((row) => model.jsonKey(row.property)).join(' '));
 ok('a closed class is read as closed', readClass('Identifier').closed && !readClass('AssetStructureProperties').closed);
+
+// ---- seeding from the generated schema gives a model that generates the same schema ----
+
+// The slice's terms in the vocabulary's own shape, and an Entity Structure that nests each class
+// under its parent with its own properties beside its Subclasses, as the real view files them.
+const vocabTerms = Object.entries(raw.terms).map(([id, term]) => ({
+    _id: id,
+    label: [{ value: term.label, language: 'en', labelType: 'pref' }, { value: term.omcToken, language: 'en', labelType: 'omcToken' }],
+    definition: { en: term.definition },
+    status: term.status,
+}));
+const nodeOf = ((id) => ({
+    id,
+    label: raw.terms[id].label,
+    collection: 'view:test',
+    tags: [],
+    children: [
+        ...raw.classes[id].properties.map((row) => ({ id: row.property, label: raw.terms[row.property].label, collection: id, tags: [], children: [] })),
+        ...model.subclasses(id).map(nodeOf),
+    ],
+}));
+const testStructure = { view: { id: 'view:test' }, tree: Object.keys(raw.classes).filter((id) => !raw.classes[id].is_a).map(nodeOf) };
+const firstSchema = genJsonSchema(model);
+const reread = readSchema(firstSchema);
+const { raw: seeded } = assemble(reread, matchTerms(reread, vocabTerms, testStructure), raw.line, 'mlv:c-000552');
+const seededModel = openModel(seeded);
+const seededErrors = checkModel(seededModel).filter((f) => f.severity === 'error');
+ok('the seeded model passes the model check', !seededErrors.length, seededErrors.map((f) => `${f.where}: ${f.message}`).join('\n  '));
+ok('the seed finds the Subclasses the values select', Object.keys(seeded.classes).filter((id) => seededModel.selectionRoot(id) === 'mlv:c-000035').length
+=== Object.keys(raw.classes).filter((id) => model.selectionRoot(id) === 'mlv:c-000035').length);
+const roundTrip = parity(firstSchema, genJsonSchema(seededModel));
+ok('the schema generated from the seed matches the first, key by key', !roundTrip.length, JSON.stringify(roundTrip.slice(0, 5)));
 
 console.log(`model: ${checked} checks pass`);

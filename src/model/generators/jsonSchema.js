@@ -24,8 +24,10 @@ const DATATYPE = {
 
 /** Add null to a schema: into `type` where it has one, otherwise as an alternative. */
 const nullable = ((schema) => {
-    if (Array.isArray(schema.type)) return { ...schema, type: [...schema.type, 'null'] };
-    if (typeof schema.type === 'string') return { ...schema, type: [schema.type, 'null'] };
+    // A closed list refuses whatever it does not name, so null goes in the list as well.
+    const listed = schema.enum ? { ...schema, enum: [...schema.enum, null] } : schema;
+    if (Array.isArray(schema.type)) return { ...listed, type: [...schema.type, 'null'] };
+    if (typeof schema.type === 'string') return { ...listed, type: [schema.type, 'null'] };
     return { anyOf: [schema, { type: 'null' }] };
 });
 
@@ -114,14 +116,15 @@ export function genJsonSchema(model) {
         return { properties, required };
     });
 
-    /** The open object holding the properties only some Subclasses have, or null when there are none. */
+    /** The open object holding the properties only some Subclasses have, or null for a class no value selects among. */
     const subclassProperties = ((rootId) => {
+        if (model.selectionRoot(rootId) !== rootId || !model.subclasses(rootId).length) return null;
         const rows = model.subclassOnlyRows(rootId);
-        if (!rows.length) return null;
         // Inside the open object every property is optional: which ones apply depends on the Subclass.
         const { properties } = rowsToProperties(rows.map((row) => ({ ...row, min: 0 })));
+        const name = model.className(rootId);
         return {
-            name: `${model.token(rootId)[0].toLowerCase()}${model.token(rootId).slice(1)}Properties`,
+            name: `${name[0].toLowerCase()}${name.slice(1)}Properties`,
             schema: {
                 type: ['object', 'null'],
                 title: `${model.label(rootId)} Properties`,
@@ -180,24 +183,44 @@ export function genJsonSchema(model) {
     };
     const identifierClass = Object.keys(model.raw.classes).find((id) => model.token(id) === 'identifier');
     const identifierRow = { property: identifierClass, min: 1, max: null };
-    place(schema, REFERENCE.$ref, {
+    // Each definition with its path. A class the model holds at the reference's path replaces this one.
+    const placements = [[REFERENCE.$ref, {
         type: ['object', 'null'],
         title: 'Reference',
         description: 'A reference to an Entity by its identifier.',
         properties: { identifier: rowOrRef(identifierRow) },
         required: ['identifier'],
         additionalProperties: false,
-    });
+    }]];
     const entities = model.jsonEntities();
-    model.jsonUtilities().forEach((id) => place(schema, classPath(id), classDef(id)));
-    entities.forEach((id) => place(schema, classPath(id), classDef(id)));
-    placedProperties.forEach((value, path) => place(schema, path, value));
-    // A class the layout keeps inside a placed property (Identifier, as `identifier`'s items) goes back in last.
-    model.jsonUtilities().filter((id) => [...placedProperties.keys()].some((path) => classPath(id).startsWith(`${path}/`)))
-        .forEach((id) => place(schema, classPath(id), classDef(id)));
-    schema.oneOf = [
-        ...entities.map(ref),
-        { type: 'array', items: { anyOf: entities.map(ref) } },
-    ];
+    [...model.jsonUtilities(), ...entities].forEach((id) => placements.push([classPath(id), classDef(id)]));
+    placedProperties.forEach((value, path) => placements.push([path, value]));
+
+    // Where a document's top level is: one Entity, an array of them, or an entity map of arrays.
+    const anyEntity = { oneOf: entities.map(ref) };
+    const rootEntity = layout.rootEntity ? { $ref: layout.rootEntity } : anyEntity;
+    if (layout.rootEntity) placements.push([layout.rootEntity, anyEntity]);
+    const top = [rootEntity, { type: 'array', items: rootEntity }];
+    if (layout.entityMap) {
+        placements.push([layout.entityMap, {
+            type: ['object'],
+            title: 'Entity Map',
+            properties: Object.fromEntries(entities.map((id) => [model.className(id), {
+                type: ['array', 'null'],
+                title: model.label(id),
+                items: { anyOf: [REFERENCE, ref(id)] },
+            }])),
+            additionalProperties: false,
+        }]);
+        top.unshift({ $ref: layout.entityMap });
+    }
+
+    // Shallow paths first, so a definition kept inside another (Identifier, inside `identifier`'s
+    // items) is written into its holder rather than overwritten by it.
+    const depth = ((path) => path.split('/').length);
+    placements.map((entry, at) => [...entry, at])
+        .sort((a, b) => depth(a[0]) - depth(b[0]) || a[2] - b[2])
+        .forEach(([path, value]) => place(schema, path, value));
+    schema.oneOf = top;
     return schema;
 }

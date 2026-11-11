@@ -26,6 +26,8 @@
               "type": "object", "additionalProperties": false,
               "properties": {
                 "reference": { "$ref": "#/$defs/pointer" },
+                "rootEntity": { "$ref": "#/$defs/pointer", "description": "Where the definition accepting any one Entity goes. Absent: it is written at the top level." },
+                "entityMap": { "$ref": "#/$defs/pointer", "description": "Where the entity map goes: an object of arrays, one per Entity. Absent: no entity map." },
                 "classes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/pointer" } },
                 "properties": { "type": "object", "additionalProperties": { "$ref": "#/$defs/pointer" } }
               }
@@ -54,7 +56,7 @@
         "properties": {
           "label": { "type": "string", "minLength": 1 },
           "definition": { "type": "string" },
-          "omcToken": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*$" },
+          "omcToken": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$", "description": "A value's token may start with a digit or hold a hyphen (51, y-up); a class's or a property's may not, which the model check refuses." },
           "status": { "enum": ["draft", "published", "deprecated"] }
         }
       }
