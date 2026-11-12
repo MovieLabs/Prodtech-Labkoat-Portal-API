@@ -137,6 +137,13 @@ ok('its findings are the model check\'s', !loaded.findings.some((f) => f.severit
 await refused('loading over a Line that exists is refused unless asked', store.loadSnapshot(files, {}, 'tester'), ValidationError, /exists/);
 ok('the Line is listed', (await store.listLines()).map((one) => one.id).join() === line);
 ok('model.json from the store is the slice', canonical((await store.modelJson(line)).raw.classes) === canonical(raw.classes));
+const jsonNamesOf = await store.serialization(line, 'json');
+const audioInRdf = await store.serialization(line, 'rdf', 'class', 'mlv:c-000043');
+ok('a serialization names every record of a Line, and shows one as it writes it',
+    jsonNamesOf.classes['mlv:c-000043'] === 'digital.audio' && audioInRdf.snippet?.language === 'turtle'
+    && audioInRdf.snippet.text.startsWith('omc:DigitalAudio') && audioInRdf.derived.name === 'DigitalAudio');
+await refused('a serialization that does not exist is refused', store.serialization(line, 'linkml', 'class', 'mlv:c-000043'), ValidationError, /not a serialization/);
+await refused('a record the Line does not hold is refused', store.serialization(line, 'json', 'class', 'mlv:c-0000ZZ'), ValidationError, /No class/);
 const stampedSnapshot = await store.snapshot(line);
 ok('the store\'s snapshot holds the records loaded, now stamped', !diffRecords(records, fromSnapshot(stampedSnapshot)).length
 && fromSnapshot(stampedSnapshot).every((one) => one.modifiedBy === 'tester'));

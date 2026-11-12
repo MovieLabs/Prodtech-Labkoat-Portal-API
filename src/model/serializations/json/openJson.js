@@ -9,14 +9,18 @@
  * - **Type fields.** A class whose block sets `typeField` chooses among itself and its Subclasses
  *   with `<name>Type`; its Subclasses' own properties go in an open `<name>Properties`. A value is
  *   the class's segment (its model name in camelCase), joined with its parents' below the root:
- *   `digital.visual.image`. The root's own value is its name in camelCase.
+ *   `digital.visual.image`. The root's own value is its name in camelCase. A Type field with short
+ *   segments leaves out of each segment the words of the classes above it, below the root: Digital
+ *   Image under Digital Object is `image`.
  * - **Values.** A value is written as its model name in camelCase, or as written where the name is a
  *   single code rather than words (`ADR`, `he/him`), joined to its broader values with dots.
  *
  * @module model/serializations/json/openJson
  */
 
-import { camel, lowerFirst, pascal } from '../casing.js';
+import {
+    camel, lowerFirst, pascal, words,
+} from '../casing.js';
 
 /** A name that is one code rather than words: no spaces, and not a capitalised word or two run together. */
 const isCode = ((name) => /^\S+$/.test(name) && !/^[A-Z][a-z]+(?:[A-Z][a-z]+)*$/.test(name));
@@ -35,10 +39,23 @@ export function openJson(model) {
     /** A class a Type value chooses, written inside its root's definition rather than as its own. */
     const isTyped = ((classId) => Boolean(typeRoot(classId)) && typeRoot(classId) !== classId);
 
+    /** A class's segment of its root's Type values, before any override. */
+    const segment = ((classId) => {
+        const root = typeRoot(classId);
+        const own = words(model.label(classId));
+        if (!classBlock(root).typeField.shortSegments) return camel(model.label(classId));
+        const above = model.ancestors(classId);
+        const theirs = new Set(above.slice(0, above.indexOf(root)).flatMap((id) => words(model.label(id)).map((word) => word.toLowerCase())));
+        const kept = own.filter((word) => !theirs.has(word.toLowerCase()));
+        return camel((kept.length ? kept : own).join(' '));
+    });
+    /** The JSON name a class's name override replaces. */
+    const derivedClassName = ((classId) => (isTyped(classId) ? segment(classId) : pascal(model.label(classId))));
     /** A class's JSON name: its definition's name, or, for a class a Type chooses, its segment. */
-    const className = ((classId) => classBlock(classId).name ?? (isTyped(classId) ? camel : pascal)(model.label(classId)));
-    const jsonKey = ((propertyId) => propertyBlock(propertyId).name
-        ?? (model.isIntrinsic(propertyId) ? pascal : camel)(model.label(propertyId)));
+    const className = ((classId) => classBlock(classId).name ?? derivedClassName(classId));
+    /** The key a property's key override replaces. */
+    const derivedKey = ((propertyId) => (model.isIntrinsic(propertyId) ? pascal : camel)(model.label(propertyId)));
+    const jsonKey = ((propertyId) => propertyBlock(propertyId).name ?? derivedKey(propertyId));
 
     /** The value of its root's Type field that chooses a class. */
     const typeValue = ((classId) => {
@@ -54,13 +71,17 @@ export function openJson(model) {
     const typeRoots = (() => Object.keys(raw.classes).filter((id) => classBlock(id).typeField));
 
     const valueSegment = ((value) => (isCode(model.label(value.term)) ? model.label(value.term) : camel(model.label(value.term))));
-    /** A value as JSON writes it: its broader value's name, a dot, and its own segment. */
-    const valueName = ((vocabularyId, value) => {
+    /**
+     * A value as JSON writes it: its broader value's name, a dot, and its own segment. Asked for its
+     * derived name, a value's own override is left out, its broader values' kept.
+     */
+    const valueName = ((vocabularyId, value, { derived = false } = {}) => {
         // A broader chain that loops (which the model check reports) is named from where it loops.
         const path = model.valuePath(vocabularyId, value);
         let name = '';
         path.forEach((one) => {
-            name = one.json?.name ?? (name ? `${name}.${valueSegment(one)}` : valueSegment(one));
+            const made = name ? `${name}.${valueSegment(one)}` : valueSegment(one);
+            name = one.json?.name && !(derived && one === value) ? one.json.name : made;
         });
         return name;
     });
@@ -115,7 +136,7 @@ export function openJson(model) {
     })));
 
     return {
-        typeRoot, isTyped, className, jsonKey, typeValue, typeKey, bagKey, typeValues, typeRoots, valueName,
+        typeRoot, isTyped, className, derivedClassName, jsonKey, derivedKey, typeValue, typeKey, bagKey, typeValues, typeRoots, valueName,
         jsonEntities, jsonUtilities, jsonEntityOf, resolvePath, subclassTable,
     };
 }

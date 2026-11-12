@@ -1,13 +1,17 @@
 /**
- * OMC-JSON as a serialization of the model: the `json` block it reads, its check, and its generators.
+ * OMC-JSON as a serialization of the model: the `json` block it reads, its check, how it shows a
+ * record, and its generators.
  *
  * @module model/serializations/json
  */
 
 import { blocks } from './blocks.js';
 import { checkJson } from './check.js';
+import { jsonNames, jsonView } from './view.js';
 
 export { openJson } from './openJson.js';
 export { genJsonSchema, genSubclassTable } from './schema.js';
 
-export const json = { name: 'json', label: 'JSON', blocks, check: checkJson };
+export const json = {
+    name: 'json', label: 'JSON', blocks, check: checkJson, names: jsonNames, view: jsonView,
+};

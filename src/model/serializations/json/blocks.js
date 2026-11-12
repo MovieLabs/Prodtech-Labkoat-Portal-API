@@ -17,8 +17,9 @@ export const blocks = {
             required: ['schemaVersion'],
             additionalProperties: false,
             properties: {
-                schemaVersion: { type: 'string', format: 'uri' },
+                schemaVersion: { type: 'string', format: 'uri', title: 'Schema version', description: 'The generated schema\'s $id, and the schemaVersion every document gives.' },
                 layout: {
+                    title: 'Layout',
                     description: 'Where this Line\'s schema keeps definitions that consumers follow by $ref path. Absent: every class at $defs/<Name>.',
                     type: 'object',
                     additionalProperties: false,
@@ -39,13 +40,21 @@ export const blocks = {
             type: 'object',
             additionalProperties: false,
             properties: {
-                name: { ...NAME, description: 'Overrides the class\'s JSON name: its definition\'s name, or, for a class a Type chooses, its segment of the Type value. Listed by the JSON check.' },
+                name: { ...NAME, title: 'Name override', description: 'Overrides the class\'s JSON name: its definition\'s name, or, for a class a Type chooses, its segment of the Type value. Listed by the JSON check.' },
                 typeField: {
+                    title: 'Subclasses by Type',
                     description: 'JSON chooses among this class and its Subclasses with a `<name>Type` value, their own properties in an open `<name>Properties`.',
                     type: 'object',
                     required: ['required'],
                     additionalProperties: false,
-                    properties: { required: { type: 'boolean' } },
+                    properties: {
+                        required: { type: 'boolean', title: 'Required', description: 'A document must say which kind it is.' },
+                        shortSegments: {
+                            type: 'boolean',
+                            title: 'Short segments',
+                            description: 'Each Subclass\'s segment leaves out the words of the classes above it: Digital Image under Digital Object is image.',
+                        },
+                    },
                 },
             },
         },
@@ -54,14 +63,14 @@ export const blocks = {
         schema: {
             type: 'object',
             additionalProperties: false,
-            properties: { name: { ...NAME, description: 'Overrides the JSON key. Listed by the JSON check.' } },
+            properties: { name: { ...NAME, title: 'Key override', description: 'Overrides the JSON key. Listed by the JSON check.' } },
         },
     },
     value: {
         schema: {
             type: 'object',
             additionalProperties: false,
-            properties: { name: { type: 'string', minLength: 1, description: 'Overrides the value as JSON writes it. Listed by the JSON check.' } },
+            properties: { name: { type: 'string', minLength: 1, title: 'Value override', description: 'Overrides the value as JSON writes it. Listed by the JSON check.' } },
         },
     },
 };

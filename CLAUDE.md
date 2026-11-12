@@ -310,8 +310,16 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   for a class whose `json` block has a `typeField`, and are never stored as properties or vocabularies.
 - **Each serialization has its own check.** Findings carry `layer` (`model`, `json`, `rdf`), and a
   serialization's error refuses a Build as a model error does.
-- **A new serialization** is a folder under `serializations/` with its blocks, names, check and
-  generators, listed in `serializations/index.js`. The model's part of the format does not change.
+- **A serialization shows the editor a record as it writes it** (`view.js`: its names, what each
+  override replaces, and the generated fragment) and every name it gives a Line (`names`), served at
+  `/api/model/v1/lines/:line/serializations/:name[/:kind/:key]`. The Portal draws each block's
+  fields from its shape in `/format`, so it holds no serialization's names or rules.
+- **A new serialization** is a folder under `serializations/` with its blocks, names, check, view
+  and generators, listed in `serializations/index.js`. The model's part of the format does not
+  change, and the editor gains its tab with no Portal change.
+- **A correction to v3.0 is a decision, recorded in `seed/corrections.js`** with its reason, and
+  applied to the read schema before the seed assembles. Never special-case a v3.0 bug in
+  `assemble.js`; the parity report counts what each correction explains.
 - **Edge ends are the exception for now**: they still carry `placement`, `path`, `rdfName` and the
   `json`/`rdf` flags, until the Edge Editor's move onto Lines is settled.
 

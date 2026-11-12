@@ -18,6 +18,7 @@
 import { ConflictError, ValidationError } from '../../vocabulary/store/concurrency.js';
 import { checkModel } from '../check.js';
 import { openModel } from '../openModel.js';
+import { serializationNamed } from '../serializations/index.js';
 
 import {
     KINDS, diffRecords, fromRecords, fromSnapshot, record, recordId, reidentify, termIdsIn, toSnapshot,
@@ -246,6 +247,26 @@ export function modelStore({ records, vocabTerms }) {
         async modelJson(line) {
             await needLine(line);
             return assembled(await lineRecords(line));
+        },
+
+        /**
+         * One record as a serialization writes it, or, with no kind, every name it gives the Line's records.
+         *
+         * @param {string} line
+         * @param {string} name - The serialization: `json`, `rdf`
+         * @param {string} [kind] - `line`, `class`, `property` or `vocabulary`
+         * @param {string} [key]
+         * @returns {Promise<object>}
+         */
+        async serialization(line, name, kind, key) {
+            const serialization = serializationNamed(name);
+            if (!serialization) throw new ValidationError([`${name} is not a serialization`]);
+            const { raw } = await this.modelJson(line);
+            const model = openModel(raw);
+            if (!kind) return serialization.names(model);
+            const section = { class: 'classes', property: 'properties', vocabulary: 'vocabularies' }[kind];
+            if (kind !== 'line' && !raw[section]?.[key]) throw new ValidationError([`No ${kind} ${key} in Line ${line}`]);
+            return serialization.view(model, kind, key);
         },
 
         /** A Line's model check. */

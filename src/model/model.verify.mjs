@@ -25,6 +25,7 @@ import { readSchema } from './seed/readSchema.js';
 import {
     camel, lowerFirst, pascal, wordsOf,
 } from './serializations/casing.js';
+import { SERIALIZATIONS } from './serializations/index.js';
 import { genJsonSchema, genSubclassTable, openJson } from './serializations/json/index.js';
 import { parity } from './serializations/json/parity.js';
 import { checkTurtle } from './serializations/rdf/checkTurtle.js';
@@ -79,6 +80,28 @@ ok('RDF: a class is PascalCase and a property has has', rdf.className('mlv:c-000
 const isNamed = structuredClone(raw);
 isNamed.terms['mlv:c-0003AC'].label = 'Is Scoped';
 ok('RDF: a property already named Is keeps it', openRdf(openModel(isNamed)).propertyName('mlv:c-0003AC') === 'isScoped');
+const short = structuredClone(raw);
+short.classes['mlv:c-000035'].json.typeField.shortSegments = true;
+delete short.classes['mlv:c-000043'].json;
+ok('JSON: short segments leave out the words of the classes above, below the root',
+    openJson(openModel(short)).typeValue('mlv:c-000043') === 'digital.audio' && json.derivedClassName('mlv:c-000043') === 'digitalAudio');
+
+// ---- each serialization shows a record as it writes it ----
+
+const jsonOf = ((kind, key) => SERIALIZATIONS.find((one) => one.name === 'json').view(model, kind, key));
+const rdfOf = ((kind, key) => SERIALIZATIONS.find((one) => one.name === 'rdf').view(model, kind, key));
+ok('JSON view: a class a Type chooses is its Type value, and the keys it allows', jsonOf('class', 'mlv:c-000043').facts
+    .some((one) => one.value === 'assetStructureType: "digital.audio"') && JSON.parse(jsonOf('class', 'mlv:c-000043').snippet.text).assetStructureType === 'digital.audio');
+ok('JSON view: a class with a definition shows it, and the name its override replaces',
+    JSON.parse(jsonOf('class', 'mlv:c-000034').snippet.text).properties.entityType.const === 'Asset' && jsonOf('class', 'mlv:c-000481').derived.name === 'digitalObject');
+ok('JSON view: a vocabulary gives each value its name and the name an override would replace',
+    jsonOf('vocabulary', Object.keys(raw.vocabularies)[0]).values.every((one) => one.name && one.derived.name));
+ok('RDF view: a property is its declaration and shapes, as Turtle', rdfOf('property', 'mlv:c-0003AC').snippet.text.startsWith('omc:hasIdentifierScope')
+&& rdfOf('property', 'mlv:c-0003AC').snippet.text.includes('omc:hasIdentifierScopeValueShape'));
+ok('names: every class, property and value has one in each serialization', SERIALIZATIONS.every((one) => {
+    const names = one.names(model);
+    return Object.keys(raw.classes).every((id) => names.classes[id]) && Object.keys(raw.properties).every((id) => names.properties[id]);
+}));
 
 // ---- the model check passes the slice ----
 

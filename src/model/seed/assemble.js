@@ -337,6 +337,19 @@ export function assemble(read, matched, line, rootEntityId) {
     const override = ((record, name) => {
         record.json = { ...(record.json ?? {}), name };
     });
+    // A Type field takes short segments where they leave fewer of its Subclasses needing an override.
+    const model = openModel(raw);
+    json.typeRoots().forEach((rootId) => {
+        const misses = (() => model.descendants(rootId).filter((id) => wanted.classes.get(id) !== json.className(id)).length);
+        const full = misses();
+        classes[rootId].json.typeField.shortSegments = true;
+        const short = misses();
+        if (short < full) {
+            decide('name', json.typeKey(rootId), `short segments leave ${short} of its Subclasses needing an override, where full ones leave ${full}`);
+        } else {
+            delete classes[rootId].json.typeField.shortSegments;
+        }
+    });
     wanted.classes.forEach((name, id) => {
         const derived = json.className(id);
         if (derived === name) return;

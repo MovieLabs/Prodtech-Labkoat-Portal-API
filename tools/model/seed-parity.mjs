@@ -19,6 +19,7 @@ import addFormats from 'ajv-formats';
 import { checkModel } from '../../src/model/check.js';
 import { openModel } from '../../src/model/openModel.js';
 import { assemble } from '../../src/model/seed/assemble.js';
+import { V3_0_CORRECTIONS, applyCorrections } from '../../src/model/seed/corrections.js';
 import { matchTerms } from '../../src/model/seed/matchTerms.js';
 import { readSchema } from '../../src/model/seed/readSchema.js';
 import { seedEdges } from '../../src/model/seed/seedEdges.js';
@@ -43,7 +44,9 @@ const structure = readJson(join(vocabDir, 'vocab-view-trees.json'))['view:entity
 const edgeRecords = readJson(join(vocabDir, 'vocab-edges.json')).edges;
 
 // ---- seed ----
-const read = readSchema(published);
+// v3.0 as decided it should have been written: the corrections, each listed with its reason.
+const corrected = applyCorrections(readSchema(published), V3_0_CORRECTIONS);
+const { read } = corrected;
 const matched = matchTerms(read, terms, structure);
 // Only a top-level definition that a row reaches under its own name stays a $ref target.
 const rowKeys = new Set(read.classes.flatMap((cls) => cls.rows.map((row) => row.key)));
@@ -71,6 +74,7 @@ const line = {
     },
 };
 const { raw, decisions } = assemble(read, matched, line, ROOT_ENTITY);
+decisions.unshift(...corrected.decisions);
 const seededEdges = seedEdges(edgeRecords, openModel(raw));
 raw.edges = seededEdges.edges;
 decisions.push(...seededEdges.decisions);
@@ -136,15 +140,22 @@ if (generated) {
     writeFileSync(join(outDir, 'parity.json'), json(differences));
     const kinds = ['missing', 'extra', 'differs'].map((kind) => [kind, differences.filter((d) => d.kind === kind)]);
     /** Differences already decided, each with the decision that settles it. */
+    const correctedKeys = new Set(V3_0_CORRECTIONS.map((one) => `${one.class[0].toLowerCase()}${one.class.slice(1)}Type`));
+    // The one decision that can change an example's verdict, which the examples below are rewritten by.
+    const EDGE_ARRAYS = {
+        because: 'every intrinsic edge is an array, its cardinality set by maxItems; v3.0 writing one as a single object is a bug',
+        is: ((d) => d.fields.join() === 'array' && d.published.edge && !d.published.array && d.generated.array),
+    };
     const DECIDED = [
+        {
+            because: 'a correction to v3.0 (seed/corrections.js)',
+            is: ((d) => d.fields.join() === 'values' && correctedKeys.has(d.path.split('.').pop())),
+        },
         {
             because: 'every optional property accepts null (finding 1)',
             is: ((d) => d.fields.join() === 'nullable' && d.published.min === 0 && !d.published.nullable),
         },
-        {
-            because: 'every intrinsic edge is an array, its cardinality set by maxItems; v3.0 writing one as a single object is a bug',
-            is: ((d) => d.fields.join() === 'array' && d.published.edge && !d.published.array && d.generated.array),
-        },
+        EDGE_ARRAYS,
         {
             because: 'a Type field lists its own class and every Subclass, even with no Subclasses yet',
             is: ((d) => d.fields.join() === 'values' && /Type$/.test(d.path) && d.published.values === undefined),
@@ -153,7 +164,7 @@ if (generated) {
     const decisionFor = ((d) => DECIDED.find((rule) => rule.is(d)) ?? null);
     const open = kinds[2][1].filter((d) => !decisionFor(d));
     // The keys whose decided difference can change an example's verdict.
-    const decidedKeys = new Set(kinds[2][1].filter((d) => decisionFor(d) === DECIDED[1]).map((d) => d.path.split('.').pop()));
+    const decidedKeys = new Set(kinds[2][1].filter((d) => decisionFor(d) === EDGE_ARRAYS).map((d) => d.path.split('.').pop()));
     /** A copy of a document with each single edge at a decided key made an array of one. */
     const asDecided = ((value, key = null) => {
         if (Array.isArray(value)) return value.map((one) => asDecided(one));

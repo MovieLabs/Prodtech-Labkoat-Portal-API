@@ -21,17 +21,21 @@ const PREDICATE = /^(is|has)(\b|[A-Z])/i;
  * @returns {object}
  */
 export function openRdf(model) {
-    const className = ((classId) => model.cls(classId)?.rdf?.name ?? pascal(model.label(classId)));
-    const propertyName = ((propertyId) => model.prop(propertyId)?.rdf?.name
-        ?? (PREDICATE.test(model.label(propertyId)) ? camel(model.label(propertyId)) : `has${pascal(model.label(propertyId))}`));
+    const derivedClassName = ((classId) => pascal(model.label(classId)));
+    const className = ((classId) => model.cls(classId)?.rdf?.name ?? derivedClassName(classId));
+    const derivedPropertyName = ((propertyId) => (PREDICATE.test(model.label(propertyId))
+        ? camel(model.label(propertyId))
+        : `has${pascal(model.label(propertyId))}`));
+    const propertyName = ((propertyId) => model.prop(propertyId)?.rdf?.name ?? derivedPropertyName(propertyId));
     /** A property's `rdfs:label`: its name as the predicate reads, `has start date`. */
     const propertyLabel = ((propertyId) => (PREDICATE.test(model.label(propertyId))
         ? model.label(propertyId)
         : `has ${model.label(propertyId).toLowerCase()}`));
-    const vocabularyName = ((vocabularyId) => model.raw.vocabularies[vocabularyId]?.rdf?.name ?? pascal(model.label(vocabularyId)));
+    const derivedVocabularyName = ((vocabularyId) => pascal(model.label(vocabularyId)));
+    const vocabularyName = ((vocabularyId) => model.raw.vocabularies[vocabularyId]?.rdf?.name ?? derivedVocabularyName(vocabularyId));
     const valueName = ((vocabularyId, value) => model.valuePath(vocabularyId, value).map((one) => pascal(model.label(one.term))).join('') || 'Value');
 
     return {
-        className, propertyName, propertyLabel, vocabularyName, valueName,
+        className, derivedClassName, propertyName, derivedPropertyName, propertyLabel, vocabularyName, derivedVocabularyName, valueName,
     };
 }

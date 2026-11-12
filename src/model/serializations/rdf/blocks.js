@@ -12,7 +12,7 @@ const named = ((what) => ({
     schema: {
         type: 'object',
         additionalProperties: false,
-        properties: { name: { ...NAME, description: `Overrides the RDF ${what} name. Listed by the RDF check.` } },
+        properties: { name: { ...NAME, title: 'Name override', description: `Overrides the RDF ${what} name. Listed by the RDF check.` } },
     },
 }));
 
@@ -24,11 +24,11 @@ export const blocks = {
             required: ['namespace', 'vocabularyBase', 'ontology', 'versionIRI', 'versionInfo'],
             additionalProperties: false,
             properties: {
-                namespace: URI,
-                vocabularyBase: URI,
-                ontology: URI,
-                versionIRI: URI,
-                versionInfo: { type: 'string' },
+                namespace: { ...URI, title: 'Namespace', description: 'Where classes and properties are named: the omc: prefix.' },
+                vocabularyBase: { ...URI, title: 'Vocabulary base', description: 'Where each Controlled Vocabulary\'s values are named.' },
+                ontology: { ...URI, title: 'Ontology', description: 'The ontology\'s own IRI.' },
+                versionIRI: { ...URI, title: 'Version IRI' },
+                versionInfo: { type: 'string', title: 'Version' },
             },
         },
     },

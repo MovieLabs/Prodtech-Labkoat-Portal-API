@@ -13,6 +13,7 @@
 import express from 'express';
 
 import { formatSchema } from '../model/format.js';
+import { SERIALIZATIONS } from '../model/serializations/index.js';
 import { mongoModelStore } from '../model/store/collections.js';
 
 import {
@@ -25,6 +26,29 @@ const store = mongoModelStore();
 /** model.json's shape, each serialization's blocks included, so an editor offers the kinds, types and values it allows. */
 router.get('/format', authenticated, (req, res) => {
     res.json(formatSchema());
+});
+
+/** The serializations a Line is written in: `[{name, label}]`. */
+router.get('/serializations', authenticated, (req, res) => {
+    res.json(SERIALIZATIONS.map(({ name, label }) => ({ name, label })));
+});
+
+/** Every name a serialization gives a Line's classes, properties, vocabularies and values. */
+router.get('/lines/:line/serializations/:name', authenticated, async (req, res, next) => {
+    try {
+        res.json(await store.serialization(req.params.line, req.params.name));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
+/** One record as a serialization writes it: `{facts, derived, values?, snippet}`. */
+router.get('/lines/:line/serializations/:name/:kind/:key', authenticated, async (req, res, next) => {
+    try {
+        res.json(await store.serialization(req.params.line, req.params.name, req.params.kind, req.params.key));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
 });
 
 /** Every Line. */
