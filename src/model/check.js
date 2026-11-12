@@ -139,8 +139,11 @@ export function checkModel(model) {
     });
 
     // Edges: each end is held by an Entity, as an intrinsic property it has or a verb in its edges object.
-    raw.edges.forEach((edge, i) => {
-        const where = `edges[${i}] ${model.label(edge.domain)} → ${model.label(edge.range)}`;
+    const edgeIds = new Set();
+    raw.edges.forEach((edge) => {
+        const where = `edge ${edge.id} ${model.label(edge.domain)} → ${model.label(edge.range)}`;
+        if (edgeIds.has(edge.id)) add('error', where, 'the id is held by two edges');
+        edgeIds.add(edge.id);
         [edge.domain, edge.range].forEach((id) => {
             if (!model.isEntity(id)) add('error', where, `${id} is not an Entity`);
         });

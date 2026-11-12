@@ -801,6 +801,7 @@
   "edges": [
     {
       "$comment": "Asset has its Asset Structure as an intrinsic property; the Asset Structure holds the reverse in its edges object.",
+      "id": "mlv:e-000001",
       "domain": "mlv:c-000034",
       "range": "mlv:c-000035",
       "forward": {

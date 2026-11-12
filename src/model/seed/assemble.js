@@ -18,7 +18,7 @@
  * @module model/seed/assemble
  */
 
-import { prefLabel } from '../../vocabulary/store/read.js';
+import { termEntry } from '../terms.js';
 
 import { upperFirst } from './readSchema.js';
 
@@ -30,8 +30,6 @@ const draftToken = ((text) => {
     const camel = words.map((word, at) => (at ? upperFirst(word) : lowerFirst(word))).join('');
     return /^[A-Za-z]/.test(camel) ? camel : `v${camel}`;
 });
-
-const STATUS = { published: 'published', deprecated: 'deprecated' };
 
 /**
  * @param {object} read - From `readSchema`
@@ -49,15 +47,7 @@ export function assemble(read, matched, line, rootEntityId) {
     const usedIds = new Set();
     /** Copy a vocabulary term into the model. */
     const useTerm = ((id) => {
-        if (!terms[id]) {
-            const term = index.byId.get(id);
-            terms[id] = {
-                label: prefLabel(term),
-                definition: term.definition?.en ?? '',
-                omcToken: index.tokenOf(id),
-                status: STATUS[term.status] ?? 'draft',
-            };
-        }
+        if (!terms[id]) terms[id] = termEntry(index.byId.get(id));
         return id;
     });
     /** A new Draft term, its id unique in this model; its token is the last part of the text unless given. */

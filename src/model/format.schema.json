@@ -154,10 +154,11 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["domain", "range", "forward", "reverse", "status"],
+        "required": ["id", "domain", "range", "forward", "reverse", "status"],
         "additionalProperties": false,
         "properties": {
           "$comment": { "type": "string" },
+          "id": { "type": "string", "pattern": "^(mlv:e-[0-9A-Fa-f]{6}|draft:e[A-Za-z0-9]+)$", "description": "The Edge Editor record this edge is, or a draft: id until it has one." },
           "domain": { "$ref": "#/$defs/termId" },
           "range": { "$ref": "#/$defs/termId" },
           "spread": { "type": "boolean", "description": "Reaches the range and every Subclass of it, as one edge." },

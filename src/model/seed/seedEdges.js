@@ -71,8 +71,8 @@ export function seedEdges(records, model) {
         }
         // An edge is held from its forward end; a record placing only its reverse is turned round.
         const edge = forward
-            ? { domain, range, forward, reverse }
-            : { domain: range, range: domain, forward: reverse, reverse: null };
+            ? { id: record._id, domain, range, forward, reverse }
+            : { id: record._id, domain: range, range: domain, forward: reverse, reverse: null };
         if (record.spread) edge.spread = true;
         edge.status = record.status === 'published' ? 'published' : 'draft';
         edges.push(edge);

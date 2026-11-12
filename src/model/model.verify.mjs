@@ -104,8 +104,11 @@ refuses('an edge to a class that is not an Entity', (m) => {
     m.edges[0].range = 'draft:assetFunctionType';
 }, /is not an Entity/);
 refuses('two edges holding one verb to one Entity', (m) => {
-    m.edges.push(structuredClone(m.edges[0]));
-}, /held by two edges/);
+    m.edges.push({ ...structuredClone(m.edges[0]), id: 'mlv:e-000002' });
+}, /edges\.for\.Asset is held by two edges/);
+refuses('two edges with one id', (m) => {
+    m.edges.push({ ...structuredClone(m.edges[0]), reverse: null });
+}, /id is held by two edges/);
 
 /** The slice with one more edge, checked. */
 const withEdge = ((edge) => {
@@ -115,7 +118,7 @@ const withEdge = ((edge) => {
 });
 const verbEnd = ((verb) => ({ placement: 'edges', verb, rdfName: verb, json: true, rdf: true }));
 ok('a symmetric edge holding one verb at both ends is one edge, not two',
-    !withEdge({ domain: 'mlv:c-000034', range: 'mlv:c-000034', forward: verbEnd('related'), reverse: verbEnd('related'), status: 'published' }).length);
+    !withEdge({ id: 'mlv:e-000002', domain: 'mlv:c-000034', range: 'mlv:c-000034', forward: verbEnd('related'), reverse: verbEnd('related'), status: 'published' }).length);
 const sliceSchema = genJsonSchema(openModel(raw));
 ok('an edge written in the edges object is under its verb, on the Entity holding it',
     Boolean(sliceSchema.$defs.Asset.properties.AssetStructure.properties.edges.properties.for?.properties.Asset));
