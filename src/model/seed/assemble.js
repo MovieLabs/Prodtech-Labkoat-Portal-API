@@ -18,6 +18,7 @@
  * @module model/seed/assemble
  */
 
+import { termIdsIn } from '../store/records.js';
 import { termEntry } from '../terms.js';
 
 import { upperFirst } from './readSchema.js';
@@ -346,5 +347,8 @@ export function assemble(read, matched, line, rootEntityId) {
         edges: [],
         rules: [],
     };
+    // A value's proposed term is dropped when the value takes its Subclass's term instead.
+    const used = termIdsIn(raw);
+    raw.terms = Object.fromEntries(Object.entries(terms).filter(([id]) => used.has(id)));
     return { raw, decisions };
 }

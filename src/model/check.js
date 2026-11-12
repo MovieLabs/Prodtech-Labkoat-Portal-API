@@ -180,7 +180,8 @@ export function checkModel(model) {
     });
     clash(Object.keys(raw.classes).map((id) => [model.className(id), id]), 'RDF class names');
     clash(Object.keys(raw.properties).map((id) => [model.rdfPropertyName(id), id]), 'RDF property names');
-    Object.keys(raw.classes).forEach((id) => clash(model.allRows(id).map((row) => [model.jsonKey(row.property), row.property]), `JSON keys of ${id}`));
+    Object.keys(raw.classes).forEach((id) => clash(model.allRows(id).filter((row) => raw.properties[row.property])
+        .map((row) => [model.jsonKey(row.property), row.property]), `JSON keys of ${id}`));
 
     return findings;
 }

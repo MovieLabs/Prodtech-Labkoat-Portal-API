@@ -20,6 +20,7 @@
     "verify:conflict": "node src/vocabulary/conflict.verify.mjs",
     "verify:edges": "node src/vocabulary/edges/edges.verify.mjs",
     "verify:model": "node src/model/model.verify.mjs",
+    "verify:model-store": "node src/model/store/store.verify.mjs",
     "verify:greenlight": "node src/greenlight/greenlight.verify.mjs",
     "verify:frameio": "node pipelines/sources/frameio/frameio.verify.mjs",
     "verify:user-settings": "node src/user/settings.verify.mjs",

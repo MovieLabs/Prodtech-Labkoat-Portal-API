@@ -1,0 +1,296 @@
+/**
+ * The meta-model's record store: each Line's records, read and written one at a time, with
+ * model.json assembled from them on request.
+ *
+ * - **A save is refused** when it was built on a copy someone has since changed (`ConflictError`,
+ *   carrying the record as it now stands), when its Line is frozen, or when it breaks the shape of
+ *   model.json (`ValidationError`). Updating or deleting a record must say which version it read.
+ * - **A save is not refused for breaking a model rule.** An edit passes through states the model
+ *   check would refuse, as a rearrangement of the vocabulary does; a Build refuses them instead. A
+ *   save answers with the findings it introduced and the ones it resolved.
+ *
+ * The collection and the vocabulary are passed in, so the store can be run against an in-memory
+ * collection.
+ *
+ * @module model/store/store
+ */
+
+import { ConflictError, ValidationError } from '../../vocabulary/store/concurrency.js';
+import { checkModel } from '../check.js';
+import { openModel } from '../openModel.js';
+
+import {
+    KINDS, diffRecords, fromRecords, fromSnapshot, record, recordId, reidentify, termIdsIn, toSnapshot,
+} from './records.js';
+
+export { ConflictError, ValidationError };
+
+const LINE_ID = /^[A-Za-z0-9][A-Za-z0-9.-]*$/;
+const findingKey = ((f) => `${f.severity}|${f.where}|${f.message}`);
+
+/**
+ * @param {object} deps
+ * @param {function(): object} deps.records - The records collection (Mongo's interface: find,
+ *   findOne, insertOne, insertMany, replaceOne, deleteOne, deleteMany)
+ * @param {function(string[]): Promise<Map<string, object>>} deps.vocabTerms - Vocabulary terms by id
+ * @returns {object} The store
+ */
+export function modelStore({ records, vocabTerms }) {
+    const stamp = ((one, actor) => ({ ...one, modified: new Date().toISOString(), modifiedBy: actor ?? 'unknown' }));
+
+    /** Every record of a Line, or an empty list. */
+    const lineRecords = ((line) => records().find({ line }).toArray());
+
+    /** The Line's record, or a refusal naming it. */
+    const needLine = (async (line) => {
+        const found = await records().findOne({ _id: recordId(line, 'line', line) });
+        if (!found) throw new ValidationError([`No Line ${line}`]);
+        return found;
+    });
+
+    /** model.json for a set of records, with the terms it names that nothing holds. */
+    const assembled = (async (list) => {
+        const { raw: draft } = fromRecords(list, new Map());
+        const ids = [...termIdsIn(draft)].filter((id) => !id.startsWith('draft:'));
+        return fromRecords(list, await vocabTerms(ids));
+    });
+
+    const findingsOf = ((raw) => checkModel(openModel(raw)));
+
+    /**
+     * What a change to a Line's records does to its findings; refused if it breaks model.json's
+     * shape. With no `before`, every finding is introduced.
+     */
+    const judge = (async (before, after) => {
+        const [was, now] = await Promise.all([before ? assembled(before) : null, assembled(after)]);
+        const wasFindings = was ? findingsOf(was.raw) : [];
+        const nowFindings = findingsOf(now.raw);
+        const shape = nowFindings.filter((f) => f.message.startsWith('shape:'));
+        if (shape.length) throw new ValidationError(shape.map((f) => `${f.where} ${f.message}`));
+        const wasKeys = new Set(wasFindings.map(findingKey));
+        const nowKeys = new Set(nowFindings.map(findingKey));
+        return {
+            introduced: nowFindings.filter((f) => !wasKeys.has(findingKey(f))),
+            resolved: wasFindings.filter((f) => !nowKeys.has(findingKey(f))),
+        };
+    });
+
+    /** Refuse a write that matched nothing: gone, or changed by someone else. */
+    const refuseStale = (async (id, what) => {
+        const current = await records().findOne({ _id: id });
+        if (!current) throw new ValidationError([`No such ${what}`]);
+        throw new ConflictError(`This ${what} was changed by ${current.modifiedBy ?? 'someone else'} while you were editing it.`, current);
+    });
+
+    const describe = ((kind, key) => (kind === 'line' ? `Line ${key}` : `${kind} ${key}`));
+
+    /** Refuse a key the kind cannot hold. */
+    const checkKey = ((kind, key) => {
+        if (!KINDS.includes(kind)) throw new ValidationError([`${kind} is not a kind of record (${KINDS.join(', ')})`]);
+        if (kind === 'line' && !LINE_ID.test(key)) throw new ValidationError([`${key} is not a Line id`]);
+        if (kind === 'term' && !key.startsWith('draft:')) throw new ValidationError(['Only a proposed term (draft:…) is held here; every other term is the vocabulary\'s']);
+    });
+
+    return {
+        /** Every Line, as `{id, ...settings, modified, modifiedBy}`. */
+        async listLines() {
+            const lines = await records().find({ kind: 'line' }).toArray();
+            return lines.map((one) => ({ id: one.key, ...one.body, modified: one.modified, modifiedBy: one.modifiedBy }))
+                .sort((a, b) => (a.id < b.id ? -1 : 1));
+        },
+
+        /**
+         * A Line's records, optionally of one kind.
+         *
+         * @param {string} line
+         * @param {string} [kind]
+         * @returns {Promise<Array<object>>}
+         */
+        async listRecords(line, kind) {
+            await needLine(line);
+            return records().find(kind ? { line, kind } : { line }).toArray();
+        },
+
+        /** One record, or null. */
+        getRecord: ((line, kind, key) => records().findOne({ _id: recordId(line, kind, key) })),
+
+        /**
+         * Create a Line, empty or as a copy of another.
+         *
+         * @param {{id: string, label: string, forkedFrom?: string, json?: object, rdf?: object}} input
+         * @param {string} actor
+         * @returns {Promise<{line: object, copied: number}>}
+         */
+        async createLine(input, actor) {
+            checkKey('line', input.id ?? '');
+            if (await records().findOne({ _id: recordId(input.id, 'line', input.id) })) throw new ValidationError([`Line ${input.id} exists`]);
+            let copied = [];
+            let settings = { label: input.label ?? input.id, forkedFrom: null, frozen: false, json: input.json ?? {}, rdf: input.rdf ?? {} };
+            if (input.forkedFrom) {
+                const source = await needLine(input.forkedFrom);
+                settings = { ...source.body, label: input.label ?? input.id, forkedFrom: input.forkedFrom, frozen: false };
+                copied = (await lineRecords(input.forkedFrom)).filter((one) => one.kind !== 'line')
+                    .map((one) => stamp(record(input.id, one.kind, one.key, one.body), actor));
+            }
+            const lineRecord = stamp(record(input.id, 'line', input.id, settings), actor);
+            await records().insertMany([lineRecord, ...copied]);
+            return { line: lineRecord, copied: copied.length };
+        },
+
+        /**
+         * Create or replace one record.
+         *
+         * @param {string} line
+         * @param {string} kind
+         * @param {string} key
+         * @param {object} body
+         * @param {string} actor
+         * @param {string} [expected] - The `modified` of the copy the caller read; required to replace
+         * @returns {Promise<{record: object, introduced: Array<object>, resolved: Array<object>}>}
+         * @throws {ValidationError|ConflictError}
+         */
+        async saveRecord(line, kind, key, body, actor, expected) {
+            checkKey(kind, key);
+            if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ValidationError(['A record\'s body is an object']);
+            if (kind === 'line' && key !== line) throw new ValidationError(['A Line\'s record is keyed by the Line']);
+            const lineRecord = await needLine(line);
+            if (lineRecord.body.frozen && kind !== 'line') throw new ValidationError([`Line ${line} is frozen`]);
+            if (kind === 'line' && body.frozen && lineRecord.body.frozen) throw new ValidationError([`Line ${line} is frozen`]);
+
+            const id = recordId(line, kind, key);
+            const before = await lineRecords(line);
+            const was = before.find((one) => one._id === id);
+            if (was && !expected) throw new ValidationError([`${describe(kind, key)} exists; send the version you read to replace it`]);
+            if (was && was.modified !== expected) await refuseStale(id, describe(kind, key));
+            if (!was && expected) throw new ValidationError([`No such ${describe(kind, key)}`]);
+
+            const next = stamp(record(line, kind, key, body), actor);
+            const verdict = await judge(before, [...before.filter((one) => one._id !== id), next]);
+            if (was) {
+                const written = await records().replaceOne({ _id: id, modified: expected }, next);
+                if (!written.matchedCount) await refuseStale(id, describe(kind, key));
+            } else {
+                try {
+                    await records().insertOne(next);
+                } catch (err) {
+                    if (err.code === 11000) await refuseStale(id, describe(kind, key));
+                    throw err;
+                }
+            }
+            return { record: next, ...verdict };
+        },
+
+        /**
+         * Delete one record. A Line's own record is not deleted this way.
+         *
+         * @param {string} line
+         * @param {string} kind
+         * @param {string} key
+         * @param {string} expected - The `modified` of the copy the caller read
+         * @returns {Promise<{introduced: Array<object>, resolved: Array<object>}>}
+         * @throws {ValidationError|ConflictError}
+         */
+        async deleteRecord(line, kind, key, expected) {
+            checkKey(kind, key);
+            if (kind === 'line') throw new ValidationError(['A Line is not deleted record by record']);
+            const lineRecord = await needLine(line);
+            if (lineRecord.body.frozen) throw new ValidationError([`Line ${line} is frozen`]);
+            if (!expected) throw new ValidationError(['Send the version you read to delete it']);
+            const id = recordId(line, kind, key);
+            const before = await lineRecords(line);
+            const verdict = await judge(before, before.filter((one) => one._id !== id));
+            const gone = await records().deleteOne({ _id: id, modified: expected });
+            if (!gone.deletedCount) await refuseStale(id, describe(kind, key));
+            return verdict;
+        },
+
+        /**
+         * Replace a proposed term with the vocabulary term made from it, in every record of a Line.
+         *
+         * @param {string} line
+         * @param {string} from - A `draft:` id
+         * @param {string} to - Its vocabulary term
+         * @param {string} actor
+         * @returns {Promise<{changed: number, introduced: Array<object>, resolved: Array<object>}>}
+         */
+        async reidentifyTerm(line, from, to, actor) {
+            if (!from.startsWith('draft:')) throw new ValidationError([`${from} is not a proposed term`]);
+            const lineRecord = await needLine(line);
+            if (lineRecord.body.frozen) throw new ValidationError([`Line ${line} is frozen`]);
+            if (!to.startsWith('draft:') && !(await vocabTerms([to])).has(to)) throw new ValidationError([`${to} is not in the vocabulary`]);
+            const before = await lineRecords(line);
+            const after = reidentify(before, from, to);
+            const taken = after.changed.filter(({ was, now }) => was._id !== now._id && before.some((one) => one._id === now._id));
+            if (taken.length) throw new ValidationError(taken.map(({ now }) => `${describe(now.kind, now.key)} exists already`));
+            const changed = after.changed.map(({ was, now }) => ({ was, now: stamp(now, actor) }));
+            const verdict = await judge(before, after.records);
+            for (const { was, now } of changed) {
+                if (was._id === now._id) {
+                    const written = await records().replaceOne({ _id: was._id, modified: was.modified }, now);
+                    if (!written.matchedCount) await refuseStale(was._id, describe(was.kind, was.key));
+                } else {
+                    await records().insertOne(now);
+                    await records().deleteOne({ _id: was._id });
+                }
+            }
+            for (const one of after.removed) await records().deleteOne({ _id: one._id });
+            return { changed: changed.length, ...verdict };
+        },
+
+        /**
+         * model.json for a Line, with the terms it names that neither the vocabulary nor a proposal holds.
+         *
+         * @param {string} line
+         * @returns {Promise<{raw: object, missing: string[]}>}
+         */
+        async modelJson(line) {
+            await needLine(line);
+            return assembled(await lineRecords(line));
+        },
+
+        /** A Line's model check. */
+        async check(line) {
+            const { raw, missing } = await this.modelJson(line);
+            return { findings: findingsOf(raw), missing };
+        },
+
+        /** A Line as snapshot files. */
+        async snapshot(line) {
+            await needLine(line);
+            return toSnapshot(await lineRecords(line));
+        },
+
+        /**
+         * Load a Line from snapshot files. A Line that exists is replaced only when asked.
+         *
+         * @param {Object<string, string>} files
+         * @param {{replace?: boolean}} options
+         * @param {string} actor - Stamped on records the snapshot carries no stamp for
+         * @returns {Promise<{line: string, records: number, replaced: boolean, findings: Array<object>}>}
+         *   `findings` is the loaded Line's model check
+         */
+        async loadSnapshot(files, { replace = false } = {}, actor) {
+            let list;
+            try {
+                list = fromSnapshot(files);
+            } catch (err) {
+                throw new ValidationError([err.message]);
+            }
+            const line = list[0].line;
+            checkKey('line', line);
+            list.forEach((one) => checkKey(one.kind, one.key));
+            const exists = await records().findOne({ _id: recordId(line, 'line', line) });
+            if (exists && !replace) throw new ValidationError([`Line ${line} exists; load with replace to overwrite it`]);
+            const { introduced } = await judge(null, list);
+            if (exists) await records().deleteMany({ line });
+            await records().insertMany(list.map((one) => (one.modified ? one : stamp(one, actor))));
+            return { line, records: list.length, replaced: Boolean(exists), findings: introduced };
+        },
+
+        /** What differs from one Line to another. */
+        async diff(from, to) {
+            await Promise.all([needLine(from), needLine(to)]);
+            return diffRecords(await lineRecords(from), await lineRecords(to));
+        },
+    };
+}

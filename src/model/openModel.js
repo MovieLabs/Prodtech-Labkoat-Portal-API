@@ -31,7 +31,7 @@ export function openModel(raw) {
     const token = ((id) => term(id)?.omcToken);
 
     const classIdOf = ((type) => (type.startsWith('class:') ? type.slice('class:'.length) : null));
-    const classTypes = ((propertyId) => prop(propertyId).types.map(classIdOf).filter(Boolean));
+    const classTypes = ((propertyId) => (prop(propertyId)?.types ?? []).map(classIdOf).filter(Boolean));
     const isEntity = ((classId) => cls(classId)?.kind === 'entity');
     /** A property whose value is an Entity: stored as an edge. */
     const isIntrinsic = ((propertyId) => classTypes(propertyId).some(isEntity));
@@ -48,10 +48,11 @@ export function openModel(raw) {
         return object ? `has${upperFirst(token(propertyId))}` : lowerFirst(token(propertyId));
     });
 
-    // Both stop at a cycle, which the model check reports, so a broken model can still be checked.
+    // Both stop at a cycle or a missing class, which the model check reports, so a broken model can
+    // still be checked.
     const ancestors = ((classId) => {
         const out = [];
-        for (let at = cls(classId)?.is_a; at && !out.includes(at); at = cls(at)?.is_a) out.push(at);
+        for (let at = cls(classId)?.is_a; at && cls(at) && !out.includes(at); at = cls(at).is_a) out.push(at);
         return out;
     });
     const subclasses = ((classId) => Object.keys(raw.classes).filter((id) => cls(id).is_a === classId && id !== classId));
@@ -62,10 +63,12 @@ export function openModel(raw) {
         }));
 
     /** A class's own rows, after those of the Mixins it takes in, each marked with where it came from. */
-    const ownRows = ((classId) => [
-        ...cls(classId).mixins.flatMap((mixinId) => cls(mixinId).properties.map((row) => ({ ...row, from: classId, mixin: mixinId }))),
-        ...cls(classId).properties.map((row) => ({ ...row, from: classId, mixin: null })),
-    ]);
+    const ownRows = ((classId) => (cls(classId)
+        ? [
+            ...cls(classId).mixins.flatMap((mixinId) => (cls(mixinId)?.properties ?? []).map((row) => ({ ...row, from: classId, mixin: mixinId }))),
+            ...cls(classId).properties.map((row) => ({ ...row, from: classId, mixin: null })),
+        ]
+        : []));
     /** Every row a class has: inherited first, from the root down, then its own. */
     const allRows = ((classId) => [...new Set([...ancestors(classId).reverse(), classId])].flatMap(ownRows)
         .map((row) => ({ ...row, inherited: row.from !== classId })));
@@ -77,7 +80,7 @@ export function openModel(raw) {
         return vocabulary?.values.some((value) => value.selects) ? vocabularyId : null;
     });
     /** The class's own property that selects among its Subclasses, or null. */
-    const selectorOf = ((classId) => cls(classId).properties.map((row) => row.property).find(selectorVocabulary) ?? null);
+    const selectorOf = ((classId) => (cls(classId)?.properties ?? []).map((row) => row.property).find(selectorVocabulary) ?? null);
     /** The class whose selector picked this one: the nearest ancestor (or itself) with a selector. */
     const selectionRoot = ((classId) => [classId, ...ancestors(classId)].find((id) => selectorOf(id)) ?? null);
     const selectingValue = ((classId) => {

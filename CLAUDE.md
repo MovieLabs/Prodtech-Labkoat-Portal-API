@@ -283,11 +283,34 @@ their own right, which omc-util keeps as a definition and expands into rows when
 rather than writing out a row per pairing. A concrete edge the spread already covers is reported as
 `redundantInherited` with `spread: true`.
 
-**Turtle and SHACL are not generated here.** The four formats are `json`, `csv`, `matrix-csv` and
-`markdown`; the RDF is built outside this service from the published JSON, which is why
-`generators/owl.js` and `edges/handoff/` were deleted rather than kept as a second implementation to
-drift. See the parent `CLAUDE.md` and, for what the Portal's tab draws,
-`Labkoat-Portal/src/Components/Vocabulary/CLAUDE.md`.
+**The edges generate no Turtle or SHACL.** Their four formats are `json`, `csv`, `matrix-csv` and
+`markdown`, which is why `generators/owl.js` and `edges/handoff/` were deleted. RDF and SHACL are
+generated from a Line's model.json, by the meta-model below. See the parent `CLAUDE.md` and, for
+what the Portal's tab draws, `Labkoat-Portal/src/Components/Vocabulary/CLAUDE.md`.
+
+### The meta-model — Lines of records, model.json assembled from them
+
+`src/model/` is the OMC meta-model: `openModel.js` wraps a model.json, `check.js` is the model
+check, `generators/` write JSON Schema, RDF and SHACL from it, and `seed/` makes the v3.0 Line from
+the published schema. `npm run verify:model` and `verify:model-store` check them.
+
+*The store* (`src/model/store/`, `/api/model/v1`) holds every Line's records in one collection,
+`model_records`, in `app_config`. A record is `{_id: 'line|kind|key', line, kind, key, body}`, its
+kind `line`, `class`, `property`, `vocabulary`, `edge` or `term`. model.json is assembled on request.
+
+- **Only proposed terms (`draft:…`) are records.** Every other term comes from the vocabulary when
+  model.json is assembled, so a vocabulary edit reaches every Line. `POST /lines/:line/reidentify`
+  swaps a proposal for the vocabulary term made from it, in every record.
+- **An edge is keyed by its Edge Editor record's id** (`mlv:e-…`).
+- **A save is refused only when it is stale (409), its Line is frozen, or it breaks model.json's
+  shape (422).** A save that breaks a model rule is written, and answers with the findings it
+  introduced and resolved: an edit passes through states the check refuses, and a Build refuses them.
+  Replacing or deleting a record needs `If-Match` with the `modified` read.
+- **The model check must run on any set of records**, since a delete can leave a reference
+  dangling. `verify:model-store` deletes each record of the slice in turn to hold it to that.
+- **Snapshots** are one file per kind, one record per line in id order (`records.js`).
+  `tools/model/line-snapshot.mjs` makes them from a model.json, and loads them into the store: a dry
+  run unless `--write`.
 
 ### Ids and labels
 

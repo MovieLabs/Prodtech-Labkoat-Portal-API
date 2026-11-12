@@ -1,0 +1,245 @@
+/**
+ * A Line as stored: one record per Line setting, class, property, Controlled Vocabulary, edge and
+ * proposed term, each keyed by Line and id. model.json is assembled from them.
+ *
+ * - `line`: the Line's own settings (label, forkedFrom, frozen, json, rdf), keyed by the Line id.
+ * - `class`, `property`, `vocabulary`: keyed by term id, the body as model.json holds it.
+ * - `edge`: keyed by the edge id, the body without it.
+ * - `term`: a proposed term (`draft:…`) the vocabulary does not hold yet. Every other term comes
+ *   from the vocabulary when model.json is assembled, so it is never stored here.
+ *
+ * Pure: nothing here reads or writes a database.
+ *
+ * @module model/store/records
+ */
+
+import { termEntry } from '../terms.js';
+
+export const KINDS = ['line', 'class', 'property', 'vocabulary', 'edge', 'term'];
+
+/** The model.json section each kind fills, for the kinds keyed into one. */
+const SECTION = { class: 'classes', property: 'properties', vocabulary: 'vocabularies', term: 'terms' };
+
+export const MODEL_FORMAT = 1;
+
+const TERM_ID = /^(?:class:)?(mlv:c-[0-9A-Fa-f]{6}|draft:[A-Za-z][A-Za-z0-9]*)$/;
+
+/** A record's `_id`: unique across Lines. */
+export const recordId = ((line, kind, key) => `${line}|${kind}|${key}`);
+
+/** A record, with its `_id`. */
+export const record = ((line, kind, key, body) => ({ _id: recordId(line, kind, key), line, kind, key, body }));
+
+/**
+ * Split a model.json into records.
+ *
+ * @param {object} raw - A model.json
+ * @returns {Array<object>} Records, without stamps
+ */
+export function toRecords(raw) {
+    const line = raw.line.id;
+    const { id: _id, ...settings } = raw.line;
+    return [
+        record(line, 'line', line, settings),
+        ...['class', 'property', 'vocabulary'].flatMap((kind) => Object.entries(raw[SECTION[kind]])
+            .map(([key, body]) => record(line, kind, key, body))),
+        ...raw.edges.map(({ id, ...body }) => record(line, 'edge', id, body)),
+        ...Object.entries(raw.terms).filter(([key]) => key.startsWith('draft:'))
+            .map(([key, body]) => record(line, 'term', key, body)),
+    ];
+}
+
+/**
+ * Every term id a model refers to, in its keys and its values.
+ *
+ * @param {object} raw - A model.json, its `terms` ignored
+ * @returns {Set<string>}
+ */
+export function termIdsIn(raw) {
+    const ids = new Set();
+    const take = ((text) => {
+        const hit = TERM_ID.exec(text);
+        if (hit) ids.add(hit[1]);
+    });
+    const walk = ((value) => {
+        if (typeof value === 'string') take(value);
+        else if (Array.isArray(value)) value.forEach(walk);
+        else if (value && typeof value === 'object') {
+            Object.entries(value).forEach(([key, inner]) => {
+                take(key);
+                walk(inner);
+            });
+        }
+    });
+    walk({ ...raw, terms: null });
+    return ids;
+}
+
+const byKey = ((a, b) => Number(a.key > b.key) - Number(a.key < b.key));
+
+/**
+ * Assemble a model.json from a Line's records and the vocabulary terms they name.
+ *
+ * Sections are in id order. A term the vocabulary does not hold and no `term` record proposes is
+ * left out and listed, so the model check reports where it is used.
+ *
+ * @param {Array<object>} records - Every record of one Line
+ * @param {Map<string, object>} vocabTerms - Vocabulary terms by id; may hold more than are used
+ * @returns {{raw: object, missing: string[]}}
+ */
+export function fromRecords(records, vocabTerms) {
+    const lineRecord = records.find((one) => one.kind === 'line');
+    if (!lineRecord) throw new Error('These records hold no line record');
+    const sorted = [...records].sort(byKey);
+    const section = ((kind) => Object.fromEntries(sorted.filter((one) => one.kind === kind).map((one) => [one.key, one.body])));
+    const raw = {
+        $comment: `Assembled from the records of Line ${lineRecord.key}. Ids starting draft: are proposed terms.`,
+        modelFormat: MODEL_FORMAT,
+        line: { id: lineRecord.key, ...lineRecord.body },
+        terms: {},
+        classes: section('class'),
+        properties: section('property'),
+        vocabularies: section('vocabulary'),
+        edges: sorted.filter((one) => one.kind === 'edge').map((one) => ({ id: one.key, ...one.body })),
+        rules: [],
+    };
+    const proposed = section('term');
+    const missing = [];
+    [...termIdsIn(raw)].sort().forEach((id) => {
+        if (proposed[id]) raw.terms[id] = proposed[id];
+        else if (vocabTerms.has(id)) raw.terms[id] = termEntry(vocabTerms.get(id));
+        else missing.push(id);
+    });
+    return { raw, missing };
+}
+
+/** JSON with object keys sorted, so two equal bodies give one string whatever order they were written in. */
+export const canonical = ((value) => JSON.stringify(value, (_, inner) => (inner && typeof inner === 'object' && !Array.isArray(inner)
+    ? Object.fromEntries(Object.keys(inner).sort().map((key) => [key, inner[key]]))
+    : inner)));
+
+// ---------------------------------------------------------------------------
+// Snapshot files
+// ---------------------------------------------------------------------------
+
+/** The snapshot file each kind is written to. */
+export const SNAPSHOT_FILES = {
+    line: 'line.json', class: 'classes.jsonl', property: 'properties.jsonl', vocabulary: 'vocabularies.jsonl', edge: 'edges.jsonl', term: 'terms.jsonl',
+};
+
+/** What a record keeps in a snapshot: everything but the parts its file and Line already say. */
+const snapshotEntry = ((one) => ({
+    key: one.key, body: one.body, ...(one.modified ? { modified: one.modified, modifiedBy: one.modifiedBy } : {}),
+}));
+
+/**
+ * A Line's records as snapshot files: `line.json`, and one `.jsonl` per kind with one record per
+ * line in id order, so a diff shows exactly which records changed.
+ *
+ * @param {Array<object>} records - Every record of one Line
+ * @returns {Object<string, string>} File name → contents
+ */
+export function toSnapshot(records) {
+    const sorted = [...records].sort(byKey);
+    return Object.fromEntries(Object.entries(SNAPSHOT_FILES).map(([kind, name]) => {
+        const entries = sorted.filter((one) => one.kind === kind).map(snapshotEntry);
+        const text = kind === 'line'
+            ? `${JSON.stringify(entries[0] ?? null, null, 2)}\n`
+            : entries.map((entry) => `${JSON.stringify(entry)}\n`).join('');
+        return [name, text];
+    }));
+}
+
+/**
+ * Records from snapshot files.
+ *
+ * @param {Object<string, string>} files - File name → contents, as `toSnapshot` writes them
+ * @returns {Array<object>}
+ * @throws {Error} When `line.json` is missing or a line of a file is not JSON
+ */
+export function fromSnapshot(files) {
+    if (!files[SNAPSHOT_FILES.line]) throw new Error(`A snapshot needs ${SNAPSHOT_FILES.line}`);
+    const lineEntry = JSON.parse(files[SNAPSHOT_FILES.line]);
+    const line = lineEntry.key;
+    const withStamps = ((kind, entry) => ({
+        ...record(line, kind, entry.key, entry.body),
+        ...(entry.modified ? { modified: entry.modified, modifiedBy: entry.modifiedBy } : {}),
+    }));
+    return [
+        withStamps('line', lineEntry),
+        ...Object.entries(SNAPSHOT_FILES).filter(([kind]) => kind !== 'line').flatMap(([kind, name]) => (files[name] ?? '')
+            .split('\n').filter((text) => text.trim())
+            .map((text, at) => {
+                try {
+                    return withStamps(kind, JSON.parse(text));
+                } catch {
+                    throw new Error(`${name} line ${at + 1} is not JSON`);
+                }
+            })),
+    ];
+}
+
+// ---------------------------------------------------------------------------
+// Between Lines, and renaming a term
+// ---------------------------------------------------------------------------
+
+/**
+ * What changed from one Line's records to another's, matched by kind and key. The line records
+ * themselves are compared too.
+ *
+ * @param {Array<object>} from
+ * @param {Array<object>} to
+ * @returns {Array<{kind: string, key: string, change: 'added'|'removed'|'changed', from?: object, to?: object}>}
+ */
+export function diffRecords(from, to) {
+    const keyOf = ((one) => (one.kind === 'line' ? 'line' : `${one.kind}|${one.key}`));
+    const before = new Map(from.map((one) => [keyOf(one), one]));
+    const after = new Map(to.map((one) => [keyOf(one), one]));
+    const changes = [];
+    after.forEach((one, at) => {
+        const was = before.get(at);
+        if (!was) changes.push({ kind: one.kind, key: one.key, change: 'added', to: one.body });
+        else if (canonical(was.body) !== canonical(one.body)) changes.push({ kind: one.kind, key: one.key, change: 'changed', from: was.body, to: one.body });
+    });
+    before.forEach((one, at) => {
+        if (!after.has(at)) changes.push({ kind: one.kind, key: one.key, change: 'removed', from: one.body });
+    });
+    return changes.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || byKey(a, b));
+}
+
+/**
+ * Records with one term id replaced by another everywhere it appears, as a key or a value: for a
+ * proposed term once the vocabulary holds it. The proposal's own `term` record goes when the new id
+ * is not itself a proposal.
+ *
+ * @param {Array<object>} records - Every record of one Line
+ * @param {string} from - e.g. `draft:assetGroup`
+ * @param {string} to - e.g. `mlv:c-0005b0`
+ * @returns {{records: Array<object>, changed: Array<object>, removed: Array<object>}} All records after
+ *   the change, the ones whose body or key changed, and the ones that went
+ */
+export function reidentify(records, from, to) {
+    const swaps = new Map([[from, to], [`class:${from}`, `class:${to}`]]);
+    const swap = ((text) => swaps.get(text) ?? text);
+    const rewrite = ((value) => {
+        if (typeof value === 'string') return swap(value);
+        if (Array.isArray(value)) return value.map(rewrite);
+        if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, inner]) => [swap(key), rewrite(inner)]));
+        return value;
+    });
+    const removed = [];
+    const changed = [];
+    const after = records.flatMap((one) => {
+        if (one.kind === 'term' && one.key === from && !to.startsWith('draft:')) {
+            removed.push(one);
+            return [];
+        }
+        const key = one.kind === 'edge' || one.kind === 'line' ? one.key : swap(one.key);
+        const body = rewrite(one.body);
+        if (key === one.key && canonical(body) === canonical(one.body)) return [one];
+        const next = { ...one, ...record(one.line, one.kind, key, body) };
+        changed.push({ was: one, now: next });
+        return [next];
+    });
+    return { records: after, changed, removed };
+}
