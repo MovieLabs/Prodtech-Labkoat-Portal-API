@@ -3,10 +3,10 @@
  * compare: which classes each declares and under which parents, which properties (object or
  * datatype) and what each is for and points at, and which values each value-set class holds.
  *
- * @module model/rdfParity
+ * @module model/serializations/rdf/parity
  */
 
-import { parseTurtle } from './rdfCheck.js';
+import { parseTurtle } from './checkTurtle.js';
 
 const RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#';
 const RDFS = 'http://www.w3.org/2000/01/rdf-schema#';

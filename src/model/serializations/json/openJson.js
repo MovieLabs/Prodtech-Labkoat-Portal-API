@@ -1,0 +1,121 @@
+/**
+ * How OMC-JSON writes a model: its names, and the structures JSON alone has. Every JSON name is
+ * derived here from a model name, unless the record's `json` block overrides it.
+ *
+ * - **Keys.** A property's key is its model name in camelCase, Capitalised when its value is an
+ *   Entity (an intrinsic edge): `Asset Name` → `assetName`, `Asset Structure` → `AssetStructure`.
+ * - **Definitions.** A class is named in PascalCase: `Asset Structure` → `AssetStructure`. An Entity's
+ *   `entityType` is that name.
+ * - **Type fields.** A class whose block sets `typeField` chooses among itself and its Subclasses
+ *   with `<name>Type`; its Subclasses' own properties go in an open `<name>Properties`. A value is
+ *   the class's segment (its model name in camelCase), joined with its parents' below the root:
+ *   `digital.visual.image`. The root's own value is its name in camelCase.
+ * - **Values.** A value is written as its model name in camelCase, or as written where the name is a
+ *   single code rather than words (`ADR`, `he/him`), joined to its broader values with dots.
+ *
+ * @module model/serializations/json/openJson
+ */
+
+import { camel, lowerFirst, pascal } from '../casing.js';
+
+/** A name that is one code rather than words: no spaces, and not a capitalised word or two run together. */
+const isCode = ((name) => /^\S+$/.test(name) && !/^[A-Z][a-z]+(?:[A-Z][a-z]+)*$/.test(name));
+
+/**
+ * @param {object} model - From `openModel`
+ * @returns {object}
+ */
+export function openJson(model) {
+    const { raw } = model;
+    const classBlock = ((id) => model.cls(id)?.json ?? {});
+    const propertyBlock = ((id) => model.prop(id)?.json ?? {});
+
+    /** The class whose Type field chooses this one: the nearest ancestor (or itself) that has one, or null. */
+    const typeRoot = ((classId) => [classId, ...model.ancestors(classId)].find((id) => classBlock(id).typeField) ?? null);
+    /** A class a Type value chooses, written inside its root's definition rather than as its own. */
+    const isTyped = ((classId) => Boolean(typeRoot(classId)) && typeRoot(classId) !== classId);
+
+    /** A class's JSON name: its definition's name, or, for a class a Type chooses, its segment. */
+    const className = ((classId) => classBlock(classId).name ?? (isTyped(classId) ? camel : pascal)(model.label(classId)));
+    const jsonKey = ((propertyId) => propertyBlock(propertyId).name
+        ?? (model.isIntrinsic(propertyId) ? pascal : camel)(model.label(propertyId)));
+
+    /** The value of its root's Type field that chooses a class. */
+    const typeValue = ((classId) => {
+        const root = typeRoot(classId);
+        if (!root || root === classId) return lowerFirst(className(classId));
+        const below = [classId, ...model.ancestors(classId)];
+        return below.slice(0, below.indexOf(root)).reverse().map(className).join('.');
+    });
+    const typeKey = ((rootId) => `${lowerFirst(className(rootId))}Type`);
+    const bagKey = ((rootId) => `${lowerFirst(className(rootId))}Properties`);
+    /** Every value of a root's Type field: its own first, then its Subclasses' in order. */
+    const typeValues = ((rootId) => [typeValue(rootId), ...model.descendants(rootId).map(typeValue).sort()]);
+    const typeRoots = (() => Object.keys(raw.classes).filter((id) => classBlock(id).typeField));
+
+    const valueSegment = ((value) => (isCode(model.label(value.term)) ? model.label(value.term) : camel(model.label(value.term))));
+    /** A value as JSON writes it: its broader value's name, a dot, and its own segment. */
+    const valueName = ((vocabularyId, value) => {
+        // A broader chain that loops (which the model check reports) is named from where it loops.
+        const path = model.valuePath(vocabularyId, value);
+        let name = '';
+        path.forEach((one) => {
+            name = one.json?.name ?? (name ? `${name}.${valueSegment(one)}` : valueSegment(one));
+        });
+        return name;
+    });
+
+    /** Classes a JSON document holds as objects of their own: Entities no Type chooses. */
+    const jsonEntities = (() => Object.keys(raw.classes).filter((id) => model.isEntity(id) && !model.cls(id).abstract && !isTyped(id)));
+    const jsonUtilities = (() => Object.keys(raw.classes).filter((id) => model.cls(id).kind === 'utility' && !isTyped(id)));
+    /** The class JSON writes an Entity as: itself, or the nearest class above it that a document holds. */
+    const jsonEntityOf = ((classId) => [classId, ...model.ancestors(classId)].find((id) => jsonEntities().includes(id)) ?? null);
+
+    /**
+     * The property ids a path of JSON keys names from a class, or null where a key is not there.
+     * The open object a Type root keeps its Subclasses' properties in is not a step.
+     *
+     * @param {string} from - Class id
+     * @param {string[]} keys - As JSON writes them: `['versionInfo', 'Revision']`
+     * @returns {string[]|null}
+     */
+    const resolvePath = ((from, keys) => {
+        let at = [from];
+        const ids = [];
+        for (const key of keys) {
+            const bag = at.find((id) => typeRoot(id) === id && bagKey(id) === key);
+            if (bag) {
+                at = model.descendants(bag);
+            } else {
+                const row = model.withSubclasses(at).flatMap(model.allRows).find((one) => jsonKey(one.property) === key);
+                if (!row) return null;
+                ids.push(row.property);
+                at = model.classTypes(row.property);
+            }
+        }
+        return ids;
+    });
+
+    /**
+     * The subclass table as JSON reads it: for each class a Type chooses, the value choosing it and
+     * the keys allowed on it, inherited ones included.
+     */
+    const subclassTable = (() => typeRoots().map((rootId) => ({
+        class: rootId,
+        typeKey: typeKey(rootId),
+        propertiesKey: bagKey(rootId),
+        values: [rootId, ...model.descendants(rootId)].map((id) => ({
+            value: typeValue(id),
+            class: id,
+            generic: model.isGeneric(id),
+            keys: model.allRows(id).map((row) => ({
+                key: jsonKey(row.property), min: row.min, max: row.max, inherited: row.inherited,
+            })),
+        })),
+    })));
+
+    return {
+        typeRoot, isTyped, className, jsonKey, typeValue, typeKey, bagKey, typeValues, typeRoots, valueName,
+        jsonEntities, jsonUtilities, jsonEntityOf, resolvePath, subclassTable,
+    };
+}

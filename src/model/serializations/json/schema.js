@@ -3,12 +3,15 @@
  *
  * The rules: every optional property also accepts null, required ones do not; a value property with
  * max above 1 is an array; an intrinsic edge is always an array of references; a Mixin's properties
- * are written into each class taking it in; properties every Subclass shares are top level,
- * Subclass-specific ones go in an open `<name>Properties`; no if/then. A class is closed when its
- * record says so. The Line's layout map puts definitions at the $ref paths consumers follow.
+ * are written into each class taking it in. A class with a Type field (its `json` block says so)
+ * gets `<name>Type`, listing itself and its Subclasses, and an open `<name>Properties` holding the
+ * properties only some Subclasses have; no if/then. A class is closed when its record says so. The
+ * Line's layout map puts definitions at the $ref paths consumers follow.
  *
- * @module model/generators/jsonSchema
+ * @module model/serializations/json/schema
  */
+
+import { openJson } from './openJson.js';
 
 const DATATYPE = {
     string: { type: 'string' },
@@ -47,8 +50,9 @@ const place = ((root, pointer, value) => {
  * @returns {object} The schema
  */
 export function genJsonSchema(model) {
+    const json = openJson(model);
     const layout = model.raw.line.json.layout ?? {};
-    const classPath = ((classId) => layout.classes?.[model.className(classId)] ?? `#/$defs/${model.className(classId)}`);
+    const classPath = ((classId) => layout.classes?.[json.className(classId)] ?? `#/$defs/${json.className(classId)}`);
     const ref = ((classId) => ({ $ref: classPath(classId) }));
     const REFERENCE = { $ref: layout.reference ?? '#/$defs/reference' };
     const placedProperties = new Map();
@@ -71,8 +75,8 @@ export function genJsonSchema(model) {
         if (p.pattern) schema = { ...schema, pattern: p.pattern };
         if (p.vocabulary) {
             const vocabulary = model.raw.vocabularies[p.vocabulary];
-            const notations = vocabulary.values.map((value) => value.notation);
-            schema = vocabulary.strictness === 'closed' ? { ...schema, enum: notations } : { ...schema, 'x-controlledValues': notations };
+            const names = vocabulary.values.map((value) => json.valueName(p.vocabulary, value));
+            schema = vocabulary.strictness === 'closed' ? { ...schema, enum: names } : { ...schema, 'x-controlledValues': names };
         }
         return schema;
     });
@@ -100,7 +104,7 @@ export function genJsonSchema(model) {
 
     /** A row's schema, or a $ref to where the layout keeps that property's schema. */
     const rowOrRef = ((row) => {
-        const path = layout.properties?.[model.jsonKey(row.property)];
+        const path = layout.properties?.[json.jsonKey(row.property)];
         if (!path) return rowSchema(row);
         if (!placedProperties.has(path)) placedProperties.set(path, rowSchema(row));
         return { $ref: path };
@@ -110,27 +114,34 @@ export function genJsonSchema(model) {
         const properties = {};
         const required = [];
         rows.forEach((row) => {
-            properties[model.jsonKey(row.property)] = rowOrRef(row);
-            if (row.min > 0) required.push(model.jsonKey(row.property));
+            properties[json.jsonKey(row.property)] = rowOrRef(row);
+            if (row.min > 0) required.push(json.jsonKey(row.property));
         });
         return { properties, required };
     });
 
-    /** The open object holding the properties only some Subclasses have, or null for a class no value selects among. */
-    const subclassProperties = ((rootId) => {
-        if (model.selectionRoot(rootId) !== rootId || !model.subclasses(rootId).length) return null;
-        const rows = model.subclassOnlyRows(rootId);
+    /** A Type root's `<name>Type` and `<name>Properties`, with whether the Type is required. */
+    const typeFields = ((rootId) => {
+        const { required } = model.cls(rootId).json.typeField;
+        const type = {
+            'title': `${model.label(rootId)} Type`,
+            'description': `Which kind of ${model.label(rootId)} this is.`,
+            'type': 'string',
+            'x-controlledValues': json.typeValues(rootId),
+        };
         // Inside the open object every property is optional: which ones apply depends on the Subclass.
-        const { properties } = rowsToProperties(rows.map((row) => ({ ...row, min: 0 })));
-        const name = model.className(rootId);
+        const { properties } = rowsToProperties(model.subclassOnlyRows(rootId).map((row) => ({ ...row, min: 0 })));
         return {
-            name: `${name[0].toLowerCase()}${name.slice(1)}Properties`,
-            schema: {
-                type: ['object', 'null'],
-                title: `${model.label(rootId)} Properties`,
-                description: `Properties of particular kinds of ${model.label(rootId)}, chosen by its ${model.label(model.selectorOf(rootId))}.`,
-                properties,
-                additionalProperties: true,
+            required,
+            fields: {
+                [json.typeKey(rootId)]: required ? type : nullable(type),
+                [json.bagKey(rootId)]: {
+                    type: ['object', 'null'],
+                    title: `${model.label(rootId)} Properties`,
+                    description: `Properties of particular kinds of ${model.label(rootId)}, chosen by its ${json.typeKey(rootId)}.`,
+                    properties,
+                    additionalProperties: true,
+                },
             },
         };
     });
@@ -146,9 +157,9 @@ export function genJsonSchema(model) {
             .forEach(({ end, target }) => {
                 properties[end.verb] ??= { type: ['object', 'null'], properties: {} };
                 // A Subclass is written as the Entity a document holds it as.
-                const entity = model.jsonEntityOf(target);
+                const entity = json.jsonEntityOf(target);
                 if (!entity) return;
-                properties[end.verb].properties[model.className(entity)] = {
+                properties[end.verb].properties[json.className(entity)] = {
                     title: model.label(entity),
                     type: ['array', 'null'],
                     items: { anyOf: [REFERENCE, ref(entity)] },
@@ -159,8 +170,11 @@ export function genJsonSchema(model) {
 
     const classDef = ((classId) => {
         const { properties, required } = rowsToProperties(model.allRows(classId));
-        const sub = subclassProperties(classId);
-        if (sub) properties[sub.name] = sub.schema;
+        if (json.typeRoot(classId) === classId) {
+            const typed = typeFields(classId);
+            Object.assign(properties, typed.fields);
+            if (typed.required) required.push(json.typeKey(classId));
+        }
         const entity = model.isEntity(classId);
         const def = {
             type: 'object',
@@ -168,7 +182,7 @@ export function genJsonSchema(model) {
             description: model.term(classId).definition,
             properties: entity
                 ? {
-                    entityType: { title: 'Entity Type', const: model.className(classId) },
+                    entityType: { title: 'Entity Type', const: json.className(classId) },
                     schemaVersion: { title: 'Schema Version', enum: [model.raw.line.json.schemaVersion] },
                     ...properties,
                     edges: layout.edges ? { $ref: layout.edges } : edgesSchema(classId),
@@ -188,7 +202,8 @@ export function genJsonSchema(model) {
         $comment: 'GENERATED from model.json. Do not edit.',
         $defs: {},
     };
-    const identifierClass = Object.keys(model.raw.classes).find((id) => model.token(id) === 'identifier');
+    // A reference is an identifier list: the class JSON names Identifier.
+    const identifierClass = Object.keys(model.raw.classes).find((id) => json.className(id) === 'Identifier');
     const identifierRow = { property: identifierClass, min: 1, max: null };
     // Each definition with its path. A class the model holds at the reference's path replaces this one.
     const placements = [[REFERENCE.$ref, {
@@ -199,8 +214,8 @@ export function genJsonSchema(model) {
         required: ['identifier'],
         additionalProperties: false,
     }]];
-    const entities = model.jsonEntities();
-    [...model.jsonUtilities(), ...entities].forEach((id) => placements.push([classPath(id), classDef(id)]));
+    const entities = json.jsonEntities();
+    [...json.jsonUtilities(), ...entities].forEach((id) => placements.push([classPath(id), classDef(id)]));
     placedProperties.forEach((value, path) => placements.push([path, value]));
     if (layout.edges) placements.push([layout.edges, edgesSchema(null)]);
 
@@ -214,7 +229,7 @@ export function genJsonSchema(model) {
         placements.push([layout.entityMap, {
             type: ['object'],
             title: 'Entity Map',
-            properties: Object.fromEntries(entities.map((id) => [model.className(id), {
+            properties: Object.fromEntries(entities.map((id) => [json.className(id), {
                 type: ['array', 'null'],
                 title: model.label(id),
                 items: { anyOf: [REFERENCE, ref(id)] },
@@ -232,4 +247,19 @@ export function genJsonSchema(model) {
         .forEach(([path, value]) => place(schema, path, value));
     schema.oneOf = top;
     return schema;
+}
+
+/**
+ * The subclass table as its own file, for a validator to check what the schema leaves open: which
+ * keys each Type value allows inside `<name>Properties`, inherited ones included.
+ *
+ * @param {object} model - From `openModel`
+ * @returns {object}
+ */
+export function genSubclassTable(model) {
+    return {
+        $comment: 'GENERATED from model.json. Do not edit.',
+        schemaVersion: model.raw.line.json.schemaVersion,
+        roots: openJson(model).subclassTable(),
+    };
 }

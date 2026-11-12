@@ -10,10 +10,9 @@
  * @module routes/model-v1-router
  */
 
-import { readFileSync } from 'node:fs';
-
 import express from 'express';
 
+import { formatSchema } from '../model/format.js';
 import { mongoModelStore } from '../model/store/collections.js';
 
 import {
@@ -22,11 +21,10 @@ import {
 
 const router = express.Router();
 const store = mongoModelStore();
-const format = JSON.parse(readFileSync(new URL('../model/format.schema.json', import.meta.url), 'utf8'));
 
-/** model.json's own shape, so an editor offers the kinds, types and values it allows. */
+/** model.json's shape, each serialization's blocks included, so an editor offers the kinds, types and values it allows. */
 router.get('/format', authenticated, (req, res) => {
-    res.json(format);
+    res.json(formatSchema());
 });
 
 /** Every Line. */

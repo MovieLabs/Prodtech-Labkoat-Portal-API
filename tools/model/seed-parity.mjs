@@ -7,7 +7,7 @@
  *
  * The OMC-JSON folder holds `OMC-JSON-v3.0.schema.json` and `Examples/`. The vocabulary comes from
  * the files `.scratchpad/dump-vocab.mjs` writes. Defaults: `.scratchpad/`, and
- * `.scratchpad/seed-v3.0/` for the output (model.json, the generated schema, and REPORT.md).
+ * `.scratchpad/seed-v3.0/` for the output (model.json, the generated schema, the subclass table, and REPORT.md).
  */
 
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -17,13 +17,13 @@ import Ajv2019 from 'ajv/dist/2019.js';
 import addFormats from 'ajv-formats';
 
 import { checkModel } from '../../src/model/check.js';
-import { genJsonSchema } from '../../src/model/generators/jsonSchema.js';
 import { openModel } from '../../src/model/openModel.js';
-import { edgeParity, parity } from '../../src/model/parity.js';
 import { assemble } from '../../src/model/seed/assemble.js';
 import { matchTerms } from '../../src/model/seed/matchTerms.js';
 import { readSchema } from '../../src/model/seed/readSchema.js';
 import { seedEdges } from '../../src/model/seed/seedEdges.js';
+import { genJsonSchema, genSubclassTable } from '../../src/model/serializations/json/index.js';
+import { edgeParity, parity } from '../../src/model/serializations/json/parity.js';
 
 const ROOT_ENTITY = 'mlv:c-000552';
 const EDGES = '#/$defs/core/properties/edges';
@@ -105,6 +105,7 @@ let generated = null;
 try {
     generated = genJsonSchema(model);
     writeFileSync(join(outDir, 'v3.0.generated.schema.json'), json(generated));
+    writeFileSync(join(outDir, 'v3.0.subclasses.json'), json(genSubclassTable(model)));
 } catch (err) {
     say();
     say(`The generator failed: ${err.message}`);
@@ -143,6 +144,10 @@ if (generated) {
         {
             because: 'every intrinsic edge is an array, its cardinality set by maxItems; v3.0 writing one as a single object is a bug',
             is: ((d) => d.fields.join() === 'array' && d.published.edge && !d.published.array && d.generated.array),
+        },
+        {
+            because: 'a Type field lists its own class and every Subclass, even with no Subclasses yet',
+            is: ((d) => d.fields.join() === 'values' && /Type$/.test(d.path) && d.published.values === undefined),
         },
     ];
     const decisionFor = ((d) => DECIDED.find((rule) => rule.is(d)) ?? null);

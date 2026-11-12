@@ -32,7 +32,7 @@ if (command === 'from-model' && first && second) {
     // Every non-proposed term the model holds stands in for the vocabulary, to compare the round trip.
     const vocab = new Map(Object.entries(raw.terms).map(([id, term]) => [id, {
         _id: id,
-        label: [{ value: term.label, language: 'en', labelType: 'pref' }, { value: term.omcToken, language: 'en', labelType: 'omcToken' }],
+        label: [{ value: term.label, language: 'en', labelType: 'pref' }],
         definition: { en: term.definition },
         status: term.status,
     }]));

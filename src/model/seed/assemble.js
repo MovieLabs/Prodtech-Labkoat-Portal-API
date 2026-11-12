@@ -3,27 +3,30 @@
  * assembly had to take listed for a person to settle.
  *
  * - **Terms.** A matched term keeps its id; a class, key or value with none gets a Draft term
- *   (`draft:…`), labelled from the schema's title.
+ *   (`draft:…`), named in words from the schema's title or key (`lastUpdateOn` → `Last Update On`).
+ *   A boolean's Draft name starts with Is, as its key does.
  * - **Properties.** One record per term. A term used with two shapes, or under two keys, is split:
  *   the first use keeps the term, each other gets a Draft term, and the split is listed.
- * - **Names.** Where a term's token does not give the schema's name, the record carries an override
- *   (`class_uri`, `alias`), which the model check lists.
- * - **Subclasses.** A class with a `…Type` value list and a `…Properties` object beside it selects
- *   Subclasses: each value names one, the notation's dots give the hierarchy, and each key of the
- *   object goes on the Subclasses whose term the Entity Structure files it under. A key filed under
- *   none goes on every first-level Subclass, and is listed. A selector with only its own value
- *   selects nothing, and its object stays an ordinary row.
+ * - **Type fields.** A class with a `<name>Type` key and a `<name>Properties` object beside it gets a
+ *   Type field in its `json` block, required as the schema has it, and neither key is a property of
+ *   the model. Each value names a Subclass, its dots giving the hierarchy, and each key of the object
+ *   goes on the Subclasses whose term the Entity Structure files it under. A key filed under none
+ *   goes on every first-level Subclass, or on the class itself when it has none, and is listed.
+ * - **Names.** The JSON name the schema uses for each class, key and value is compared with the one
+ *   the JSON serialization derives from the model name, and the record's `json` block overrides it
+ *   where they differ, which the JSON check lists.
  * - **Entities** are Subclasses of the root Entity, which takes in the Entity Properties Mixin.
  *
  * @module model/seed/assemble
  */
 
+import { openModel } from '../openModel.js';
+import {
+    isWords, lowerFirst, upperFirst, wordsOf,
+} from '../serializations/casing.js';
+import { openJson } from '../serializations/json/openJson.js';
 import { termIdsIn } from '../store/records.js';
 import { termEntry } from '../terms.js';
-
-import { upperFirst } from './readSchema.js';
-
-const lowerFirst = ((s) => s[0].toLowerCase() + s.slice(1));
 
 /** A Draft term id from any text: `digital.visual` → `draft:digitalVisual`. */
 const draftToken = ((text) => {
@@ -31,6 +34,9 @@ const draftToken = ((text) => {
     const camel = words.map((word, at) => (at ? upperFirst(word) : lowerFirst(word))).join('');
     return /^[A-Za-z]/.test(camel) ? camel : `v${camel}`;
 });
+
+/** A Draft term's name, in words: the schema's title where it is written so, otherwise made from the title or key. */
+const nameOf = ((title, key) => (title && isWords(title) ? title : wordsOf(title ?? key)));
 
 /**
  * @param {object} read - From `readSchema`
@@ -51,12 +57,12 @@ export function assemble(read, matched, line, rootEntityId) {
         if (!terms[id]) terms[id] = termEntry(index.byId.get(id));
         return id;
     });
-    /** A new Draft term, its id unique in this model; its token is the last part of the text unless given. */
-    const draft = ((text, label, definition = '', omcToken = null) => {
+    /** A new Draft term, its id unique in this model, named in words from the last part of the text unless given a name. */
+    const draft = ((text, label, definition = '') => {
         let token = draftToken(text);
         for (let n = 2; terms[`draft:${token}`] || usedIds.has(`draft:${token}`); n += 1) token = `${draftToken(text)}${n}`;
         const id = `draft:${token}`;
-        terms[id] = { label: label || text, definition, omcToken: omcToken ?? draftToken(text.split('.').pop()), status: 'draft' };
+        terms[id] = { label: label || wordsOf(text.split('.').pop()), definition, status: 'draft' };
         return id;
     });
     /** The term a match names, unless another record already holds it. */
@@ -69,19 +75,21 @@ export function assemble(read, matched, line, rootEntityId) {
         return null;
     });
 
+    // The name the schema gives each class, key and value, for the JSON overrides at the end.
+    const wanted = { classes: new Map(), keys: new Map(), values: new Map() };
+
     const readByName = new Map(read.classes.map((cls) => [cls.name, cls]));
     const classes = {};
     const classIdOf = new Map();
     const classHolders = new Set();
 
-    // Selection roots first, so their `…Properties` objects are known before classes are made.
+    // Type roots first, so their `…Properties` objects are known before classes are made.
     const roots = new Map();
     read.classes.forEach((cls) => {
-        const selector = cls.rows.find((row) => row.key === `${lowerFirst(cls.name)}Type` && row.value.values);
+        const selector = cls.rows.find((row) => row.key === `${lowerFirst(cls.name)}Type`);
         const bagRow = cls.rows.find((row) => row.key === `${lowerFirst(cls.name)}Properties`);
         const bag = bagRow && readByName.get(bagRow.value.types.find((type) => typeof type !== 'string')?.class);
-        const own = lowerFirst(cls.name);
-        if (selector && bagRow && selector.value.values.some((value) => value !== own)) roots.set(cls.name, { selector, bagRow, bag });
+        if (selector && bagRow) roots.set(cls.name, { selector, bagRow, bag });
     });
     const bags = new Set([...roots.values()].map((root) => root.bag?.name).filter(Boolean));
 
@@ -94,7 +102,7 @@ export function assemble(read, matched, line, rootEntityId) {
     classIdOf.set(mixinCls?.name, mixinId);
 
     read.classes.filter((cls) => cls.kind !== 'mixin' && !bags.has(cls.name)).forEach((cls) => {
-        const id = claim(matched.classes.get(cls.name), classHolders) ?? draft(lowerFirst(cls.name), cls.title ?? cls.name, cls.description ?? '');
+        const id = claim(matched.classes.get(cls.name), classHolders) ?? draft(lowerFirst(cls.name), nameOf(cls.title, cls.name), cls.description ?? '');
         classIdOf.set(cls.name, id);
         classes[id] = {
             kind: cls.kind,
@@ -105,10 +113,9 @@ export function assemble(read, matched, line, rootEntityId) {
             properties: [],
             status: terms[id].status,
         };
-        if (upperFirst(terms[id].omcToken) !== cls.name) {
-            classes[id].class_uri = `omc:${cls.name}`;
-            decide('name', cls.name, `its term ${id} "${terms[id].label}" has token ${terms[id].omcToken}, so the record names the class ${cls.name}`);
-        }
+        wanted.classes.set(id, cls.name);
+        const root = roots.get(cls.name);
+        if (root) classes[id].json = { typeField: { required: root.selector.min > 0 } };
     });
     classes[mixinId] = { kind: 'mixin', abstract: false, is_a: null, mixins: [], closed: false, properties: [], status: terms[mixinId].status };
 
@@ -123,30 +130,25 @@ export function assemble(read, matched, line, rootEntityId) {
     /** The vocabulary for a row's value list, its values matched under the property's term. */
     const vocabularyFor = ((propertyId, row, where) => {
         const searched = index.byId.has(propertyId) ? index.subtree(propertyId) : [];
-        const values = row.value.values.map((notation) => ({ notation, term: valueTerm(notation, searched) }));
+        const valueDraft = ((notation) => draft(`${row.key}.${notation}`, notation.split('.').pop()));
+        const values = row.value.values.map((notation) => ({ notation, term: valueTerm(notation, searched) ?? valueDraft(notation) }));
+        // A value's term could not be given twice in one list.
+        values.forEach((value, at) => {
+            if (values.findIndex((other) => other.term === value.term) !== at) {
+                value.term = valueDraft(value.notation);
+                decide('value', where, `${value.notation} matched a term another value of this list has; given a Draft term`);
+            }
+        });
         const termOf = new Map(values.map((value) => [value.notation, value.term]));
         vocabularies[propertyId] = {
             strictness: row.value.strictness,
             status: terms[propertyId].status,
             values: values.map(({ notation, term }) => {
-                const parent = notation.split('.').slice(0, -1).join('.');
-                return { term: term ?? draft(`${terms[propertyId].omcToken}.${notation}`, notation), notation, broader: termOf.get(parent) ?? null, selects: null };
+                if (index.byId.has(term)) useTerm(term);
+                return { term, broader: termOf.get(notation.split('.').slice(0, -1).join('.')) ?? null };
             }),
         };
-        // A value's term could not be given twice in one list.
-        const fixed = vocabularies[propertyId].values;
-        fixed.forEach((value, at) => {
-            if (fixed.findIndex((other) => other.term === value.term) !== at) {
-                value.term = draft(`${terms[propertyId].omcToken}.${value.notation}`, value.notation);
-                decide('value', where, `${value.notation} matched a term another value of this list has; given a Draft term`);
-            }
-        });
-        fixed.forEach((value) => {
-            const parent = value.notation.split('.').slice(0, -1).join('.');
-            value.broader = fixed.find((other) => other.notation === parent)?.term ?? null;
-            if (!index.byId.has(value.term)) return;
-            useTerm(value.term);
-        });
+        wanted.values.set(propertyId, termOf);
         return propertyId;
     });
 
@@ -165,7 +167,7 @@ export function assemble(read, matched, line, rootEntityId) {
     }
 
     /**
-     * The class term for a selector value, not yet a class: by the tokens its notation could give
+     * The class term for a Type value, not yet a class: by the tokens its notation could give
      * (`digital.audio` → `digitalAudio`, then `audio`), in each search in turn.
      *
      * @param {string} notation
@@ -193,10 +195,10 @@ export function assemble(read, matched, line, rootEntityId) {
         if (known) return known;
         let id = claim(match, propertyHolders);
         if (!id && match?.id) {
-            id = draft(`${lowerFirst(cls.name)}${upperFirst(row.key)}`, row.title ?? row.key, row.description ?? '', lowerFirst(row.key));
+            id = draft(`${lowerFirst(cls.name)}${upperFirst(row.key)}`, nameOf(row.title, row.key), row.description ?? '');
             decide('split', `${cls.name}.${row.key}`, `${match.id} "${terms[match.id]?.label ?? match.id}" is already the property ${firstUse.get(match.id)}, with another shape or key; given a Draft term`);
         }
-        if (!id) id = bySignature.get(`draft|${signature}`) ?? draft(row.key, row.title ?? row.key, row.description ?? '');
+        if (!id) id = bySignature.get(`draft|${signature}`) ?? draft(row.key, nameOf(row.title, row.key), row.description ?? '');
         if (properties[id]) return id;
         bySignature.set(`${match?.id ?? 'draft'}|${signature}`, id);
         firstUse.set(match?.id ?? id, `${cls.name}.${row.key}`);
@@ -217,72 +219,71 @@ export function assemble(read, matched, line, rootEntityId) {
         if (row.value.maximum !== undefined) record.maximum_value = row.value.maximum;
         properties[id] = record;
         if (row.value.values) record.vocabulary = vocabularyFor(id, row, `${cls.name}.${row.key}`);
+        // A proposed boolean is named as its key is: `isDropFrame` is Is Drop Frame.
+        if (id.startsWith('draft:') && record.types.includes('boolean') && /^is[A-Z]/.test(row.key) && !/^Is\b/.test(terms[id].label)) {
+            terms[id].label = wordsOf(row.key);
+        }
         return id;
     }
 
-    /** A row record, with the JSON key the schema uses kept by an alias where the token differs. */
+    /** A row record, the key the schema uses it under kept for the JSON names. */
     const rowFor = ((cls, row) => {
         const property = propertyFor(cls, row);
-        return { property, min: row.min, max: row.max, key: row.key };
+        if (!wanted.keys.has(property)) wanted.keys.set(property, row.key);
+        else if (wanted.keys.get(property) !== row.key) decide('name', row.key, `${property} is also the key ${wanted.keys.get(property)}; one property has one key`);
+        return { property, min: row.min, max: row.max };
     });
 
     read.classes.filter((cls) => !bags.has(cls.name)).forEach((cls) => {
         const id = classIdOf.get(cls.name);
         const root = roots.get(cls.name);
-        classes[id].properties = cls.rows.filter((row) => !(root && row === root.bagRow)).map((row) => rowFor(cls, row));
+        classes[id].properties = cls.rows.filter((row) => !(root && (row === root.bagRow || row === root.selector))).map((row) => rowFor(cls, row));
     });
 
     // ---- Subclasses ----
     roots.forEach(({ selector, bag }, name) => {
         const rootId = classIdOf.get(name);
         const own = lowerFirst(name);
-        const vocabularyId = classes[rootId].properties.find((row) => row.key === selector.key).property;
-        const vocabulary = vocabularies[vocabularyId];
         const known = index.byId.has(rootId);
         // The Entity Structure's classes first; the terms' own arrangements (flat value lists) after.
         const searches = known ? [index.subtree(rootId, true), index.subtree(rootId)] : [];
         const classOfNotation = new Map([[own, rootId]]);
-        const subclassValues = vocabulary.values.filter((value) => value.notation !== own);
+        const notations = (selector.value.values ?? []).filter((notation) => notation !== own);
 
         // First pass: a value's term by token: `digital.audio` is `digitalAudio` or `audio`.
         const found = new Map();
-        subclassValues.forEach((value) => {
-            const id = subclassTerm(value.notation, searches);
+        notations.forEach((notation) => {
+            const id = subclassTerm(notation, searches);
             if (id) {
-                found.set(value.notation, id);
+                found.set(notation, id);
                 classHolders.add(id);
             }
         });
         // Second pass: a value none matched whose children did is their shared parent there
         // (`digital` is Digital Object, the parent of Digital Audio).
-        subclassValues.filter((value) => !found.has(value.notation)).forEach((value) => {
-            const children = subclassValues.filter((other) => other.notation.startsWith(`${value.notation}.`)
-                && other.notation.split('.').length === value.notation.split('.').length + 1 && found.has(other.notation));
+        notations.filter((notation) => !found.has(notation)).forEach((notation) => {
+            const children = notations.filter((other) => other.startsWith(`${notation}.`)
+                && other.split('.').length === notation.split('.').length + 1 && found.has(other));
             const parents = children.map((child) => [...(index.structureUnder.entries())]
-                .filter(([, below]) => below.has(found.get(child.notation))).map(([parent]) => parent));
+                .filter(([, below]) => below.has(found.get(child))).map(([parent]) => parent));
             const shared = parents.length ? parents.reduce((a, b) => a.filter((id) => b.includes(id))) : [];
             const id = shared.find((one) => !classHolders.has(one) && one !== rootId && searches[0].includes(one));
             if (id) {
-                found.set(value.notation, id);
+                found.set(notation, id);
                 classHolders.add(id);
             }
         });
 
-        vocabulary.values.forEach((value) => {
-            if (value.notation === own) {
-                value.term = rootId;
-                value.selects = rootId;
-                return;
-            }
-            let id = found.get(value.notation);
+        notations.forEach((notation) => {
+            let id = found.get(notation);
             if (id) {
                 useTerm(id);
             } else {
-                id = draft(`${own}.${value.notation}`, value.notation.split('.').pop());
-                decide('subclass', `${name} ${value.notation}`, 'no unused class in the Entity Structure matches it; given a Draft term');
+                id = draft(`${own}.${notation}`);
+                decide('subclass', `${name} ${notation}`, 'no unused class in the Entity Structure matches it; given a Draft term');
             }
-            const parent = value.notation.split('.').slice(0, -1).join('.');
-            classOfNotation.set(value.notation, id);
+            const parent = notation.split('.').slice(0, -1).join('.');
+            classOfNotation.set(notation, id);
             classes[id] = {
                 kind: classes[rootId].kind,
                 abstract: false,
@@ -292,14 +293,7 @@ export function assemble(read, matched, line, rootEntityId) {
                 properties: [],
                 status: terms[id].status,
             };
-            value.term = id;
-            value.selects = id;
-        });
-        vocabulary.values.forEach((value) => {
-            const parent = value.notation.split('.').slice(0, -1).join('.');
-            // A top-level value sits under the root's own value; the root's value is the top.
-            const top = value.selects === rootId ? null : rootId;
-            value.broader = parent ? (classOfNotation.get(parent) ?? null) : top;
+            wanted.classes.set(id, notation.split('.').pop());
         });
 
         // Each key of the object on the Subclasses whose term files it.
@@ -308,26 +302,16 @@ export function assemble(read, matched, line, rootEntityId) {
         (bag?.rows ?? []).forEach((row) => {
             const placed = rowFor(bag, row);
             const filedUnder = subclassIds.filter((id) => index.under.get(id)?.has(placed.property));
-            const on = filedUnder.length ? filedUnder : firstLevel;
-            if (!filedUnder.length) decide('subclass key', `${name}.${row.key}`, 'filed under no Subclass in the Entity Structure; put on every first-level Subclass');
+            let on = filedUnder.length ? filedUnder : firstLevel;
+            if (!on.length) {
+                on = [rootId];
+                decide('subclass key', `${name}.${row.key}`, `${name} has no Subclasses, so this key of ${own}Properties is put on ${name} itself`);
+            } else if (!filedUnder.length) {
+                decide('subclass key', `${name}.${row.key}`, 'filed under no Subclass in the Entity Structure; put on every first-level Subclass');
+            }
             on.forEach((id) => classes[id].properties.push({ ...placed }));
         });
     });
-
-    // ---- names: an alias wherever the token does not give the schema's key ----
-    Object.values(classes).forEach((cls) => cls.properties.forEach((row) => {
-        const property = properties[row.property];
-        const token = terms[row.property].omcToken;
-        const edge = property.types.some((type) => type.startsWith('class:') && classes[type.slice(6)]?.kind === 'entity');
-        const natural = edge ? upperFirst(token) : lowerFirst(token);
-        if (natural !== row.key && property.alias === undefined) {
-            property.alias = row.key;
-            decide('name', row.key, `its term ${row.property} "${terms[row.property].label}" has token ${token}, so the record names the key ${row.key}`);
-        } else if (property.alias !== undefined && property.alias !== row.key) {
-            decide('name', row.key, `${row.property} is also the key ${property.alias}; one property has one key`);
-        }
-        delete row.key;
-    }));
 
     // A vocabulary is Published only when every value's term is.
     Object.values(vocabularies).forEach((vocabulary) => {
@@ -347,7 +331,38 @@ export function assemble(read, matched, line, rootEntityId) {
         edges: [],
         rules: [],
     };
-    // A value's proposed term is dropped when the value takes its Subclass's term instead.
+
+    // ---- JSON names: an override wherever the derived name is not the schema's ----
+    const json = openJson(openModel(raw));
+    const override = ((record, name) => {
+        record.json = { ...(record.json ?? {}), name };
+    });
+    wanted.classes.forEach((name, id) => {
+        const derived = json.className(id);
+        if (derived === name) return;
+        override(classes[id], name);
+        decide('name', name, `${id} "${terms[id].label}" gives the JSON ${json.isTyped(id) ? 'Type segment' : 'name'} ${derived}, so its record names it ${name}`);
+    });
+    wanted.keys.forEach((key, id) => {
+        const derived = json.jsonKey(id);
+        if (derived === key) return;
+        override(properties[id], key);
+        decide('name', key, `${id} "${terms[id].label}" gives the JSON key ${derived}, so its record names it ${key}`);
+    });
+    // Values from the top of each vocabulary down, so a value is named after its broader one's override.
+    wanted.values.forEach((termOf, vocabularyId) => {
+        const notationOf = new Map([...termOf].map(([notation, term]) => [term, notation]));
+        const vocabulary = vocabularies[vocabularyId];
+        [...vocabulary.values].sort((a, b) => notationOf.get(a.term).split('.').length - notationOf.get(b.term).split('.').length)
+            .forEach((value) => {
+                const derived = json.valueName(vocabularyId, value);
+                if (derived === notationOf.get(value.term)) return;
+                value.json = { name: notationOf.get(value.term) };
+                decide('name', notationOf.get(value.term), `the value ${value.term} "${terms[value.term].label}" gives the JSON value ${derived}, so it is named ${notationOf.get(value.term)}`);
+            });
+    });
+
+    // A value's proposed term is dropped when nothing names it any more.
     const used = termIdsIn(raw);
     raw.terms = Object.fromEntries(Object.entries(terms).filter(([id]) => used.has(id)));
     return { raw, decisions };

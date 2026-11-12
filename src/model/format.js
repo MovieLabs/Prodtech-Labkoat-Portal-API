@@ -1,0 +1,42 @@
+/**
+ * The shape of a Line's model.json: the model's own part (`format.schema.json`), with each
+ * serialization's block added to the records it describes, under the serialization's name. A
+ * block is optional unless its serialization requires it.
+ *
+ * @module model/format
+ */
+
+import { readFileSync } from 'node:fs';
+
+import { SERIALIZATIONS } from './serializations/index.js';
+
+/** Where in the model's shape each kind of record's own properties are. */
+const PLACES = {
+    line: ['properties', 'line'],
+    class: ['properties', 'classes', 'additionalProperties'],
+    property: ['properties', 'properties', 'additionalProperties'],
+    vocabulary: ['properties', 'vocabularies', 'additionalProperties'],
+    value: ['properties', 'vocabularies', 'additionalProperties', 'properties', 'values', 'items'],
+};
+
+let assembled = null;
+
+/**
+ * The whole shape, assembled once.
+ *
+ * @returns {object} A JSON Schema; callers must not change it
+ */
+export function formatSchema() {
+    if (assembled) return assembled;
+    const schema = JSON.parse(readFileSync(new URL('./format.schema.json', import.meta.url), 'utf8'));
+    SERIALIZATIONS.forEach((serialization) => {
+        Object.entries(serialization.blocks).forEach(([kind, block]) => {
+            const place = PLACES[kind].reduce((node, key) => node[key], schema);
+            if (place.properties[serialization.name]) throw new Error(`${serialization.name} is already a property of a ${kind} record`);
+            place.properties[serialization.name] = block.schema;
+            if (block.required) place.required = [...(place.required ?? []), serialization.name];
+        });
+    });
+    assembled = schema;
+    return schema;
+}

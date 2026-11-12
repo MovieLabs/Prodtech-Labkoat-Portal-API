@@ -10,6 +10,8 @@
  * @module model/seed/seedEdges
  */
 
+import { openJson } from '../serializations/json/openJson.js';
+
 /** A name the record gives, with its override applied. */
 const named = ((name) => name?.override ?? name?.value ?? null);
 
@@ -22,6 +24,7 @@ export function seedEdges(records, model) {
     const decisions = [];
     const decide = ((where, message) => decisions.push({ kind: 'edge', where, message }));
     const { raw } = model;
+    const names = openJson(model);
 
     /** The model class for one end of a record: its own term, or the Entity JSON writes it as. */
     const classFor = ((side, basis, where) => {
@@ -42,7 +45,7 @@ export function seedEdges(records, model) {
         const placement = named(side.names?.placement);
         if (placement === 'property') {
             const keys = String(named(side.names?.path) ?? '').split('.').filter(Boolean);
-            const path = model.resolvePath(holder, keys);
+            const path = names.resolvePath(holder, keys);
             if (!path) {
                 decide(where, `${model.label(holder)} has no ${keys.join('.')}, so this direction is left out`);
                 return null;
@@ -83,7 +86,7 @@ export function seedEdges(records, model) {
         .map((end) => end.path[end.path.length - 1])));
     Object.entries(raw.classes).filter(([id]) => model.isEntity(id)).forEach(([id]) => model.allRows(id)
         .filter((row) => !row.inherited && model.isIntrinsic(row.property) && !covered.has(row.property))
-        .forEach((row) => decide(`${model.label(id)}.${model.jsonKey(row.property)}`, 'an intrinsic property with no edge record, so no inverse')));
+        .forEach((row) => decide(`${model.label(id)}.${names.jsonKey(row.property)}`, 'an intrinsic property with no edge record, so no inverse')));
 
     return { edges, decisions };
 }

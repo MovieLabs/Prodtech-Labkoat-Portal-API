@@ -6,22 +6,25 @@
  * cannot re-type anything; the shapes are what restrict. Class and property IRIs carry no version.
  *
  * - **Classes.** Every class but a Mixin, which is not a kind of thing: its properties' domains name
- *   the classes that take it in. A value that selects a Subclass is that class, so a selector
- *   property has no RDF property.
+ *   the classes that take it in. A Subclass is an `rdfs:subClassOf` its parent, and that is all RDF
+ *   needs to say which kind a thing is.
  * - **Vocabularies.** Each is a `skos:ConceptScheme` and a value-set class under
- *   `omc:VocabularyTerm`; its values sit in its own namespace and are typed with both.
+ *   `omc:VocabularyTerm`; its values sit in its own namespace and are typed with both. A value's
+ *   `skos:notation` is the string OMC-JSON writes for it.
  * - **Edges.** A verb in the edges object is a property per verb (`omc:has`) with the specific ones
  *   beneath it (`omc:hasNarrativeScene`). An intrinsic end is the intrinsic property itself. The two
  *   ends of an edge are each other's `owl:inverseOf`, stated both ways.
  * - **Shapes.** A usage shape per property: where it may be used and what it points at, an untyped
  *   reference passing (decision 6). A shape per class for cardinality and, where closed, for keys it
  *   does not have. The Subclass table: a generic class is advice, and a property not allowed on the
- *   Subclass its value selects is a warning.
+ *   Subclass a thing is typed with is a warning.
  *
- * @module model/generators/rdf
+ * @module model/serializations/rdf/ontology
  */
 
-import { upperFirst } from '../openModel.js';
+import { openJson } from '../json/openJson.js';
+
+import { openRdf } from './openRdf.js';
 
 const XSD = {
     string: 'xsd:string', integer: 'xsd:integer', number: 'xsd:decimal', boolean: 'xsd:boolean',
@@ -34,9 +37,6 @@ const str = ((text) => `"${String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\
 const block = ((subject, pairs) => `${subject}\n${pairs.filter(Boolean).map(([p, o]) => `  ${p} ${o}`).join(' ;\n')} .\n`);
 const list = ((items) => `( ${items.join(' ')} )`);
 
-/** A value's local name from its notation: `organic.hair` → `OrganicHair`, `Nurbs Surface` → `NurbsSurface`. */
-const valueName = ((notation) => String(notation).split(/[^A-Za-z0-9]+/).filter(Boolean).map(upperFirst).join('') || 'Value');
-
 /**
  * What both files are built from: every declaration, with each name decided once.
  *
@@ -45,22 +45,22 @@ const valueName = ((notation) => String(notation).split(/[^A-Za-z0-9]+/).filter(
  */
 export function declarations(model) {
     const { raw } = model;
+    const rdf = openRdf(model);
+    const json = openJson(model);
     const omc = ((name) => `omc:${name}`);
-    const classIri = ((id) => omc(model.className(id)));
-    const vocabularyName = ((id) => upperFirst(model.token(id)));
+    const classIri = ((id) => omc(rdf.className(id)));
 
     // Vocabularies: their namespaces and each value's IRI.
     const vocabularies = new Map();
     Object.entries(raw.vocabularies).forEach(([id, vocabulary]) => {
-        if (vocabulary.values.some((value) => value.selects)) return;
-        const name = vocabularyName(id);
+        const name = rdf.vocabularyName(id);
         const base = `${raw.line.rdf.vocabularyBase}${name}`;
         const used = new Set();
         const values = vocabulary.values.map((value) => {
-            let local = valueName(value.notation);
-            for (let n = 2; used.has(local); n += 1) local = `${valueName(value.notation)}${n}`;
+            let local = rdf.valueName(id, value);
+            for (let n = 2; used.has(local); n += 1) local = `${rdf.valueName(id, value)}${n}`;
             used.add(local);
-            return { ...value, iri: `<${base}/${local}>` };
+            return { ...value, notation: json.valueName(id, value), iri: `<${base}/${local}>` };
         });
         vocabularies.set(id, { id, name, scheme: `<${base}>`, values, strictness: vocabulary.strictness });
     });
@@ -79,12 +79,11 @@ export function declarations(model) {
     });
 
     Object.entries(raw.properties).forEach(([id, p]) => {
-        if (model.selectorVocabulary(id)) return;
         const classes = model.classTypes(id);
-        const one = property(model.rdfPropertyName(id));
+        const one = property(rdf.propertyName(id));
         one.ids.add(id);
         one.object ||= classes.length > 0 || Boolean(p.vocabulary);
-        one.labels.add(classes.length || p.vocabulary ? `has ${model.label(id).toLowerCase()}` : model.label(id));
+        one.labels.add(rdf.propertyLabel(id));
         if (model.term(id).definition) one.definitions.add(model.term(id).definition);
         model.domains(id).forEach((classId) => one.domains.add(classIri(classId)));
         classes.forEach((classId) => one.ranges.add(classIri(classId)));
@@ -100,7 +99,7 @@ export function declarations(model) {
     });
 
     // Edges: each end's RDF name, the generic verb above a verb end, and the inverse pair.
-    const endName = ((end) => (end.placement === 'edges' ? end.rdfName : model.rdfPropertyName(end.path[end.path.length - 1])));
+    const endName = ((end) => (end.placement === 'edges' ? end.rdfName : rdf.propertyName(end.path[end.path.length - 1])));
     const verbPairs = new Map();
     model.edgeEnds().filter(({ end }) => end.rdf).forEach(({ edge, end, holder, target }) => {
         const name = endName(end);
@@ -138,7 +137,9 @@ export function declarations(model) {
         if (other) other.inverseOf.add(omc(one.name));
     }));
 
-    return { omc, classIri, vocabularies, properties };
+    return {
+        omc, classIri, vocabularies, properties, rdf,
+    };
 }
 
 /**
@@ -256,7 +257,9 @@ export function genOntology(model) {
  */
 export function genShapes(model) {
     const { raw } = model;
-    const { classIri, properties, omc } = declarations(model);
+    const {
+        classIri, properties, omc, rdf,
+    } = declarations(model);
     const out = [
         '# GENERATED from model.json. Do not edit.',
         '# Validate with the ontology loaded alongside the data and no inference first.',
@@ -267,7 +270,7 @@ export function genShapes(model) {
     const anyClass = ((iris) => (iris.length === 1 ? ['sh:class', iris[0]] : ['sh:or', list(iris.map((iri) => `[ sh:class ${iri} ]`))]));
     // An Entity is often known here only by reference, untyped in this graph: that passes.
     const untyped = '[ sh:not [ sh:property [ sh:path rdf:type ; sh:minCount 1 ] ] ]';
-    const subclassOnlyIds = new Set(Object.keys(raw.classes).filter((id) => model.selectionRoot(id) === id)
+    const subclassOnlyIds = new Set(Object.keys(raw.classes).filter((id) => model.inHierarchy(id) && model.hierarchyRoot(id) === id)
         .flatMap((id) => model.subclassOnlyRows(id).map((row) => row.property)));
 
     out.push('# --- where each property may be used, and what it points at ---');
@@ -293,8 +296,8 @@ export function genShapes(model) {
                 + `sh:severity ${one.vocabulary.strictness === 'closed' ? 'sh:Violation' : 'sh:Info'} ; `
                 + `sh:message ${lit(`Not a value of ${model.label(one.vocabulary.id)}`)} ]`);
         }
-        // Where it may be used. A property only some Subclasses have, used where its value selects
-        // another, is a warning (the default severities); anywhere else, a violation.
+        // Where it may be used. A property only some Subclasses have, used on another Subclass,
+        // is a warning (the default severities); anywhere else, a violation.
         const domains = sorted(one.domains);
         const subclassOnly = one.ids.size > 0 && [...one.ids].every((id) => subclassOnlyIds.has(id));
         if (domains.length) {
@@ -323,24 +326,24 @@ export function genShapes(model) {
     });
     /** Every property a class's own rows and edges give it, by RDF name. */
     const allowedOn = ((classId, rows) => [...new Set([
-        ...rows.filter((row) => !model.selectorVocabulary(row.property)).map((row) => omc(model.rdfPropertyName(row.property))),
+        ...rows.map((row) => omc(rdf.propertyName(row.property))),
         ...heldEdges(classId),
     ])]);
 
     out.push('# --- cardinality, and the keys a closed class does not have ---');
     Object.entries(raw.classes).forEach(([id, c]) => {
         if (c.kind === 'mixin') return;
-        const counts = model.ownRows(id).filter((row) => !model.selectorVocabulary(row.property) && (row.min > 0 || row.max !== null))
+        const counts = model.ownRows(id).filter((row) => row.min > 0 || row.max !== null)
             .map((row) => {
-                const parts = [`sh:path omc:${model.rdfPropertyName(row.property)}`];
+                const parts = [`sh:path omc:${rdf.propertyName(row.property)}`];
                 if (row.min > 0) parts.push(`sh:minCount ${row.min}`);
                 if (row.max !== null) parts.push(`sh:maxCount ${row.max}`);
                 return `[ ${parts.join(' ; ')} ]`;
             });
         // A closed class with Subclasses is checked by the Subclass table below.
-        const closed = c.closed && !model.selectionRoot(id) && !model.subclasses(id).length;
+        const closed = c.closed && !model.inHierarchy(id);
         if (!counts.length && !closed) return;
-        out.push(block(omc(`${model.className(id)}Shape`), [
+        out.push(block(omc(`${rdf.className(id)}Shape`), [
             ['rdf:type', 'sh:NodeShape'],
             ['sh:targetClass', classIri(id)],
             ...counts.map((shape) => ['sh:property', shape]),
@@ -352,7 +355,7 @@ export function genShapes(model) {
     out.push('# --- the Subclass table ---');
     model.subclassTable().filter((entry) => entry.generic).forEach((entry) => {
         const subs = model.descendants(entry.class);
-        out.push(block(omc(`${model.className(entry.class)}GenericShape`), [
+        out.push(block(omc(`${rdf.className(entry.class)}GenericShape`), [
             ['rdf:type', 'sh:NodeShape'],
             ['sh:targetClass', classIri(entry.class)],
             ['sh:severity', 'sh:Info'],
@@ -365,7 +368,7 @@ export function genShapes(model) {
         const allowed = allowedOn(entry.class, entry.rows);
         const closed = `[ sh:closed true ; sh:ignoredProperties ${list(['rdf:type', ...allowed])} ]`;
         const subs = model.descendants(entry.class).map((sub) => `[ sh:class ${classIri(sub)} ]`);
-        out.push(block(omc(`${model.className(entry.class)}AllowedShape`), [
+        out.push(block(omc(`${rdf.className(entry.class)}AllowedShape`), [
             ['rdf:type', 'sh:NodeShape'],
             ['sh:targetClass', classIri(entry.class)],
             ['sh:severity', 'sh:Warning'],

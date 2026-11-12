@@ -1,5 +1,6 @@
 /**
- * Runnable check of the model check and the JSON Schema generator, on a slice of the v3.0 Line.
+ * Runnable check of the model check, the serializations' names, and the JSON Schema and RDF
+ * generators, on a slice of the v3.0 Line.
  *
  * `node src/model/model.verify.mjs`
  *
@@ -16,21 +17,26 @@ import Ajv2019 from 'ajv/dist/2019.js';
 import addFormats from 'ajv-formats';
 
 import { checkModel } from './check.js';
-import { genJsonSchema } from './generators/jsonSchema.js';
-import { genOntology, genShapes } from './generators/rdf.js';
-import { jsonToRdf } from './jsonToRdf.js';
+import { formatSchema } from './format.js';
 import { openModel } from './openModel.js';
-import { parity } from './parity.js';
-import { checkRdf } from './rdfCheck.js';
 import { assemble } from './seed/assemble.js';
 import { matchTerms } from './seed/matchTerms.js';
 import { readSchema } from './seed/readSchema.js';
+import {
+    camel, lowerFirst, pascal, wordsOf,
+} from './serializations/casing.js';
+import { genJsonSchema, genSubclassTable, openJson } from './serializations/json/index.js';
+import { parity } from './serializations/json/parity.js';
+import { checkTurtle } from './serializations/rdf/checkTurtle.js';
+import {
+    genOntology, genShapes, jsonToRdf, openRdf,
+} from './serializations/rdf/index.js';
 
 let checked = 0;
 
 /**
  * @param {string} what
- * @param {boolean} ok
+ * @param {boolean} pass
  * @param {string} [detail]
  */
 function ok(what, pass, detail = '') {
@@ -41,14 +47,49 @@ function ok(what, pass, detail = '') {
 const readJson = ((name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8')));
 const raw = readJson('./fixtures/slice.model.json');
 const cases = readJson('./fixtures/slice.cases.json');
+const model = openModel(raw);
+const json = openJson(model);
+const rdf = openRdf(model);
+
+// ---- the model's format holds no serialization; each serialization adds its own block ----
+
+const own = readJson('./format.schema.json');
+const format = formatSchema();
+const recordShapes = [own.properties.line, own.properties.classes.additionalProperties, own.properties.properties.additionalProperties,
+    own.properties.vocabularies.additionalProperties, own.properties.vocabularies.additionalProperties.properties.values.items];
+ok('the model\'s own format gives no record a serialization\'s block',
+    recordShapes.every((shape) => !shape.properties.json && !shape.properties.rdf && shape.additionalProperties === false));
+ok('each serialization\'s block is added to the records it describes',
+    Boolean(format.properties.classes.additionalProperties.properties.json?.properties.typeField)
+    && Boolean(format.properties.properties.additionalProperties.properties.rdf?.properties.name)
+    && format.properties.line.required.includes('json') && format.properties.line.required.includes('rdf'));
+
+// ---- names are derived from the model name, by each serialization ----
+
+ok('casing: camelCase lowers a leading acronym and keeps later ones', camel('LUT UID') === 'lutUID' && camel('URL') === 'url' && camel('Asset Name') === 'assetName');
+ok('casing: PascalCase raises each word', pascal('Asset Structure') === 'AssetStructure' && pascal('CG Model') === 'CGModel');
+ok('casing: a token is turned back into words', wordsOf('lastUpdateOn') === 'Last Update On' && wordsOf('lutUID') === 'Lut UID');
+ok('JSON: a class, a value key and an edge key', json.className('mlv:c-000035') === 'AssetStructure'
+&& json.jsonKey('mlv:c-0003AC') === 'identifierScope' && json.jsonKey('mlv:c-000035') === 'AssetStructure');
+ok('JSON: a Type value is the segments below its root, each overridable', json.typeValue('mlv:c-000043') === 'digital.audio'
+&& json.typeValue('mlv:c-000035') === 'assetStructure' && json.typeKey('mlv:c-000035') === 'assetStructureType'
+&& json.bagKey('mlv:c-000035') === 'assetStructureProperties');
+ok('RDF: a class is PascalCase and a property has has', rdf.className('mlv:c-000043') === 'DigitalAudio'
+&& rdf.propertyName('mlv:c-0003AC') === 'hasIdentifierScope');
+const isNamed = structuredClone(raw);
+isNamed.terms['mlv:c-0003AC'].label = 'Is Scoped';
+ok('RDF: a property already named Is keeps it', openRdf(openModel(isNamed)).propertyName('mlv:c-0003AC') === 'isScoped');
 
 // ---- the model check passes the slice ----
 
-const findings = checkModel(openModel(raw));
+const findings = checkModel(model);
 const errors = findings.filter((f) => f.severity === 'error');
 ok('the slice has no errors', errors.length === 0, errors.map((f) => `${f.where}: ${f.message}`).join('\n  '));
-ok('each name override is listed as a warning', findings.filter((f) => /name override/.test(f.message)).length === 2);
-ok('Draft records are left for the release cut', findings.some((f) => f.severity === 'release'));
+const overrides = Object.values(raw.classes).filter((c) => c.json?.name || c.rdf?.name).length
+    + Object.values(raw.properties).filter((p) => p.json?.name || p.rdf?.name).length;
+ok('each name override is listed as a warning by its serialization',
+    findings.filter((f) => /name override/.test(f.message) && f.layer === 'json').length === overrides);
+ok('Draft records are left for the release cut', findings.some((f) => f.severity === 'release' && f.layer === 'model'));
 
 // ---- and refuses each broken copy ----
 
@@ -56,35 +97,39 @@ ok('Draft records are left for the release cut', findings.some((f) => f.severity
  * @param {string} what
  * @param {function(object): void} breakIt
  * @param {RegExp} pattern - The error message expected
+ * @param {string} [layer] - The layer expected to raise it
  */
-function refuses(what, breakIt, pattern) {
+function refuses(what, breakIt, pattern, layer) {
     const broken = structuredClone(raw);
     breakIt(broken);
-    const hit = checkModel(openModel(broken)).find((f) => f.severity === 'error' && pattern.test(f.message));
+    const hit = checkModel(openModel(broken)).find((f) => f.severity === 'error' && pattern.test(f.message) && (!layer || f.layer === layer));
     ok(`refuses ${what}`, Boolean(hit));
 }
 
-refuses('a selector property allowed 3 values', (m) => {
-    m.classes['mlv:c-000035'].properties[0].max = 3;
-}, /max must be 1/);
-refuses('a term with no omcToken', (m) => {
-    delete m.terms['mlv:c-0003e4'].omcToken;
-}, /no omcToken/);
+refuses('a model record carrying a serialization\'s name', (m) => {
+    m.properties['mlv:c-0003AC'].alias = 'scope';
+}, /shape/);
+refuses('a term with no name', (m) => {
+    m.terms['mlv:c-0003e4'].label = '';
+}, /shape/);
 refuses('a class that is its own parent', (m) => {
     m.classes['mlv:c-000043'].is_a = 'mlv:c-000043';
-}, /own ancestor/);
-refuses('a selector value that names no class', (m) => {
-    m.vocabularies['draft:assetFunctionType'].values.find((v) => v.notation === 'cg').selects = null;
-}, /selects no class/);
+}, /own ancestor/, 'model');
+refuses('Subclasses JSON has no Type to choose among', (m) => {
+    delete m.classes['mlv:c-000035'].json;
+}, /nothing in JSON says which/, 'json');
+refuses('a Type field under another', (m) => {
+    m.classes['mlv:c-000481'].json.typeField = { required: false };
+}, /has one already/, 'json');
+refuses('two Subclasses given one Type value', (m) => {
+    m.classes['mlv:c-00003D'].json.name = 'audio';
+}, /names both/, 'json');
 refuses('a value range on a string property', (m) => {
     m.properties['mlv:c-0003e4'].maximum_value = 10;
 }, /needs a numeric type/);
 refuses('a Mixin with a parent', (m) => {
     m.classes['draft:entityProperties'].is_a = 'mlv:c-000552';
 }, /Mixin has no parent/);
-refuses('a Subclass selected by two values', (m) => {
-    m.vocabularies['draft:assetStructureType'].values.push({ term: 'mlv:c-000043', notation: 'digital.audio2', broader: null, selects: 'mlv:c-000043' });
-}, /selected by 2 values/);
 refuses('a Published class whose term is a Draft', (m) => {
     m.terms['mlv:c-000034'].status = 'draft';
 }, /Published, but its term is not/);
@@ -92,8 +137,16 @@ refuses('a Mixin used as a type', (m) => {
     m.properties['mlv:c-000553'].types = ['class:draft:entityProperties'];
 }, /a Mixin is taken in/);
 refuses('a JSON key used twice on one class', (m) => {
-    m.terms['draft:label'].omcToken = 'description';
-}, /names both/);
+    m.properties['draft:label'].json = { name: 'description' };
+}, /names both/, 'json');
+refuses('two properties given one RDF name', (m) => {
+    m.properties['draft:label'].rdf = { name: rdf.propertyName('mlv:c-0003AC') };
+}, /names both/, 'rdf');
+refuses('a value broader than itself', (m) => {
+    const vocabulary = Object.values(m.vocabularies).find((one) => one.values.length > 1);
+    vocabulary.values[0].broader = vocabulary.values[1].term;
+    vocabulary.values[1].broader = vocabulary.values[0].term;
+}, /broader than itself/, 'model');
 refuses('a row naming a property that does not exist', (m) => {
     m.classes['mlv:c-000034'].properties.push({ property: 'mlv:c-0000ZZ', min: 0, max: 1 });
 }, /shape|not a property/);
@@ -101,11 +154,11 @@ refuses('an edge path that does not lead to its range', (m) => {
     m.edges[0].forward.path = ['mlv:c-000553'];
 }, /does not lead from Asset to Asset Structure/);
 refuses('an edge to a class that is not an Entity', (m) => {
-    m.edges[0].range = 'draft:assetFunctionType';
+    m.edges[0].range = 'mlv:c-00004D';
 }, /is not an Entity/);
 refuses('two edges holding one verb to one Entity', (m) => {
     m.edges.push({ ...structuredClone(m.edges[0]), id: 'mlv:e-000002' });
-}, /edges\.for\.Asset is held by two edges/);
+}, /for to Asset is held by two edges/);
 refuses('two edges with one id', (m) => {
     m.edges.push({ ...structuredClone(m.edges[0]), reverse: null });
 }, /id is held by two edges/);
@@ -119,20 +172,29 @@ const withEdge = ((edge) => {
 const verbEnd = ((verb) => ({ placement: 'edges', verb, rdfName: verb, json: true, rdf: true }));
 ok('a symmetric edge holding one verb at both ends is one edge, not two',
     !withEdge({ id: 'mlv:e-000002', domain: 'mlv:c-000034', range: 'mlv:c-000034', forward: verbEnd('related'), reverse: verbEnd('related'), status: 'published' }).length);
-const sliceSchema = genJsonSchema(openModel(raw));
+
+// ---- the JSON Schema ----
+
+const sliceSchema = genJsonSchema(model);
 ok('an edge written in the edges object is under its verb, on the Entity holding it',
     Boolean(sliceSchema.$defs.Asset.properties.AssetStructure.properties.edges.properties.for?.properties.Asset));
 const shared = genJsonSchema(openModel({ ...raw, line: { ...raw.line, json: { ...raw.line.json, layout: { ...raw.line.json.layout, edges: '#/$defs/core/properties/edges' } } } }));
 ok('with the layout naming one, every Entity shares one edges object',
     shared.$defs.Asset.properties.Asset.properties.edges.$ref === '#/$defs/core/properties/edges'
     && Boolean(shared.$defs.core.properties.edges.properties.for.properties.Asset));
-
-// ---- the generated schema compiles strictly and agrees with v3.0 on every case ----
+const structureDef = sliceSchema.$defs.Asset.properties.AssetStructure.properties;
+ok('a Type root gets its Type field, listing itself and every Subclass, and its open properties object',
+    structureDef.assetStructureType?.['x-controlledValues']?.[0] === 'assetStructure'
+    && structureDef.assetStructureType['x-controlledValues'].includes('digital.audio')
+    && structureDef.assetStructureProperties?.additionalProperties === true);
+const table = genSubclassTable(model).roots.find((one) => one.class === 'mlv:c-000035');
+ok('the subclass table gives each Type value the keys allowed on it, inherited ones included',
+    table?.typeKey === 'assetStructureType' && table.values.find((one) => one.value === 'digital.audio')?.keys.some((one) => one.key === 'identifier'));
 
 const ajv = new Ajv2019({ allErrors: true, strict: true, allowUnionTypes: true });
 addFormats(ajv);
 ajv.addKeyword({ keyword: 'x-controlledValues', schemaType: 'array' });
-const validate = ajv.compile(genJsonSchema(openModel(raw)));
+const validate = ajv.compile(sliceSchema);
 checked += 1;
 
 cases.filter((one) => one.expect.json).forEach((one) => {
@@ -142,29 +204,38 @@ cases.filter((one) => one.expect.json).forEach((one) => {
 
 // ---- the seed's schema reader gives back what the generator wrote ----
 
-const model = openModel(raw);
-const read = readSchema(genJsonSchema(model));
+const read = readSchema(sliceSchema);
 ok('reading the generated schema finds nothing it cannot place', read.findings.length === 0, JSON.stringify(read.findings));
 const readClass = ((name) => read.classes.find((one) => one.name === name));
 const keysOf = ((rows) => rows.map((row) => row.key).join(' '));
 const assetId = 'mlv:c-000034';
 ok('Asset is read as an Entity with its rows, Mixin rows included',
-    readClass('Asset')?.kind === 'entity' && keysOf(readClass('Asset').rows) === model.allRows(assetId).map((row) => model.jsonKey(row.property)).join(' '));
+    readClass('Asset')?.kind === 'entity' && keysOf(readClass('Asset').rows) === model.allRows(assetId).map((row) => json.jsonKey(row.property)).join(' '));
 const assetRow = ((key) => readClass('Asset').rows.find((row) => row.key === key));
 ok('an intrinsic edge is read as an edge to its Entity', assetRow('AssetStructure').value.edge
 && assetRow('AssetStructure').value.types[0].class === 'AssetStructure' && assetRow('AssetStructure').max === 1);
 ok('a required row is read with min 1', readClass('Asset').rows.find((row) => row.key === 'identifier').min === 1);
 ok('the Subclass-only rows are read from the open properties object',
-    keysOf(readClass('AssetStructureProperties').rows) === model.subclassOnlyRows('mlv:c-000035').map((row) => model.jsonKey(row.property)).join(' '));
+    keysOf(readClass('AssetStructureProperties').rows) === model.subclassOnlyRows('mlv:c-000035').map((row) => json.jsonKey(row.property)).join(' '));
 ok('a closed class is read as closed', readClass('Identifier').closed && !readClass('AssetStructureProperties').closed);
 
 // ---- seeding from the generated schema gives a model that generates the same schema ----
 
-// The slice's terms in the vocabulary's own shape, and an Entity Structure that nests each class
-// under its parent with its own properties beside its Subclasses, as the real view files them.
+// The slice's terms in the vocabulary's own shape, each with the token the vocabulary still carries
+// (its JSON name, first letter lowered), and an Entity Structure that nests each class under its
+// parent with its own properties beside its Subclasses, as the real view files them.
+const tokens = new Map();
+Object.keys(raw.properties).forEach((id) => tokens.set(id, lowerFirst(json.jsonKey(id))));
+Object.keys(raw.classes).forEach((id) => tokens.set(id, lowerFirst(json.className(id))));
+Object.entries(raw.vocabularies).forEach(([id, vocabulary]) => vocabulary.values.forEach((value) => {
+    if (!tokens.has(value.term)) tokens.set(value.term, json.valueName(id, value).split('.').pop());
+}));
 const vocabTerms = Object.entries(raw.terms).map(([id, term]) => ({
     _id: id,
-    label: [{ value: term.label, language: 'en', labelType: 'pref' }, { value: term.omcToken, language: 'en', labelType: 'omcToken' }],
+    label: [
+        { value: term.label, language: 'en', labelType: 'pref' },
+        ...(tokens.has(id) ? [{ value: tokens.get(id), language: 'en', labelType: 'omcToken' }] : []),
+    ],
     definition: { en: term.definition },
     status: term.status,
 }));
@@ -179,31 +250,29 @@ const nodeOf = ((id) => ({
     ],
 }));
 const testStructure = { view: { id: 'view:test' }, tree: Object.keys(raw.classes).filter((id) => !raw.classes[id].is_a).map(nodeOf) };
-const firstSchema = genJsonSchema(model);
-const reread = readSchema(firstSchema);
-const { raw: seeded } = assemble(reread, matchTerms(reread, vocabTerms, testStructure), raw.line, 'mlv:c-000552');
+const { raw: seeded } = assemble(read, matchTerms(read, vocabTerms, testStructure), raw.line, 'mlv:c-000552');
 const seededModel = openModel(seeded);
 const seededErrors = checkModel(seededModel).filter((f) => f.severity === 'error');
 ok('the seeded model passes the model check', !seededErrors.length, seededErrors.map((f) => `${f.where}: ${f.message}`).join('\n  '));
-ok('the seed finds the Subclasses the values select', Object.keys(seeded.classes).filter((id) => seededModel.selectionRoot(id) === 'mlv:c-000035').length
-=== Object.keys(raw.classes).filter((id) => model.selectionRoot(id) === 'mlv:c-000035').length);
-const roundTrip = parity(firstSchema, genJsonSchema(seededModel));
+const under = ((m, rootId) => Object.keys(m.raw.classes).filter((id) => openJson(m).typeRoot(id) === rootId).sort().join());
+ok('the seed finds the Subclasses each Type value names', under(seededModel, 'mlv:c-000035') === under(model, 'mlv:c-000035'));
+const roundTrip = parity(sliceSchema, genJsonSchema(seededModel));
 ok('the schema generated from the seed matches the first, key by key', !roundTrip.length, JSON.stringify(roundTrip.slice(0, 5)));
 
 // ---- RDF: both files parse and nothing dangles; the test instances convert ----
 
-const sliceOntology = genOntology(openModel(raw));
-const sliceShapes = genShapes(openModel(raw));
-const rdf = checkRdf(sliceOntology, sliceShapes, raw.line.rdf.namespace);
-ok('the ontology and shapes parse, and nothing in them dangles', rdf.problems.length === 0, rdf.problems.join('\n  '));
-ok('a value that selects a Subclass is that class, with no RDF property of its own',
-    sliceOntology.includes('omc:DigitalAudio\n') && !sliceOntology.includes('omc:assetStructureType'));
+const sliceOntology = genOntology(model);
+const sliceShapes = genShapes(model);
+const parsed = checkTurtle(sliceOntology, sliceShapes, raw.line.rdf.namespace);
+ok('the ontology and shapes parse, and nothing in them dangles', parsed.problems.length === 0, parsed.problems.join('\n  '));
+ok('a Subclass is a class, and RDF declares no Type property',
+    sliceOntology.includes('omc:DigitalAudio\n') && !/assetStructureType/i.test(sliceOntology));
 ok('a Subclass-only property used elsewhere is a warning, not a violation',
-    /omc:audioSampleRateUsageShape[^.]*sh:severity sh:Warning/s.test(sliceShapes));
+    /omc:hasAudioSampleRateUsageShape[^.]*sh:severity sh:Warning/s.test(sliceShapes));
 ok('an edge verb is a property beneath the generic verb, inverse of the intrinsic end',
     /omc:forAsset\n[^.]*rdfs:subPropertyOf omc:for[^.]*owl:inverseOf omc:hasAssetStructure/s.test(sliceOntology));
 cases.filter((one) => one.instance && one.expect.json === 'valid').forEach((one) => {
-    const { unknown } = jsonToRdf(openModel(raw), one.instance);
+    const { unknown } = jsonToRdf(model, one.instance);
     ok(`${one.name} converts to RDF with every key known`, !unknown.length, unknown.join(', '));
 });
 

@@ -5,13 +5,13 @@
  * Both schemas are read with the seed's `readSchema`, and each Entity is flattened into paths
  * (`Asset.versionInfo.Revision`) by following every class-typed row, so a definition written inline
  * in one and reached by `$ref` in the other compares equal. Each path carries what decides
- * validation: cardinality, null, the datatypes, an edge's target Entities, a value list, format,
+ * validation: cardinality, null, the datatypes, an edge's target Entities, a value list (in any order), format,
  * pattern, range, and whether its class is closed. Titles and descriptions are not compared.
  *
- * @module model/parity
+ * @module model/serializations/json/parity
  */
 
-import { readSchema } from './seed/readSchema.js';
+import { readSchema } from '../../seed/readSchema.js';
 
 /**
  * Every path an Entity accepts, with what decides each.
@@ -38,7 +38,7 @@ export function flatten(schema) {
                 datatypes: row.value.types.filter((type) => typeof type === 'string').sort().join(' '),
             };
             if (row.value.edge) fact.edge = classTypes.map((type) => type.class).sort().join(' ');
-            if (row.value.values) fact.values = `${row.value.strictness}: ${row.value.values.join(' ')}`;
+            if (row.value.values) fact.values = `${row.value.strictness}: ${[...row.value.values].sort().join(' ')}`;
             ['format', 'pattern', 'minimum', 'maximum'].forEach((key) => {
                 if (row.value[key] !== undefined) fact[key] = row.value[key];
             });

@@ -6,7 +6,7 @@
  * Declarations restrict nothing, so there is no `rdfs:domain`, and no `rdfs:range` on an object
  * property. Validating data against the shapes is pyshacl's job, outside this check.
  *
- * @module model/rdfCheck
+ * @module model/serializations/rdf/checkTurtle
  */
 
 import { Parser, Store } from 'n3';
@@ -27,7 +27,7 @@ export const parseTurtle = ((text) => new Store(new Parser({ format: 'text/turtl
  * @param {string} namespace - The ontology's own namespace; a range outside it (xsd, skos) is not checked
  * @returns {{problems: string[], counts: object}}
  */
-export function checkRdf(ontologyTtl, shapesTtl, namespace) {
+export function checkTurtle(ontologyTtl, shapesTtl, namespace) {
     const problems = [];
     let ontology;
     let shapes;

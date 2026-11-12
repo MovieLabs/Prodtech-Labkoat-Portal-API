@@ -291,8 +291,29 @@ what the Portal's tab draws, `Labkoat-Portal/src/Components/Vocabulary/CLAUDE.md
 ### The meta-model — Lines of records, model.json assembled from them
 
 `src/model/` is the OMC meta-model: `openModel.js` wraps a model.json, `check.js` is the model
-check, `generators/` write JSON Schema, RDF and SHACL from it, and `seed/` makes the v3.0 Line from
-the published schema. `npm run verify:model` and `verify:model-store` check them.
+check, `serializations/` write it as JSON Schema and as RDF and SHACL, and `seed/` makes the v3.0
+Line from the published schema. `npm run verify:model` and `verify:model-store` check them.
+
+**The model and its serializations are kept apart, and must stay so.** A model record says what a
+class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
+
+- **Names come from the model name**, the term's preferred label in words. Each serialization's
+  names module (`serializations/json/openJson.js`, `serializations/rdf/openRdf.js`) is the only place
+  its names are made. Never name anything for JSON or RDF elsewhere, and never read the vocabulary's
+  `omcToken` for a name. Only the seed reads it, to match v3.0's keys to terms.
+- **What only one serialization needs goes in that serialization's block** on the record (`json`,
+  `rdf`): a name override, a class's Type field, the Line's schemaVersion and layout. Model code
+  never reads a block, and a serialization reads only its own. Each block's shape lives with its
+  serialization (`blocks.js`). `format.js` adds the blocks to `format.schema.json`, which is the
+  model's part only, and `/api/model/v1/format` serves the result.
+- **`<name>Type` and `<name>Properties` are JSON's way of writing Subclasses.** They are generated
+  for a class whose `json` block has a `typeField`, and are never stored as properties or vocabularies.
+- **Each serialization has its own check.** Findings carry `layer` (`model`, `json`, `rdf`), and a
+  serialization's error refuses a Build as a model error does.
+- **A new serialization** is a folder under `serializations/` with its blocks, names, check and
+  generators, listed in `serializations/index.js`. The model's part of the format does not change.
+- **Edge ends are the exception for now**: they still carry `placement`, `path`, `rdfName` and the
+  `json`/`rdf` flags, until the Edge Editor's move onto Lines is settled.
 
 *The store* (`src/model/store/`, `/api/model/v1`) holds every Line's records in one collection,
 `model_records`, in `app_config`. A record is `{_id: 'line|kind|key', line, kind, key, body}`, its

@@ -10,9 +10,9 @@
 import { readFileSync } from 'node:fs';
 
 import { checkModel } from '../check.js';
-import { genJsonSchema } from '../generators/jsonSchema.js';
 import { openModel } from '../openModel.js';
-import { parity } from '../parity.js';
+import { genJsonSchema } from '../serializations/json/index.js';
+import { parity } from '../serializations/json/parity.js';
 
 import {
     canonical, diffRecords, fromRecords, fromSnapshot, toRecords, toSnapshot,
@@ -54,7 +54,7 @@ const raw = JSON.parse(readFileSync(new URL('../fixtures/slice.model.json', impo
 // The slice's terms in the vocabulary's own shape; its draft: terms are the proposals.
 const vocab = new Map(Object.entries(raw.terms).filter(([id]) => !id.startsWith('draft:')).map(([id, term]) => [id, {
     _id: id,
-    label: [{ value: term.label, language: 'en', labelType: 'pref' }, { value: term.omcToken, language: 'en', labelType: 'omcToken' }],
+    label: [{ value: term.label, language: 'en', labelType: 'pref' }],
     definition: { en: term.definition },
     status: term.status,
 }]));
@@ -187,7 +187,7 @@ ok('and is writable again once unfrozen', !(await store.getRecord(line, 'line', 
 
 const draftId = Object.keys(raw.terms).find((id) => id.startsWith('draft:') && raw.properties[id]);
 const madeId = 'mlv:c-0009ff';
-vocab.set(madeId, { ...[...vocab.values()][0], _id: madeId, label: [{ value: raw.terms[draftId].label, language: 'en', labelType: 'pref' }, { value: raw.terms[draftId].omcToken, language: 'en', labelType: 'omcToken' }] });
+vocab.set(madeId, { ...[...vocab.values()][0], _id: madeId, label: [{ value: raw.terms[draftId].label, language: 'en', labelType: 'pref' }] });
 const renamed = await store.reidentifyTerm(line, draftId, madeId, 'a');
 const afterRename = (await store.modelJson(line)).raw;
 ok('reidentifying a proposed term rewrites every record that names it', renamed.changed > 1
