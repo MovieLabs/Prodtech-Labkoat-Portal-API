@@ -181,6 +181,16 @@ refuses('a Type field under another', (m) => {
 refuses('two Subclasses given one Type value', (m) => {
     m.classes['mlv:c-00003D'].json.name = 'audio';
 }, /names both/, 'json');
+refuses('a property holding both a class and a datatype', (m) => {
+    m.properties['mlv:c-000035'].types = ['class:mlv:c-000035', 'string'];
+}, /holds both classes and datatypes/);
+refuses('a property holding both an Entity and a Utility class', (m) => {
+    m.properties['mlv:c-000035'].types = ['class:mlv:c-000035', 'class:mlv:c-000020'];
+}, /both Entities and Utility classes/);
+refuses('a pattern on a number', (m) => {
+    m.properties['mlv:c-0003e4'].types = ['number'];
+    m.properties['mlv:c-0003e4'].pattern = '^1';
+}, /pattern or a format is for a string/);
 refuses('a value range on a string property', (m) => {
     m.properties['mlv:c-0003e4'].maximum_value = 10;
 }, /needs a numeric type/);

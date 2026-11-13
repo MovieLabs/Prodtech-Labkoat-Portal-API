@@ -105,6 +105,14 @@ export function checkModel(model) {
         }
         if (p.vocabulary && !raw.vocabularies[p.vocabulary]) add('error', `property ${id}`, `vocabulary ${p.vocabulary} is missing`);
         if (p.vocabulary && p.types.some((type) => type !== 'string')) add('error', `property ${id}`, 'a vocabulary value is a string');
+        // A property holds a relationship to Entities, a structured value, or a value: never two of them.
+        const classes = model.classTypes(id);
+        const datatypes = p.types.filter((type) => !model.classIdOf(type));
+        if (classes.length && datatypes.length) add('error', `property ${id}`, `holds both classes and datatypes (${datatypes.join(', ')})`);
+        if (classes.some(model.isEntity) && classes.some((classId) => raw.classes[classId] && !model.isEntity(classId))) {
+            add('error', `property ${id}`, 'holds both Entities and Utility classes: a relationship to an Entity, or a structured value, not both');
+        }
+        if ((p.pattern || p.format) && !p.types.includes('string')) add('error', `property ${id}`, 'a pattern or a format is for a string');
         const used = Object.values(raw.classes).some((c) => c.properties.some((row) => row.property === id));
         if (!used) add('warning', `property ${id}`, `${model.label(id)} is on no class`);
         settled(id, `property ${id}`);
