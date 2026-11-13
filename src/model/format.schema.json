@@ -77,11 +77,9 @@
             "type": "string"
           },
           "status": {
-            "enum": [
-              "draft",
-              "published",
-              "deprecated"
-            ]
+            "type": "string",
+            "minLength": 1,
+            "description": "The term's status in the vocabulary, as the vocabulary's status set names it. A term this Line proposes, not yet in the vocabulary, is draft."
           }
         }
       }

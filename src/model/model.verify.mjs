@@ -19,6 +19,7 @@ import addFormats from 'ajv-formats';
 import { checkModel } from './check.js';
 import { formatSchema } from './format.js';
 import { openModel } from './openModel.js';
+import { termEntry } from './terms.js';
 import { assemble } from './seed/assemble.js';
 import { matchTerms } from './seed/matchTerms.js';
 import { readSchema } from './seed/readSchema.js';
@@ -158,7 +159,11 @@ const overrides = Object.values(raw.classes).filter((c) => c.json?.name || c.rdf
     + Object.values(raw.properties).filter((p) => p.json?.name || p.rdf?.name).length;
 ok('each name override is listed as a warning by its serialization',
     findings.filter((f) => /name override/.test(f.message) && f.layer === 'json').length === overrides);
-ok('terms the vocabulary holds as Drafts are left for the release cut', findings.some((f) => f.severity === 'release' && f.layer === 'model' && /a Draft in the vocabulary/.test(f.message)));
+ok('terms this Line proposes are left for the release cut', findings.some((f) => f.severity === 'release' && f.layer === 'model' && /proposed by this Line/.test(f.message)));
+ok('a term keeps the vocabulary\'s own status', termEntry({ prefLabel: [], definition: {}, status: 'review' }).status === 'review');
+const inReview = { ...raw, terms: { ...raw.terms, 'mlv:c-000034': { ...raw.terms['mlv:c-000034'], status: 'review' } } };
+ok('a term the vocabulary has not yet Published is left for the release cut, its status named',
+    checkModel(openModel(inReview)).some((f) => f.severity === 'release' && f.message === 'the term for Asset is review in the vocabulary, not published'));
 ok('a class is an Entity beneath the Line\'s root Entity, a Mixin where it says so, and otherwise a Utility class',
     model.kindOf('mlv:c-000552') === 'entity' && model.kindOf('mlv:c-000043') === 'entity' && model.kindOf('mlv:c-000020') === 'utility'
     && mixinModel.kindOf('draft:assetVersion') === 'mixin');

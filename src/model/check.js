@@ -50,9 +50,13 @@ export function checkModel(model) {
     const needTerm = ((id, where) => {
         if (!raw.terms[id]) add('error', where, `${id} is not a term of this model`);
     });
-    /** A record's term must be settled in the vocabulary before the Line is released. */
+    /** A record's term must be Published (or Deprecated) in the vocabulary before the Line is released. */
     const settled = ((id, where) => {
-        if (raw.terms[id] && raw.terms[id].status === 'draft') add('release', where, `the term for ${model.label(id)} is a Draft in the vocabulary`);
+        const status = raw.terms[id]?.status;
+        if (!status || status === 'published' || status === 'deprecated') return;
+        add('release', where, status === 'draft'
+            ? `the term for ${model.label(id)} is proposed by this Line and is not in the vocabulary yet`
+            : `the term for ${model.label(id)} is ${status} in the vocabulary, not published`);
     });
 
     const root = raw.line.entity;
