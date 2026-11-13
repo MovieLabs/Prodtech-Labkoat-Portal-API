@@ -10,7 +10,7 @@ import { getTerms } from '../../vocabulary/store/read.js';
 
 import { modelStore } from './store.js';
 
-export const MODEL_RECORDS = 'model_records';
+const MODEL_RECORDS = 'model_records';
 
 /** The records collection. */
 export const modelRecords = (() => vocabDatabase().collection(MODEL_RECORDS));

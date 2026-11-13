@@ -169,10 +169,14 @@ export function openModel(raw) {
 
     /** Classes that take in a Mixin, directly. */
     const includers = ((mixinId) => Object.keys(raw.classes).filter((id) => cls(id).mixins.includes(mixinId)));
+    /** The classes whose own rows hold a property. */
+    const holders = ((propertyId) => Object.keys(raw.classes).filter((id) => cls(id).properties.some((row) => row.property === propertyId)));
     /** The classes a property's rows sit on, with a Mixin's row given to every class taking it in. */
-    const domains = ((propertyId) => [...new Set(Object.keys(raw.classes)
-        .filter((id) => cls(id).properties.some((row) => row.property === propertyId))
-        .flatMap((id) => (kindOf(id) === 'mixin' ? includers(id) : [id])))]);
+    const domains = ((propertyId) => [...new Set(holders(propertyId).flatMap((id) => (kindOf(id) === 'mixin' ? includers(id) : [id])))]);
+    /** The properties a named datatype is a type of. */
+    const propertiesOfDatatype = ((datatypeId) => Object.keys(raw.properties).filter((id) => prop(id).types.includes(datatypeType(datatypeId))));
+    /** The properties whose values come from a vocabulary. */
+    const propertiesUsing = ((vocabularyId) => Object.keys(raw.properties).filter((id) => prop(id).vocabulary === vocabularyId));
 
     /** A value and the values broader than it, from the top of its vocabulary down to it. */
     const valuePath = ((vocabularyId, value) => {
@@ -190,6 +194,7 @@ export function openModel(raw) {
     return {
         raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows,
-        subclassOnlyRows, subclassTable, withSubclasses, pathReaches, edgeEnds, includers, domains, valuePath,
+        subclassOnlyRows, subclassTable, withSubclasses, pathReaches, edgeEnds, includers, holders, domains, valuePath,
+        propertiesOfDatatype, propertiesUsing,
     };
 }

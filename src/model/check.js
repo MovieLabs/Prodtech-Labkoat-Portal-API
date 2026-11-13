@@ -124,12 +124,10 @@ export function checkModel(model) {
         if (classes.some(model.isEntity) && classes.some((classId) => raw.classes[classId] && !model.isEntity(classId))) {
             add('error', `property ${id}`, 'holds both Entities and Utility classes: a relationship to an Entity, or a structured value, not both');
         }
-        const used = Object.values(raw.classes).some((c) => c.properties.some((row) => row.property === id));
-        if (!used) add('warning', `property ${id}`, `${model.label(id)} is on no class`);
+        if (!model.holders(id).length) add('warning', `property ${id}`, `${model.label(id)} is on no class`);
         settled(id, `property ${id}`);
     });
 
-    const typed = new Set(Object.values(raw.properties).flatMap((p) => p.types.map(model.datatypeIdOf).filter(Boolean)));
     Object.entries(raw.datatypes).forEach(([id, d]) => {
         needTerm(id, `datatype ${id}`);
         inWords(id, `datatype ${id}`);
@@ -139,7 +137,7 @@ export function checkModel(model) {
         if (d.minimum_value !== undefined && d.maximum_value !== undefined && d.minimum_value > d.maximum_value) {
             add('error', `datatype ${id}`, `its least value ${d.minimum_value} is above its most, ${d.maximum_value}`);
         }
-        if (!typed.has(id)) add('warning', `datatype ${id}`, `${model.label(id)} is the type of no property`);
+        if (!model.propertiesOfDatatype(id).length) add('warning', `datatype ${id}`, `${model.label(id)} is the type of no property`);
         settled(id, `datatype ${id}`);
     });
 

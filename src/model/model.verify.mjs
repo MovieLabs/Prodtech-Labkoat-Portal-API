@@ -204,6 +204,15 @@ refuses('a Type field under another', (m) => {
 refuses('two Subclasses given one Type value', (m) => {
     m.classes['mlv:c-00003D'].json.name = 'audio';
 }, /names both/, 'json');
+refuses('a Line that does not say what a reference holds', (m) => {
+    delete m.line.json.referenceProperty;
+}, /what a reference to an Entity holds/, 'json');
+{
+    const renamed = structuredClone(raw);
+    renamed.classes['mlv:c-000020'].json = { name: 'Id' };
+    const reference = genJsonSchema(openModel(renamed)).$defs.core?.properties?.reference ?? genJsonSchema(openModel(renamed)).$defs.reference;
+    ok('a reference holds the property the Line names, whatever JSON calls the class it holds', Boolean(reference?.properties?.identifier));
+}
 {
     const clashing = structuredClone(raw);
     clashing.classes['mlv:c-00003D'].json.name = 'audio';

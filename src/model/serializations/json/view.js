@@ -8,18 +8,15 @@
 import { lastMade } from '../lastMade.js';
 
 import { openJson } from './openJson.js';
-import { genJsonSchema } from './schema.js';
+import { datatypeSchema, genJsonSchema, pointerAt } from './schema.js';
 
 const schemaOf = lastMade(genJsonSchema);
-
-/** The definition a JSON pointer names in a schema. */
-const at = ((schema, pointer) => pointer.replace(/^#\//, '').split('/').reduce((node, part) => node?.[part], schema));
 
 /**
  * Every JSON name in the model, by record, for a tree drawn in JSON's names.
  *
  * @param {object} model - From `openModel`
- * @returns {{classes: object, properties: object, vocabularies: object, values: object}}
+ * @returns {{classes: object, datatypes: object, properties: object, vocabularies: object, values: object}}
  */
 export function jsonNames(model) {
     const json = openJson(model);
@@ -37,7 +34,7 @@ export function jsonNames(model) {
 
 /**
  * @param {object} model - From `openModel`
- * @param {'line'|'class'|'property'|'vocabulary'} kind
+ * @param {'line'|'class'|'property'|'vocabulary'|'datatype'} kind
  * @param {string} key
  * @returns {{facts: Array<{label: string, value: string}>, derived: object, values?: Array<object>, snippet: {language: string, text: string}|null}}
  */
@@ -47,7 +44,7 @@ export function jsonView(model, kind, key) {
     const schema = schemaOf(model);
     const layout = raw.line.json.layout ?? {};
     const text = ((value) => ({ language: 'json', text: JSON.stringify(value, null, 2) }));
-    const defOf = ((classId) => at(schema, layout.classes?.[json.className(classId)] ?? `#/$defs/${json.className(classId)}`));
+    const defOf = ((classId) => pointerAt(schema, layout.classes?.[json.className(classId)] ?? `#/$defs/${json.className(classId)}`));
 
     if (kind === 'line') {
         const top = { ...schema, $defs: Object.fromEntries(Object.keys(schema.$defs).map((name) => [name, '…'])) };
@@ -96,7 +93,7 @@ export function jsonView(model, kind, key) {
         const typedHolder = model.domains(key).find((id) => json.isTyped(id));
         let fragment = holder ? defOf(holder).properties[json.jsonKey(key)] : null;
         if (!fragment && typedHolder) fragment = defOf(json.typeRoot(typedHolder))?.properties?.[json.bagKey(json.typeRoot(typedHolder))]?.properties?.[json.jsonKey(key)];
-        if (fragment?.$ref) fragment = { $ref: fragment.$ref, ...at(schema, fragment.$ref) };
+        if (fragment?.$ref) fragment = { $ref: fragment.$ref, ...pointerAt(schema, fragment.$ref) };
         return {
             facts: [
                 { label: 'Key', value: json.jsonKey(key) },
@@ -108,24 +105,18 @@ export function jsonView(model, kind, key) {
     }
 
     if (kind === 'datatype') {
-        const d = model.datatype(key);
-        const users = Object.keys(raw.properties).filter((id) => raw.properties[id].types.includes(`datatype:${key}`)).map(json.jsonKey);
-        const written = { type: d.base };
-        if (d.pattern !== undefined) written.pattern = d.pattern;
-        if (d.minimum_value !== undefined) written.minimum = d.minimum_value;
-        if (d.maximum_value !== undefined) written.maximum = d.maximum_value;
-        if (d.json?.format) written.format = d.json.format;
+        const users = model.propertiesOfDatatype(key).map(json.jsonKey);
         return {
             facts: [{ label: 'Written inline at', value: users.join(', ') || 'no property' }],
             derived: {},
-            snippet: text(written),
+            snippet: text(datatypeSchema(model, key)),
         };
     }
 
     if (kind === 'vocabulary') {
         const vocabulary = raw.vocabularies[key];
         const names = vocabulary.values.map((value) => json.valueName(key, value));
-        const keys = Object.keys(raw.properties).filter((id) => raw.properties[id].vocabulary === key).map(json.jsonKey);
+        const keys = model.propertiesUsing(key).map(json.jsonKey);
         return {
             facts: [{ label: 'Used by', value: keys.join(', ') || 'no property' }],
             derived: {},

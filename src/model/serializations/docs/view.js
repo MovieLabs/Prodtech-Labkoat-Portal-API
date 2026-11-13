@@ -12,7 +12,7 @@ import { openDocs, table } from './openDocs.js';
  * name, an attribute as its table writes it (`Asset Structure →`, `Identifier […]`).
  *
  * @param {object} model - From `openModel`
- * @returns {{classes: object, properties: object, vocabularies: object, values: object}}
+ * @returns {{classes: object, datatypes: object, properties: object, vocabularies: object, values: object}}
  */
 export function docsNames(model) {
     const docs = openDocs(model);
@@ -33,7 +33,7 @@ export function docsNames(model) {
 
 /**
  * @param {object} model - From `openModel`
- * @param {'line'|'class'|'property'|'vocabulary'} kind
+ * @param {'line'|'class'|'property'|'vocabulary'|'datatype'} kind
  * @param {string} key
  * @returns {{facts: Array<{label: string, value: string}>, derived: object, snippet: {language: string, text: string}|null}}
  */
@@ -57,7 +57,7 @@ export function docsView(model, kind, key) {
     }
 
     if (kind === 'property') {
-        const on = Object.keys(raw.classes).filter((id) => model.cls(id).properties.some((row) => row.property === key));
+        const on = model.holders(key);
         const cells = on.map((id) => {
             const row = model.cls(id).properties.find((one) => one.property === key);
             return [docs.linked(id), docs.attribute(row), docs.type(key), docs.description(row)];
@@ -72,7 +72,7 @@ export function docsView(model, kind, key) {
     }
 
     if (kind === 'datatype') {
-        const users = Object.keys(raw.properties).filter((id) => raw.properties[id].types.includes(`datatype:${key}`)).map((id) => model.label(id));
+        const users = model.propertiesOfDatatype(key).map((id) => model.label(id));
         return {
             facts: [{ label: 'The type of', value: users.join(', ') || 'no property' }],
             derived: {},

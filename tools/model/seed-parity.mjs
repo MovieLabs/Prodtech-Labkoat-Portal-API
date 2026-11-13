@@ -23,8 +23,9 @@ import { V3_0_CORRECTIONS, applyCorrections } from '../../src/model/seed/correct
 import { matchTerms } from '../../src/model/seed/matchTerms.js';
 import { readSchema } from '../../src/model/seed/readSchema.js';
 import { seedEdges } from '../../src/model/seed/seedEdges.js';
-import { genJsonSchema, genSubclassTable } from '../../src/model/serializations/json/index.js';
+import { genJsonSchema, genSubclassTable, openJson } from '../../src/model/serializations/json/index.js';
 import { edgeParity, parity } from '../../src/model/serializations/json/parity.js';
+import { pointerAt } from '../../src/model/serializations/json/schema.js';
 import { isProposed } from '../../src/model/terms.js';
 
 const ROOT_ENTITY = 'mlv:c-000552';
@@ -76,6 +77,11 @@ const line = {
 };
 const { raw, decisions } = assemble(read, matched, line, ROOT_ENTITY);
 decisions.unshift(...corrected.decisions);
+// A reference holds what v3.0's reference definition holds: the root Entity's row with that key.
+const referenceKey = Object.keys(pointerAt(published, read.layout.reference)?.properties ?? {})[0];
+const seededJson = openJson(openModel(raw));
+raw.line.json.referenceProperty = raw.classes[ROOT_ENTITY].properties.map((row) => row.property)
+    .find((id) => seededJson.jsonKey(id) === referenceKey);
 const seededEdges = seedEdges(edgeRecords, openModel(raw));
 raw.edges = seededEdges.edges;
 decisions.push(...seededEdges.decisions);

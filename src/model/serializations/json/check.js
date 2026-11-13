@@ -1,10 +1,12 @@
 /**
  * The JSON check: what the model must give for OMC-JSON to write it. Its names must not collide
- * where JSON uses them, every class with Subclasses must have a Type to say which, and each
- * override is listed.
+ * where JSON uses them, every class with Subclasses must have a Type to say which, the Line must
+ * say what a reference holds, and each override is listed.
  *
  * @module model/serializations/json/check
  */
+
+import { findingsList } from '../findings.js';
 
 import { openJson } from './openJson.js';
 
@@ -17,15 +19,16 @@ const KEY = /^[A-Za-z][A-Za-z0-9]*$/;
 export function checkJson(model) {
     const json = openJson(model);
     const { raw } = model;
-    const findings = [];
-    const add = ((severity, where, message) => findings.push({ severity, where, message }));
-    const clash = ((names, where) => {
-        const seen = new Map();
-        names.forEach(([name, id]) => {
-            if (seen.has(name) && seen.get(name) !== id) add('error', where, `${name} names both ${seen.get(name)} and ${id}`);
-            seen.set(name, id);
-        });
-    });
+    const { findings, add, clash } = findingsList();
+
+    // A reference to an Entity is written {key: value}, holding a property every Entity JSON writes has.
+    const { referenceProperty } = raw.line.json;
+    if (!referenceProperty) {
+        add('error', 'line', 'nothing says what a reference to an Entity holds: name the property in the Line\'s JSON settings (Reference property)');
+    } else {
+        const without = json.jsonEntities().filter((id) => !model.allRows(id).some((row) => row.property === referenceProperty));
+        if (without.length) add('error', 'line', `the reference property ${model.label(referenceProperty)} is not a row of ${without.map(model.label).join(', ')}`);
+    }
 
     Object.entries(raw.classes).forEach(([id, c]) => {
         if (c.json?.name) add('warning', `class ${id}`, `name override: JSON ${json.isTyped(id) ? 'Type segment' : 'name'} ${c.json.name}`);

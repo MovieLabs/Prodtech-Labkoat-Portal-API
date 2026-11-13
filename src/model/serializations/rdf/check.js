@@ -4,6 +4,8 @@
  * @module model/serializations/rdf/check
  */
 
+import { findingsList } from '../findings.js';
+
 import { openRdf } from './openRdf.js';
 
 const NAME = /^[A-Za-z][A-Za-z0-9]*$/;
@@ -15,15 +17,7 @@ const NAME = /^[A-Za-z][A-Za-z0-9]*$/;
 export function checkRdf(model) {
     const rdf = openRdf(model);
     const { raw } = model;
-    const findings = [];
-    const add = ((severity, where, message) => findings.push({ severity, where, message }));
-    const clash = ((names, where) => {
-        const seen = new Map();
-        names.forEach(([name, id]) => {
-            if (seen.has(name) && seen.get(name) !== id) add('error', where, `${name} names both ${seen.get(name)} and ${id}`);
-            seen.set(name, id);
-        });
-    });
+    const { findings, add, clash } = findingsList();
     const listOverride = ((kind, id, record, what) => {
         if (record.rdf?.name) add('warning', `${kind} ${id}`, `name override: RDF ${what} ${record.rdf.name}`);
     });
@@ -37,7 +31,6 @@ export function checkRdf(model) {
     classes.forEach((id) => {
         if (!NAME.test(rdf.className(id))) add('error', `class ${id}`, `RDF name ${rdf.className(id)} is not letters and digits starting with a letter`);
     });
-    // A value-set class shares the namespace with the classes.
     // Value-set classes and datatypes share the namespace with the classes.
     clash([
         ...classes.map((id) => [rdf.className(id), id]),

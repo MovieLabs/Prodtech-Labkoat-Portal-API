@@ -8,6 +8,7 @@
     "frozen": false,
     "json": {
       "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
+      "referenceProperty": "mlv:c-000020",
       "layout": {
         "reference": "#/$defs/core/properties/reference",
         "classes": {

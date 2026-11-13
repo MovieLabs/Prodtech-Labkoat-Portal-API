@@ -22,6 +22,26 @@ const DATATYPE = {
     any: {},
 };
 
+/** The definition a JSON pointer names in a schema, or undefined. */
+export const pointerAt = ((schema, pointer) => pointer.replace(/^#\//, '').split('/').reduce((node, part) => node?.[part], schema));
+
+/**
+ * A named datatype, written where it is used: its base, its pattern and range, and its JSON format.
+ *
+ * @param {object} model - From `openModel`
+ * @param {string} datatypeId
+ * @returns {object} A JSON Schema
+ */
+export const datatypeSchema = ((model, datatypeId) => {
+    const d = model.datatype(datatypeId);
+    const schema = { ...DATATYPE[d.base] };
+    if (d.pattern !== undefined) schema.pattern = d.pattern;
+    if (d.minimum_value !== undefined) schema.minimum = d.minimum_value;
+    if (d.maximum_value !== undefined) schema.maximum = d.maximum_value;
+    if (d.json?.format) schema.format = d.json.format;
+    return schema;
+});
+
 /** Add null to a schema: into `type` where it has one, otherwise as an alternative. */
 const nullable = ((schema) => {
     // A closed list refuses whatever it does not name, so null goes in the list as well.
@@ -54,17 +74,6 @@ export function genJsonSchema(model) {
     const REFERENCE = { $ref: layout.reference ?? '#/$defs/reference' };
     const placedProperties = new Map();
 
-    /** A named datatype, written where it is used: its base, its pattern and range, and its JSON format. */
-    const datatypeSchema = ((datatypeId) => {
-        const d = model.datatype(datatypeId);
-        const schema = { ...DATATYPE[d.base] };
-        if (d.pattern !== undefined) schema.pattern = d.pattern;
-        if (d.minimum_value !== undefined) schema.minimum = d.minimum_value;
-        if (d.maximum_value !== undefined) schema.maximum = d.maximum_value;
-        if (d.json?.format) schema.format = d.json.format;
-        return schema;
-    });
-
     /** The schema for one value of a property, before cardinality. */
     const valueSchema = ((propertyId) => {
         const p = model.prop(propertyId);
@@ -72,7 +81,7 @@ export function genJsonSchema(model) {
             const classId = model.classIdOf(type);
             if (classId) return ref(classId);
             const named = model.datatypeIdOf(type);
-            return named ? datatypeSchema(named) : { ...DATATYPE[type] };
+            return named ? datatypeSchema(model, named) : { ...DATATYPE[type] };
         });
         // Several datatypes with nothing but `type` merge into one type list, as v3.0 writes them.
         const typeOnly = alternatives.every((s) => Object.keys(s).length === 1 && typeof s.type === 'string');
@@ -212,16 +221,17 @@ export function genJsonSchema(model) {
         $comment: 'GENERATED from model.json. Do not edit.',
         $defs: {},
     };
-    // A reference is an identifier list: the class JSON names Identifier.
-    const identifierClass = Object.keys(model.raw.classes).find((id) => json.className(id) === 'Identifier');
-    const identifierRow = { property: identifierClass, required: true, cardinality: { minItems: 1, maxItems: null } };
+    // A reference holds the row every Entity has that the Line's JSON settings name: in OMC, the identifier.
+    const referenceRow = json.jsonEntities().map((id) => model.allRows(id).find((row) => row.property === model.raw.line.json.referenceProperty))
+        .find(Boolean);
+    const referenceKey = referenceRow && json.jsonKey(referenceRow.property);
     // Each definition with its path. A class the model holds at the reference's path replaces this one.
     const placements = [[REFERENCE.$ref, {
         type: ['object', 'null'],
         title: 'Reference',
         description: 'A reference to an Entity by its identifier.',
-        properties: { identifier: rowOrRef(identifierRow) },
-        required: ['identifier'],
+        properties: referenceRow ? { [referenceKey]: rowOrRef({ ...referenceRow, required: true }) } : {},
+        required: referenceRow ? [referenceKey] : [],
         additionalProperties: false,
     }]];
     const entities = json.jsonEntities();

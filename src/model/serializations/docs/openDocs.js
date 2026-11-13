@@ -22,6 +22,8 @@
  * @module model/serializations/docs/openDocs
  */
 
+import { isProposed } from '../../terms.js';
+
 const DATATYPE = {
     string: 'String',
     integer: 'Integer',
@@ -58,7 +60,7 @@ export function openDocs(model) {
     const { raw } = model;
 
     /** A defined concept in italics, linked to its heading where the vocabulary holds its term. */
-    const linked = ((id) => (id.startsWith('mlv:') ? `[*${model.label(id)}*](${id})` : `*${model.label(id)}*`));
+    const linked = ((id) => (isProposed(id) ? `*${model.label(id)}*` : `[*${model.label(id)}*](${id})`));
     const many = ((row) => model.isList(row));
 
     /** What a row is: a relationship to an Entity, a defined structure, or a value. */
@@ -77,7 +79,7 @@ export function openDocs(model) {
         let shown = name;
         if (markdown) {
             const text = isTheConcept ? `*${name}*` : name;
-            shown = row.property.startsWith('mlv:') ? `[${text}](${row.property})` : text;
+            shown = isProposed(row.property) ? text : `[${text}](${row.property})`;
         }
         return `${shown}${kind === 'relationship' ? ' →' : ''}${many(row) ? ' […]' : ''}`;
     });
@@ -183,7 +185,6 @@ export function openDocs(model) {
     });
 
     return {
-        datatypeMarkdown,
-        attribute, type, description, requirement, rows, caption, classMarkdown, linked, kindOf,
+        datatypeMarkdown, attribute, type, description, rows, classMarkdown, linked,
     };
 }

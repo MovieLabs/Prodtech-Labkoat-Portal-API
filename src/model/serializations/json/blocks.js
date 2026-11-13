@@ -5,6 +5,8 @@
  * @module model/serializations/json/blocks
  */
 
+import { TERM_ID } from '../../terms.js';
+
 const POINTER = { type: 'string', pattern: '^#/\\$defs/' };
 /** A JSON name: a key, a definition's name, or one segment of a Type value. */
 const NAME = { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9-]*$' };
@@ -18,6 +20,12 @@ export const blocks = {
             additionalProperties: false,
             properties: {
                 schemaVersion: { type: 'string', format: 'uri', title: 'Schema version', description: 'The generated schema\'s $id, and the schemaVersion every document gives.' },
+                referenceProperty: {
+                    type: 'string',
+                    pattern: TERM_ID.source,
+                    title: 'Reference property',
+                    description: 'The term id of the row every Entity has that a reference to an Entity holds, written {key: value}: in OMC, Identifier.',
+                },
                 layout: {
                     title: 'Layout',
                     description: 'Where this Line\'s schema keeps definitions that consumers follow by $ref path. Absent: every class at $defs/<Name>.',

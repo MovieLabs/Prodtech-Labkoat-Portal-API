@@ -13,13 +13,15 @@
 
 import { readSchema } from '../../seed/readSchema.js';
 
+import { pointerAt } from './schema.js';
+
 /**
  * Every path an Entity accepts, with what decides each.
  *
  * @param {object} schema
  * @returns {Map<string, object>}
  */
-export function flatten(schema) {
+function flatten(schema) {
     const read = readSchema(schema);
     const byName = new Map(read.classes.map((cls) => [cls.name, cls]));
     const out = new Map();
@@ -98,8 +100,7 @@ export function parity(published, generated) {
  *   Only the verbs that differ
  */
 export function edgeParity(published, generated, pointer) {
-    const at = ((schema) => pointer.replace(/^#\//, '').split('/').reduce((node, part) => node?.[part], schema));
-    const verbs = ((schema) => new Map(Object.entries(at(schema)?.properties ?? {})
+    const verbs = ((schema) => new Map(Object.entries(pointerAt(schema, pointer)?.properties ?? {})
         .map(([verb, def]) => [verb, new Set(Object.keys(def.properties ?? {}))])));
     const a = verbs(published);
     const b = verbs(generated);

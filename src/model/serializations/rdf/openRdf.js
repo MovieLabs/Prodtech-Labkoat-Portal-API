@@ -4,8 +4,8 @@
  *
  * - **Classes** and value-set classes are named in PascalCase: `Asset Structure` → `AssetStructure`.
  * - **Properties** are `has` and the name in PascalCase (`hasStartDate`, `hasBoundingBox`), except
- *   one whose name already starts with Is or Has, which is camelCase (`isDropFrame`). An edge
- *   written in the edges object takes the name its edge end gives.
+ *   one whose name already starts with Is or Has, which is camelCase (`isDropFrame`). An edge end
+ *   in the edges object is named by the edge record itself (`rdfName`), not here.
  * - **Values** are their own and their broader values' names in PascalCase: `OrganicHair`.
  *
  * @module model/serializations/rdf/openRdf
