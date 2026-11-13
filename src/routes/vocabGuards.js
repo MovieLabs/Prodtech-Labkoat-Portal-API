@@ -29,11 +29,9 @@ import { ConflictError, ValidationError } from '../vocabulary/store/concurrency.
  * pool; they are told apart by their claims, since a machine token carries a scope and no
  * `cognito:groups` while a user's carries the reverse.
  *
- * **The machine credential is this service's own, not the one it presents to fMam.** They were the
- * same client and the same scope, so whoever was given access to the published vocabulary was
- * thereby given access to the OMC store as well — one credential opening two services. A build that
- * reads a view now holds `labkoat/vocab.read`, which fMam does not accept, and the fMam service
- * token no longer opens anything here.
+ * **The machine credential is this service's own, not the one it presents to fMam**, so access to
+ * one service is never access to the other: a build that reads a view holds `labkoat/vocab.read`,
+ * which fMam does not accept, and fMam's service token opens nothing here.
  */
 const validated = cognitoValidator({
     userPoolId: config.USER_POOL_ID,
@@ -114,7 +112,7 @@ export function writeFailed(err, res, next) {
  *
  * **Asynchronous, because the token does not know.** An access token carries no email, so the name
  * is asked of Cognito and held — see `auth/actor`. It never throws and never blocks a write: an
- * unresolvable caller is stamped with the token's own claim, exactly as before.
+ * unresolvable caller is stamped with the token's own claim.
  */
 export const actorOf = ((req) => actorFor(req));
 
@@ -122,8 +120,7 @@ export const actorOf = ((req) => actorFor(req));
  * What the caller believes it is editing, from `If-Match`.
  *
  * The document's `modified`, quoted or not — a browser is entitled to send `If-Match: "..."` and
- * some proxies add the quotes. Absent means "write regardless", which is what every client did
- * before this existed and what a create still does.
+ * some proxies add the quotes. Absent means "write regardless", as a create does.
  *
  * @param {object} req
  * @returns {string|undefined}

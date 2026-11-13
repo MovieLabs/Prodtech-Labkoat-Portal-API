@@ -10,15 +10,12 @@
  * @module model/seed/matchTerms
  */
 
-import { className } from '../../vocabulary/edges/classes.js';
+import { DEFAULT_CLASS_TAGS, className } from '../../vocabulary/edges/classes.js';
 import { labelOfType, prefLabel, tokenFromName } from '../../vocabulary/store/read.js';
-
-import { upperFirst } from './readSchema.js';
+import { lowerFirst, upperFirst } from '../serializations/casing.js';
 
 /** The authored token, or null. A derived one is a guess, and is matched as a label. */
 const authoredToken = ((term) => (term.label ?? []).find((entry) => entry.labelType === 'omcToken')?.value ?? null);
-
-const lowerFirst = ((s) => s[0].toLowerCase() + s.slice(1));
 
 /**
  * @typedef {object} Match
@@ -55,7 +52,7 @@ export function matchTerms(read, terms, structure) {
     const structureClasses = new Map();
     const under = new Map();
     const walk = ((nodes, parent) => nodes.forEach((node) => {
-        if (node.collection === viewId || (node.tags ?? []).some((tag) => /^RDF-(Entity|Abstract)$/.test(tag))) {
+        if (node.collection === viewId || (node.tags ?? []).some((tag) => [DEFAULT_CLASS_TAGS.entity, DEFAULT_CLASS_TAGS.abstract].includes(tag))) {
             const name = className(node.label);
             if (!structureClasses.has(name)) structureClasses.set(name, new Set());
             structureClasses.get(name).add(node.id);

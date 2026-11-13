@@ -2,7 +2,8 @@
  * A Line as stored: one record per Line setting, class, property, Controlled Vocabulary, edge and
  * proposed term, each keyed by Line and id. model.json is assembled from them.
  *
- * - `line`: the Line's own settings (label, forkedFrom, frozen, json, rdf), keyed by the Line id.
+ * - `line`: the Line's own settings (label, forkedFrom, frozen, its root Entity, and each
+ *   serialization's block), keyed by the Line id.
  * - `class`, `property`, `vocabulary`, `datatype`: keyed by term id, the body as model.json holds it.
  * - `edge`: keyed by the edge id, the body without it.
  * - `term`: a proposed term (`draft:…`) the vocabulary does not hold yet. Every other term comes

@@ -15,14 +15,13 @@
  */
 
 import { NARROWABLE } from '../openModel.js';
+import { upperFirst } from '../serializations/casing.js';
 
 /** Keys the generator writes on every Entity, so they are not rows. */
 const ENTITY_KEYS = new Set(['entityType', 'schemaVersion', 'edges']);
 
 /** Keywords that say nothing about structure. */
 const ANNOTATIONS = new Set(['title', 'description', '$comment', 'examples', 'default']);
-
-export const upperFirst = ((s) => s[0].toUpperCase() + s.slice(1));
 
 /**
  * @typedef {object} ValueShape

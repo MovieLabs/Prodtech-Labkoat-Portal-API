@@ -5,7 +5,7 @@
  *
  *     node tools/model/seed-report.mjs <schema.json> [vocab dump folder] [report.md]
  *
- * The vocabulary is read from the files `.scratchpad/dump-vocab.mjs` writes (`vocab-terms.json` and
+ * The vocabulary is read from the files `tools/model/dump-vocab.mjs` writes (`vocab-terms.json` and
  * `vocab-view-trees.json`), so a run needs no database. Defaults: `.scratchpad/` for both, and the
  * report at `.scratchpad/seed-report.md`.
  */
@@ -50,7 +50,7 @@ say('|---|---|---|---|---|---|---|');
 say(`| Classes | ${read.classes.length} | ${count(classMatches, 'structure')} | ${count(classMatches, 'token')} | ${count(classMatches, 'label')} | ${count(classMatches, 'several')} | ${count(classMatches, 'none')} |`);
 say(`| Keys | ${allRows.length} | ${count(rowMatches, 'structure')} | ${count(rowMatches, 'token')} | ${count(rowMatches, 'label')} | ${count(rowMatches, 'several')} | ${count(rowMatches, 'none')} |`);
 say();
-say('A key matched in the Entity Structure is a term placed under its class there. One matched by token or label was found anywhere in the vocabulary, so it is worth checking. A key with no term becomes a proposed Draft term.');
+say('A key matched in the Entity Structure is a term placed under its class there. One matched by token or label was found anywhere in the vocabulary, so it is worth checking. A key with no term becomes a term the Line proposes.');
 
 say();
 say('## What the reader could not place');
@@ -69,7 +69,7 @@ read.classes.filter((cls) => !classes.get(cls.name).id).forEach((cls) => {
 say();
 say('## Keys with no term, or several');
 say();
-say('Each would be proposed as a Draft term, labelled from the schema\'s title.');
+say('Each would be a term the Line proposes, labelled from the schema\'s title.');
 read.classes.forEach((cls) => {
     const missing = cls.rows.filter((row) => !rows.get(`${cls.name}.${row.key}`).id);
     if (!missing.length) return;
