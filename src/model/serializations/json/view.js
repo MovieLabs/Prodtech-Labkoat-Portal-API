@@ -27,6 +27,7 @@ export function jsonNames(model) {
     return {
         // A class a Type chooses is known in JSON by its Type value.
         classes: Object.fromEntries(Object.keys(raw.classes).map((id) => [id, json.isTyped(id) ? json.typeValue(id) : json.className(id)])),
+        datatypes: {},
         properties: Object.fromEntries(Object.keys(raw.properties).map((id) => [id, json.jsonKey(id)])),
         vocabularies: {},
         values: Object.fromEntries(Object.entries(raw.vocabularies).map(([id, vocabulary]) => [id,
@@ -103,6 +104,21 @@ export function jsonView(model, kind, key) {
             ],
             derived: { name: json.derivedKey(key) },
             snippet: fragment ? text({ [json.jsonKey(key)]: fragment }) : null,
+        };
+    }
+
+    if (kind === 'datatype') {
+        const d = model.datatype(key);
+        const users = Object.keys(raw.properties).filter((id) => raw.properties[id].types.includes(`datatype:${key}`)).map(json.jsonKey);
+        const written = { type: d.base };
+        if (d.pattern !== undefined) written.pattern = d.pattern;
+        if (d.minimum_value !== undefined) written.minimum = d.minimum_value;
+        if (d.maximum_value !== undefined) written.maximum = d.maximum_value;
+        if (d.json?.format) written.format = d.json.format;
+        return {
+            facts: [{ label: 'Written inline at', value: users.join(', ') || 'no property' }],
+            derived: {},
+            snippet: text(written),
         };
     }
 

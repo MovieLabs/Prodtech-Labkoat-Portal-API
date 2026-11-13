@@ -24,6 +24,7 @@ export function docsNames(model) {
     }));
     return {
         classes: Object.fromEntries(Object.keys(raw.classes).map((id) => [id, model.label(id)])),
+        datatypes: Object.fromEntries(Object.keys(raw.datatypes).map((id) => [id, model.label(id)])),
         properties,
         vocabularies: Object.fromEntries(Object.keys(raw.vocabularies).map((id) => [id, model.label(id)])),
         values: {},
@@ -67,6 +68,15 @@ export function docsView(model, kind, key) {
             snippet: markdown(cells.length
                 ? `*${model.label(key)}, on each class it is a row of*\n\n${table(['Class', 'Attribute', 'Type', 'Description'], cells)}`
                 : `${model.label(key)} is a row of no class.`),
+        };
+    }
+
+    if (kind === 'datatype') {
+        const users = Object.keys(raw.properties).filter((id) => raw.properties[id].types.includes(`datatype:${key}`)).map((id) => model.label(id));
+        return {
+            facts: [{ label: 'The type of', value: users.join(', ') || 'no property' }],
+            derived: {},
+            snippet: markdown(docs.datatypeMarkdown(key)),
         };
     }
 

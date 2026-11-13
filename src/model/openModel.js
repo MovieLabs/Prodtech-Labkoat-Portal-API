@@ -10,7 +10,8 @@
  * @module model/openModel
  */
 
-export const DATATYPES = ['string', 'integer', 'number', 'boolean', 'date', 'dateTime', 'uri', 'any'];
+/** The base datatypes a value may be, or a named datatype narrows (all but any). */
+export const DATATYPES = ['string', 'integer', 'number', 'boolean', 'any'];
 
 /**
  * Wrap a parsed model.json in the questions asked of the model.
@@ -27,6 +28,18 @@ export function openModel(raw) {
 
     const classIdOf = ((type) => (type.startsWith('class:') ? type.slice('class:'.length) : null));
     const classTypes = ((propertyId) => (prop(propertyId)?.types ?? []).map(classIdOf).filter(Boolean));
+    /** A named datatype's term from a property type, or null. */
+    const datatypeIdOf = ((type) => (type.startsWith('datatype:') ? type.slice('datatype:'.length) : null));
+    const datatype = ((id) => raw.datatypes?.[id]);
+    /** The base datatype a property type is, named or not; null for a class. */
+    const baseOf = ((type) => {
+        if (classIdOf(type)) return null;
+        const named = datatypeIdOf(type);
+        return named ? (datatype(named)?.base ?? null) : type;
+    });
+    /** The datatypes a property holds, base and named, with each one's base. */
+    const valueTypes = ((propertyId) => (prop(propertyId)?.types ?? []).filter((type) => !classIdOf(type))
+        .map((type) => ({ type, base: baseOf(type), datatype: datatypeIdOf(type) })));
 
     // Both stop at a cycle or a missing class, which the model check reports, so a broken model can
     // still be checked.
@@ -145,7 +158,7 @@ export function openModel(raw) {
     });
 
     return {
-        raw, term, cls, prop, label, classIdOf, classTypes, kindOf, isEntity, isIntrinsic, isList,
+        raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, baseOf, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows,
         subclassOnlyRows, subclassTable, withSubclasses, pathReaches, edgeEnds, includers, domains, valuePath,
     };

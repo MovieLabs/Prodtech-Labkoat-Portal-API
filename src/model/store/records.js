@@ -3,7 +3,7 @@
  * proposed term, each keyed by Line and id. model.json is assembled from them.
  *
  * - `line`: the Line's own settings (label, forkedFrom, frozen, json, rdf), keyed by the Line id.
- * - `class`, `property`, `vocabulary`: keyed by term id, the body as model.json holds it.
+ * - `class`, `property`, `vocabulary`, `datatype`: keyed by term id, the body as model.json holds it.
  * - `edge`: keyed by the edge id, the body without it.
  * - `term`: a proposed term (`draft:…`) the vocabulary does not hold yet. Every other term comes
  *   from the vocabulary when model.json is assembled, so it is never stored here.
@@ -15,10 +15,12 @@
 
 import { termEntry } from '../terms.js';
 
-export const KINDS = ['line', 'class', 'property', 'vocabulary', 'edge', 'term'];
+export const KINDS = ['line', 'class', 'property', 'vocabulary', 'datatype', 'edge', 'term'];
 
 /** The model.json section each kind fills, for the kinds keyed into one. */
-const SECTION = { class: 'classes', property: 'properties', vocabulary: 'vocabularies', term: 'terms' };
+const SECTION = {
+    class: 'classes', property: 'properties', vocabulary: 'vocabularies', datatype: 'datatypes', term: 'terms',
+};
 
 export const MODEL_FORMAT = 1;
 
@@ -41,7 +43,7 @@ export function toRecords(raw) {
     const { id: _id, ...settings } = raw.line;
     return [
         record(line, 'line', line, settings),
-        ...['class', 'property', 'vocabulary'].flatMap((kind) => Object.entries(raw[SECTION[kind]])
+        ...['class', 'property', 'vocabulary', 'datatype'].flatMap((kind) => Object.entries(raw[SECTION[kind]] ?? {})
             .map(([key, body]) => record(line, kind, key, body))),
         ...raw.edges.map(({ id, ...body }) => record(line, 'edge', id, body)),
         ...Object.entries(raw.terms).filter(([key]) => key.startsWith('draft:'))
@@ -100,6 +102,7 @@ export function fromRecords(records, vocabTerms) {
         classes: section('class'),
         properties: section('property'),
         vocabularies: section('vocabulary'),
+        datatypes: section('datatype'),
         edges: sorted.filter((one) => one.kind === 'edge').map((one) => ({ id: one.key, ...one.body })),
         rules: [],
     };
@@ -124,7 +127,13 @@ export const canonical = ((value) => JSON.stringify(value, (_, inner) => (inner 
 
 /** The snapshot file each kind is written to. */
 export const SNAPSHOT_FILES = {
-    line: 'line.json', class: 'classes.jsonl', property: 'properties.jsonl', vocabulary: 'vocabularies.jsonl', edge: 'edges.jsonl', term: 'terms.jsonl',
+    line: 'line.json',
+    class: 'classes.jsonl',
+    property: 'properties.jsonl',
+    vocabulary: 'vocabularies.jsonl',
+    datatype: 'datatypes.jsonl',
+    edge: 'edges.jsonl',
+    term: 'terms.jsonl',
 };
 
 /** What a record keeps in a snapshot: everything but the parts its file and Line already say. */

@@ -19,10 +19,6 @@ const DATATYPE = {
     integer: { type: 'integer' },
     number: { type: 'number' },
     boolean: { type: 'boolean' },
-    date: { type: 'string', format: 'date' },
-    dateTime: { type: 'string', format: 'date-time' },
-    // A uri is a string; `format: uri` is written only when the property asks for it.
-    uri: { type: 'string' },
     any: {},
 };
 
@@ -58,22 +54,31 @@ export function genJsonSchema(model) {
     const REFERENCE = { $ref: layout.reference ?? '#/$defs/reference' };
     const placedProperties = new Map();
 
+    /** A named datatype, written where it is used: its base, its pattern and range, and its JSON format. */
+    const datatypeSchema = ((datatypeId) => {
+        const d = model.datatype(datatypeId);
+        const schema = { ...DATATYPE[d.base] };
+        if (d.pattern !== undefined) schema.pattern = d.pattern;
+        if (d.minimum_value !== undefined) schema.minimum = d.minimum_value;
+        if (d.maximum_value !== undefined) schema.maximum = d.maximum_value;
+        if (d.json?.format) schema.format = d.json.format;
+        return schema;
+    });
+
     /** The schema for one value of a property, before cardinality. */
     const valueSchema = ((propertyId) => {
         const p = model.prop(propertyId);
         const alternatives = p.types.map((type) => {
             const classId = model.classIdOf(type);
-            return classId ? ref(classId) : { ...DATATYPE[type] };
+            if (classId) return ref(classId);
+            const named = model.datatypeIdOf(type);
+            return named ? datatypeSchema(named) : { ...DATATYPE[type] };
         });
         // Several datatypes with nothing but `type` merge into one type list, as v3.0 writes them.
         const typeOnly = alternatives.every((s) => Object.keys(s).length === 1 && typeof s.type === 'string');
         let schema;
         if (alternatives.length === 1) schema = alternatives[0];
         else schema = typeOnly ? { type: alternatives.map((s) => s.type) } : { anyOf: alternatives };
-        if (p.minimum_value !== undefined) schema = { ...schema, minimum: p.minimum_value };
-        if (p.maximum_value !== undefined) schema = { ...schema, maximum: p.maximum_value };
-        if (p.format) schema = { ...schema, format: p.format };
-        if (p.pattern) schema = { ...schema, pattern: p.pattern };
         if (p.vocabulary) {
             const vocabulary = model.raw.vocabularies[p.vocabulary];
             const names = vocabulary.values.map((value) => json.valueName(p.vocabulary, value));

@@ -31,13 +31,19 @@ export function checkRdf(model) {
     Object.entries(raw.classes).forEach(([id, c]) => listOverride('class', id, c, 'class'));
     Object.entries(raw.properties).forEach(([id, p]) => listOverride('property', id, p, 'property'));
     Object.entries(raw.vocabularies).forEach(([id, v]) => listOverride('vocabulary', id, v, 'value-set class'));
+    Object.entries(raw.datatypes).forEach(([id, d]) => listOverride('datatype', id, d, 'datatype'));
 
     const classes = Object.keys(raw.classes).filter((id) => model.kindOf(id) !== 'mixin');
     classes.forEach((id) => {
         if (!NAME.test(rdf.className(id))) add('error', `class ${id}`, `RDF name ${rdf.className(id)} is not letters and digits starting with a letter`);
     });
     // A value-set class shares the namespace with the classes.
-    clash([...classes.map((id) => [rdf.className(id), id]), ...Object.keys(raw.vocabularies).map((id) => [rdf.vocabularyName(id), `vocabulary ${id}`])], 'RDF class names');
+    // Value-set classes and datatypes share the namespace with the classes.
+    clash([
+        ...classes.map((id) => [rdf.className(id), id]),
+        ...Object.keys(raw.vocabularies).map((id) => [rdf.vocabularyName(id), `vocabulary ${id}`]),
+        ...Object.keys(raw.datatypes).map((id) => [rdf.datatypeName(id), `datatype ${id}`]),
+    ], 'RDF class names');
     clash(Object.keys(raw.properties).map((id) => [rdf.propertyName(id), id]), 'RDF property names');
     return findings;
 }

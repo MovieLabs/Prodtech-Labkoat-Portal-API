@@ -210,6 +210,11 @@
       "label": "Cube",
       "status": "draft",
       "definition": "A primitive cube."
+    },
+    "draft:levelOfDetailRange": {
+      "label": "Level of Detail Range",
+      "definition": "A level of detail, from 1 to 100.",
+      "status": "draft"
     }
   },
   "classes": {
@@ -475,7 +480,7 @@
     },
     "mlv:c-00055b": {
       "types": [
-        "uri"
+        "string"
       ]
     },
     "draft:label": {
@@ -551,10 +556,8 @@
     },
     "mlv:c-0003f5": {
       "types": [
-        "integer"
-      ],
-      "minimum_value": 1,
-      "maximum_value": 100
+        "datatype:draft:levelOfDetailRange"
+      ]
     }
   },
   "vocabularies": {
@@ -574,6 +577,13 @@
           "broader": null
         }
       ]
+    }
+  },
+  "datatypes": {
+    "draft:levelOfDetailRange": {
+      "base": "integer",
+      "minimum_value": 1,
+      "maximum_value": 100
     }
   },
   "edges": [

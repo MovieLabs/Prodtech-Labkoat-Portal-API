@@ -33,9 +33,12 @@ export function openRdf(model) {
         : `has ${model.label(propertyId).toLowerCase()}`));
     const derivedVocabularyName = ((vocabularyId) => pascal(model.label(vocabularyId)));
     const vocabularyName = ((vocabularyId) => model.raw.vocabularies[vocabularyId]?.rdf?.name ?? derivedVocabularyName(vocabularyId));
+    const derivedDatatypeName = ((datatypeId) => pascal(model.label(datatypeId)));
+    const datatypeName = ((datatypeId) => model.datatype(datatypeId)?.rdf?.name ?? derivedDatatypeName(datatypeId));
     const valueName = ((vocabularyId, value) => model.valuePath(vocabularyId, value).map((one) => pascal(model.label(one.term))).join('') || 'Value');
 
     return {
         className, derivedClassName, propertyName, derivedPropertyName, propertyLabel, vocabularyName, derivedVocabularyName, valueName,
+        datatypeName, derivedDatatypeName,
     };
 }

@@ -11,8 +11,9 @@
  *   the Type column: `Asset Structure →` | *Asset Structure*. Every other attribute holds its value.
  * - **An included Mixin** is a row of its own, `(Entity Properties)`: its attributes are the class's
  *   own, not nested.
- * - **Type:** a datatype by name (String, ISO Date); a defined class in italics, linked by its term
- *   id to the heading that defines it (`[*Entity Name*](mlv:c-000560)`); several joined by `or`.
+ * - **Type:** a base datatype by name (String, Integer); a named datatype or a defined class in
+ *   italics, linked by its term id to the heading that defines it (`[*ISO Date*](mlv:…)`); several
+ *   joined by `or`.
  * - **Description:** whether it is required, the definition, the Controlled Vocabulary its values
  *   come from and whether that list is enumerated or suggested, then the row's note.
  *
@@ -24,13 +25,7 @@ const DATATYPE = {
     integer: 'Integer',
     number: 'Number',
     boolean: 'Boolean',
-    date: 'ISO Date',
-    dateTime: 'ISO Date and Time',
-    uri: 'URI',
     any: 'Any',
-};
-const FORMAT = {
-    'date': 'ISO Date', 'date-time': 'ISO Date and Time', 'uri': 'URI', 'language': 'Language code', 'country': 'Country code',
 };
 
 /** A cell's text, with the pipes and line breaks a table cannot hold taken out. */
@@ -88,7 +83,8 @@ export function openDocs(model) {
         return p.types.map((one) => {
             const classId = model.classIdOf(one);
             if (classId) return raw.classes[classId] ? linked(classId) : classId;
-            if (one === 'string' && p.format) return FORMAT[p.format] ?? 'String';
+            const named = model.datatypeIdOf(one);
+            if (named) return raw.datatypes[named] ? linked(named) : named;
             return DATATYPE[one] ?? one;
         }).join(' or ');
     });
@@ -111,9 +107,6 @@ export function openDocs(model) {
             requirement(row),
             sentence(model.term(row.property)?.definition),
             vocabulary && `Values from ${linked(p.vocabulary)}, ${vocabulary.strictness === 'closed' ? 'enumerated' : 'suggested'}.`,
-            p?.minimum_value !== undefined && p?.maximum_value !== undefined && `From ${p.minimum_value} to ${p.maximum_value}.`,
-            p?.minimum_value !== undefined && p?.maximum_value === undefined && `At least ${p.minimum_value}.`,
-            p?.minimum_value === undefined && p?.maximum_value !== undefined && `At most ${p.maximum_value}.`,
             row.note,
         ].filter(Boolean).join(' ');
     });
@@ -171,7 +164,21 @@ export function openDocs(model) {
         ].filter(Boolean).join('\n\n');
     });
 
+    /** A named datatype's own table: what it narrows, and how. */
+    const datatypeMarkdown = ((datatypeId) => {
+        const d = model.datatype(datatypeId);
+        let range = '';
+        if (d.minimum_value !== undefined && d.maximum_value !== undefined) range = `From ${d.minimum_value} to ${d.maximum_value}`;
+        else if (d.minimum_value !== undefined) range = `At least ${d.minimum_value}`;
+        else if (d.maximum_value !== undefined) range = `At most ${d.maximum_value}`;
+        return [
+            `*Datatype ${model.label(datatypeId)}*`,
+            table(['Base', 'Pattern', 'Range', 'Definition'], [[DATATYPE[d.base] ?? d.base, d.pattern !== undefined ? `\`${d.pattern}\`` : '', range, sentence(model.term(datatypeId)?.definition)]]),
+        ].join('\n\n');
+    });
+
     return {
+        datatypeMarkdown,
         attribute, type, description, requirement, rows, caption, classMarkdown, linked, kindOf,
     };
 }

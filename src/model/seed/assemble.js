@@ -21,6 +21,8 @@
  * - **Rows** say whether they are required and, for a list, its minItems and maxItems; a list of at
  *   most one is one value.
  * - **Deprecated** is copied from the vocabulary's term onto the record.
+ * - **A constrained value** (a pattern, a range, a format) is a named datatype, one for each distinct
+ *   constraint: named as `datatypes.js` names v3.0's patterns, or after the property it narrows.
  *
  * @module model/seed/assemble
  */
@@ -32,6 +34,8 @@ import {
 import { openJson } from '../serializations/json/openJson.js';
 import { termIdsIn } from '../store/records.js';
 import { termEntry } from '../terms.js';
+
+import { V3_0_DATATYPES } from './datatypes.js';
 
 /** A Draft term id from any text: `digital.visual` → `draft:digitalVisual`. */
 const draftToken = ((text) => {
@@ -132,6 +136,26 @@ export function assemble(read, matched, line, rootEntityId) {
     // ---- properties ----
     const properties = {};
     const vocabularies = {};
+    const datatypes = {};
+    const datatypeOf = new Map();
+    /** The named datatype for a base and a constraint, made on first use. */
+    const datatypeFor = ((base, constraint, propertyLabel) => {
+        const key = JSON.stringify([base, constraint]);
+        if (datatypeOf.has(key)) return datatypeOf.get(key);
+        const known = V3_0_DATATYPES.find((one) => one.pattern === constraint.pattern);
+        const label = known?.label ?? propertyLabel;
+        const id = draft(label, label, known?.definition ?? `The values ${propertyLabel} may take.`);
+        datatypes[id] = {
+            base,
+            ...(constraint.pattern !== undefined ? { pattern: constraint.pattern } : {}),
+            ...(constraint.minimum !== undefined ? { minimum_value: constraint.minimum } : {}),
+            ...(constraint.maximum !== undefined ? { maximum_value: constraint.maximum } : {}),
+            ...(constraint.format !== undefined ? { json: { format: constraint.format } } : {}),
+        };
+        datatypeOf.set(key, id);
+        decide('datatype', label, known ? `v3.0's pattern, named ${label}` : `${propertyLabel}'s constraint, a datatype named after it`);
+        return id;
+    });
     const propertyHolders = new Set();
     const shapeKey = ((row) => JSON.stringify([row.key, row.value.types, row.value.edge, row.value.values ?? null, row.value.format ?? null, row.value.pattern ?? null]));
     const bySignature = new Map();
@@ -223,10 +247,14 @@ export function assemble(read, matched, line, rootEntityId) {
             return `class:${classId}`;
         });
         const record = { types: [...new Set(types)], ...deprecation(id) };
-        if (row.value.format) record.format = row.value.format;
-        if (row.value.pattern) record.pattern = row.value.pattern;
-        if (row.value.minimum !== undefined) record.minimum_value = row.value.minimum;
-        if (row.value.maximum !== undefined) record.maximum_value = row.value.maximum;
+        const constraint = {
+            pattern: row.value.pattern || undefined, minimum: row.value.minimum, maximum: row.value.maximum, format: row.value.format || undefined,
+        };
+        const base = record.types.find((type) => ['string', 'integer', 'number', 'boolean'].includes(type));
+        if (base && Object.values(constraint).some((value) => value !== undefined)) {
+            const named = `datatype:${datatypeFor(base, constraint, terms[id].label)}`;
+            record.types = record.types.map((type) => (type === base ? named : type));
+        }
         properties[id] = record;
         if (row.value.values) record.vocabulary = vocabularyFor(id, row, `${cls.name}.${row.key}`);
         // A proposed boolean is named as its key is: `isDropFrame` is Is Drop Frame.
@@ -331,6 +359,7 @@ export function assemble(read, matched, line, rootEntityId) {
         classes,
         properties,
         vocabularies,
+        datatypes,
         edges: [],
         rules: [],
     };

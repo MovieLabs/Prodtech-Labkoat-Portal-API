@@ -35,4 +35,5 @@ export const blocks = {
     class: named('class'),
     property: named('property'),
     vocabulary: named('value-set class'),
+    datatype: named('datatype'),
 };

@@ -54,6 +54,7 @@ export function rdfNames(model) {
         classes: Object.fromEntries(Object.keys(raw.classes).map((id) => [id, rdf.className(id)])),
         properties: Object.fromEntries(Object.keys(raw.properties).map((id) => [id, rdf.propertyName(id)])),
         vocabularies: Object.fromEntries(Object.keys(raw.vocabularies).map((id) => [id, rdf.vocabularyName(id)])),
+        datatypes: Object.fromEntries(Object.keys(raw.datatypes).map((id) => [id, rdf.datatypeName(id)])),
         values: Object.fromEntries([...vocabularies.values()].map((vocabulary) => [vocabulary.id,
             Object.fromEntries(vocabulary.values.map((value) => [value.term, value.iri.replace(/^<.*\//, '').replace(/>$/, '')]))])),
     };
@@ -101,6 +102,14 @@ export function rdfView(model, kind, key) {
             facts: [{ label: 'Property', value: `omc:${name}` }],
             derived: { name: rdf.derivedPropertyName(key) },
             snippet: turtle([`omc:${name}`, `omc:${name}UsageShape`, `omc:${name}ValueShape`]),
+        };
+    }
+    if (kind === 'datatype') {
+        const name = rdf.datatypeName(key);
+        return {
+            facts: [{ label: 'Datatype', value: `omc:${name}` }],
+            derived: { name: rdf.derivedDatatypeName(key) },
+            snippet: turtle([`omc:${name}`]),
         };
     }
     if (kind === 'vocabulary') {

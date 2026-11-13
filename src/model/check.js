@@ -96,15 +96,17 @@ export function checkModel(model) {
         inWords(id, `property ${id}`);
         p.types.forEach((type) => {
             const classId = model.classIdOf(type);
+            const named = model.datatypeIdOf(type);
             if (classId && !raw.classes[classId]) add('error', `property ${id}`, `type ${type} is not a class`);
             if (classId && raw.classes[classId]?.mixin) add('error', `property ${id}`, 'a Mixin is taken in, never a type');
-            if (!classId && !DATATYPES.includes(type)) add('error', `property ${id}`, `unknown datatype ${type}`);
+            if (named && !raw.datatypes[named]) add('error', `property ${id}`, `type ${type} is not a datatype of this Line`);
+            if (!classId && !named && !DATATYPES.includes(type)) add('error', `property ${id}`, `unknown datatype ${type}`);
         });
         if (p.types.includes('boolean') && raw.terms[id] && !/^Is\b/.test(raw.terms[id].label)) {
             add('warning', `property ${id}`, `a boolean's name starts with "Is": "${raw.terms[id].label}"`);
         }
         if (p.vocabulary && !raw.vocabularies[p.vocabulary]) add('error', `property ${id}`, `vocabulary ${p.vocabulary} is missing`);
-        if (p.vocabulary && p.types.some((type) => type !== 'string')) add('error', `property ${id}`, 'a vocabulary value is a string');
+        if (p.vocabulary && model.valueTypes(id).some((one) => one.base !== 'string')) add('error', `property ${id}`, 'a vocabulary value is a string');
         // A property holds a relationship to Entities, a structured value, or a value: never two of them.
         const classes = model.classTypes(id);
         const datatypes = p.types.filter((type) => !model.classIdOf(type));
@@ -112,13 +114,23 @@ export function checkModel(model) {
         if (classes.some(model.isEntity) && classes.some((classId) => raw.classes[classId] && !model.isEntity(classId))) {
             add('error', `property ${id}`, 'holds both Entities and Utility classes: a relationship to an Entity, or a structured value, not both');
         }
-        if ((p.pattern || p.format) && !p.types.includes('string')) add('error', `property ${id}`, 'a pattern or a format is for a string');
         const used = Object.values(raw.classes).some((c) => c.properties.some((row) => row.property === id));
         if (!used) add('warning', `property ${id}`, `${model.label(id)} is on no class`);
         settled(id, `property ${id}`);
-        if ((p.minimum_value !== undefined || p.maximum_value !== undefined) && !p.types.some((t) => ['integer', 'number'].includes(t))) {
-            add('error', `property ${id}`, 'a value range needs a numeric type');
+    });
+
+    const typed = new Set(Object.values(raw.properties).flatMap((p) => p.types.map(model.datatypeIdOf).filter(Boolean)));
+    Object.entries(raw.datatypes).forEach(([id, d]) => {
+        needTerm(id, `datatype ${id}`);
+        inWords(id, `datatype ${id}`);
+        if (d.pattern !== undefined && d.base !== 'string') add('error', `datatype ${id}`, 'a pattern is for a string');
+        const ranged = d.minimum_value !== undefined || d.maximum_value !== undefined;
+        if (ranged && !['integer', 'number'].includes(d.base)) add('error', `datatype ${id}`, 'a value range needs an integer or a number');
+        if (d.minimum_value !== undefined && d.maximum_value !== undefined && d.minimum_value > d.maximum_value) {
+            add('error', `datatype ${id}`, `its least value ${d.minimum_value} is above its most, ${d.maximum_value}`);
         }
+        if (!typed.has(id)) add('warning', `datatype ${id}`, `${model.label(id)} is the type of no property`);
+        settled(id, `datatype ${id}`);
     });
 
     Object.entries(raw.vocabularies).forEach(([id, vocabulary]) => {

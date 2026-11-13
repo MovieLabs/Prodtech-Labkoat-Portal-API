@@ -264,7 +264,9 @@ export function modelStore({ records, vocabTerms }) {
             const { raw } = await this.modelJson(line);
             const model = openModel(raw);
             if (!kind) return serialization.names(model);
-            const section = { class: 'classes', property: 'properties', vocabulary: 'vocabularies' }[kind];
+            const section = {
+                class: 'classes', property: 'properties', vocabulary: 'vocabularies', datatype: 'datatypes',
+            }[kind];
             if (kind !== 'line' && !raw[section]?.[key]) throw new ValidationError([`No ${kind} ${key} in Line ${line}`]);
             return serialization.view(model, kind, key);
         },

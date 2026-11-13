@@ -60,6 +60,8 @@ const withMixin = ((from) => {
 });
 const cases = readJson('./fixtures/slice.cases.json');
 const model = openModel(raw);
+/** The slice's generated schema; made by the JSON serialization below. */
+const sliceSchemaOf = ((m) => genJsonSchema(m));
 const json = openJson(model);
 const rdf = openRdf(model);
 
@@ -113,6 +115,18 @@ ok('names: every class, property and value has one in each serialization', SERIA
     const names = one.names(model);
     return Object.keys(raw.classes).every((id) => names.classes[id]) && Object.keys(raw.properties).every((id) => names.properties[id]);
 }));
+
+// ---- named datatypes, in each serialization ----
+
+const lodSchema = JSON.stringify(sliceSchemaOf(model));
+ok('JSON writes a named datatype where it is used: its base, narrowed', lodSchema.includes('"type":["integer","null"],"minimum":1,"maximum":100'));
+const lodTurtle = SERIALIZATIONS.find((one) => one.name === 'rdf').view(model, 'datatype', 'draft:levelOfDetailRange').snippet.text;
+ok('RDF declares a named datatype as an OWL 2 restriction of its base', /rdf:type rdfs:Datatype/.test(lodTurtle) && /owl:onDatatype xsd:integer/.test(lodTurtle)
+&& /xsd:minInclusive 1/.test(lodTurtle));
+ok('the docs name a named datatype in the Type column', SERIALIZATIONS.find((one) => one.name === 'docs').view(model, 'property', 'mlv:c-0003f5').snippet.text.includes('*Level of Detail Range*'));
+ok('a union of datatypes is allowed', !checkModel(openModel({
+    ...raw, properties: { ...raw.properties, 'mlv:c-0003e4': { ...raw.properties['mlv:c-0003e4'], types: ['string', 'datatype:draft:levelOfDetailRange'] } },
+})).some((one) => one.severity === 'error'));
 
 // ---- the documents' attributes tables ----
 
@@ -187,13 +201,19 @@ refuses('a property holding both a class and a datatype', (m) => {
 refuses('a property holding both an Entity and a Utility class', (m) => {
     m.properties['mlv:c-000035'].types = ['class:mlv:c-000035', 'class:mlv:c-000020'];
 }, /both Entities and Utility classes/);
-refuses('a pattern on a number', (m) => {
-    m.properties['mlv:c-0003e4'].types = ['number'];
-    m.properties['mlv:c-0003e4'].pattern = '^1';
-}, /pattern or a format is for a string/);
-refuses('a value range on a string property', (m) => {
-    m.properties['mlv:c-0003e4'].maximum_value = 10;
-}, /needs a numeric type/);
+refuses('a pattern on a datatype narrowing a number', (m) => {
+    m.datatypes['draft:levelOfDetailRange'].pattern = '^1';
+}, /a pattern is for a string/);
+refuses('a range on a datatype narrowing a string', (m) => {
+    m.datatypes['draft:levelOfDetailRange'] = { base: 'string', maximum_value: 10 };
+}, /needs an integer or a number/);
+refuses('a property naming a datatype the Line does not have', (m) => {
+    m.properties['mlv:c-0003e4'].types = ['datatype:draft:nowhere'];
+}, /not a datatype of this Line/);
+refuses('a vocabulary on a property whose datatype narrows a number', (m) => {
+    const withValues = Object.keys(m.properties).find((id) => m.properties[id].vocabulary);
+    m.properties[withValues].types = ['datatype:draft:levelOfDetailRange'];
+}, /a vocabulary value is a string/);
 refuses('a Mixin with a parent', (m) => {
     Object.assign(m, withMixin(m));
     m.classes['draft:assetVersion'].is_a = 'mlv:c-000034';

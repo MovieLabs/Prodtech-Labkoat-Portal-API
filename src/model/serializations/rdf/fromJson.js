@@ -57,9 +57,10 @@ export function jsonToRdf(model, document) {
         if (listed) return listed.iri;
         // A value outside a vocabulary is written as text, so the list's shape reports it.
         // A string value of a property that takes strings among other types is a string.
-        const type = typeof value === 'string' && p.types.includes('string')
+        const bases = model.valueTypes(propertyId).map((one) => one.base);
+        const type = typeof value === 'string' && bases.includes('string')
             ? 'string'
-            : p.types.find((t) => !model.classIdOf(t) && t !== 'any');
+            : bases.find((one) => one && one !== 'any');
         if (typeof value === 'number' && Number.isInteger(value) && (type === 'integer' || !type)) return `"${value}"^^xsd:integer`;
         if (typeof value === 'number' && (type === 'number' || type === 'integer' || !type)) return `"${value}"^^xsd:decimal`;
         if (typeof value === 'boolean') return `"${value}"^^xsd:boolean`;

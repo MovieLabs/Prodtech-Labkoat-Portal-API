@@ -66,6 +66,19 @@ export const blocks = {
             properties: { name: { ...NAME, title: 'Key override', description: 'Overrides the JSON key. Listed by the JSON check.' } },
         },
     },
+    datatype: {
+        schema: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+                format: {
+                    type: 'string',
+                    title: 'Format',
+                    description: 'The JSON Schema format the value is also checked by: date, date-time, duration, uri, email.',
+                },
+            },
+        },
+    },
     value: {
         schema: {
             type: 'object',

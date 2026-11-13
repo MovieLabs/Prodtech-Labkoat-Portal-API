@@ -72,7 +72,7 @@ export function declarations(model) {
             properties.set(name, {
                 name, object: false, labels: new Set(), definitions: new Set(), domains: new Set(), ranges: new Set(),
                 datatypes: new Set(), subPropertyOf: null, inverseOf: new Set(), vocabulary: null, minimum: undefined,
-                maximum: undefined, deprecated: false, ids: new Set(), edgeTargets: new Set(), generic: false,
+                maximum: undefined, deprecated: false, ids: new Set(), edgeTargets: new Set(), generic: false, patterns: new Set(), named: new Set(),
             });
         }
         return properties.get(name);
@@ -91,9 +91,16 @@ export function declarations(model) {
             one.ranges.add(omc(vocabularies.get(p.vocabulary).name));
             one.vocabulary = vocabularies.get(p.vocabulary);
         }
-        p.types.filter((type) => !model.classIdOf(type) && XSD[type]).forEach((type) => one.datatypes.add(XSD[type]));
-        one.minimum = p.minimum_value;
-        one.maximum = p.maximum_value;
+        // A named datatype is its base in the data; its pattern and range are what the shapes check.
+        model.valueTypes(id).forEach(({ base, datatype }) => {
+            if (XSD[base]) one.datatypes.add(XSD[base]);
+            const d = datatype && model.datatype(datatype);
+            if (!d) return;
+            one.named.add(omc(rdf.datatypeName(datatype)));
+            if (d.pattern !== undefined) one.patterns.add(d.pattern);
+            if (d.minimum_value !== undefined) one.minimum = d.minimum_value;
+            if (d.maximum_value !== undefined) one.maximum = d.maximum_value;
+        });
         one.deprecated ||= Boolean(p.deprecated);
         one.entityRange = classes.some((classId) => model.isEntity(classId));
     });
@@ -170,7 +177,9 @@ const sorted = ((set) => [...set].sort());
  */
 export function genOntology(model) {
     const { raw } = model;
-    const { classIri, vocabularies, properties, omc } = declarations(model);
+    const {
+        classIri, vocabularies, properties, omc, rdf,
+    } = declarations(model);
     const out = [
         '# GENERATED from model.json. Do not edit.',
         prefixes(model),
@@ -194,6 +203,22 @@ export function genOntology(model) {
             ['rdfs:isDefinedBy', `<${raw.line.rdf.ontology}>`],
         ]));
     });
+    // A named datatype: its base, narrowed by its pattern and range (OWL 2 datatype restrictions).
+    Object.entries(raw.datatypes).forEach(([id, d]) => {
+        const facets = [
+            d.pattern !== undefined && `[ xsd:pattern ${str(d.pattern)} ]`,
+            d.minimum_value !== undefined && `[ xsd:minInclusive ${d.minimum_value} ]`,
+            d.maximum_value !== undefined && `[ xsd:maxInclusive ${d.maximum_value} ]`,
+        ].filter(Boolean);
+        out.push(block(omc(rdf.datatypeName(id)), [
+            ['rdf:type', 'rdfs:Datatype'],
+            ['owl:onDatatype', XSD[d.base]],
+            facets.length && ['owl:withRestrictions', list(facets)],
+            ['rdfs:label', lit(model.label(id))],
+            model.term(id)?.definition && ['skos:definition', lit(model.term(id).definition)],
+            d.deprecated && ['owl:deprecated', 'true'],
+        ]));
+    });
     if (vocabularies.size) {
         out.push(block(omc('VocabularyTerm'), [
             ['rdf:type', 'owl:Class'],
@@ -207,7 +232,7 @@ export function genOntology(model) {
     [...properties.values()].sort((a, b) => a.name.localeCompare(b.name)).forEach((one) => {
         // A datatype property's range: its datatype, or the union of several (OWL 2 DataUnionOf).
         let range = null;
-        if (!one.object && one.datatypes.size === 1) range = sorted(one.datatypes)[0];
+        if (!one.object && one.datatypes.size === 1) range = one.named.size === 1 ? sorted(one.named)[0] : sorted(one.datatypes)[0];
         if (!one.object && one.datatypes.size > 1) range = `[ rdf:type rdfs:Datatype ; owl:unionOf ${list(sorted(one.datatypes))} ]`;
         out.push(block(omc(one.name), [
             ['rdf:type', one.object ? 'owl:ObjectProperty' : 'owl:DatatypeProperty'],
@@ -287,6 +312,7 @@ export function genShapes(model) {
         } else if (!one.object && one.datatypes.size > 1) {
             value.push(['sh:or', list(sorted(one.datatypes).map((iri) => `[ sh:datatype ${iri} ]`))]);
         }
+        if (one.patterns.size === 1) value.push(['sh:pattern', str(sorted(one.patterns)[0])]);
         if (one.minimum !== undefined) value.push(['sh:minInclusive', one.minimum]);
         if (one.maximum !== undefined) value.push(['sh:maxInclusive', one.maximum]);
         const shapes = [`[ ${value.map(([k, v]) => `${k} ${v}`).join(' ; ')} ]`];
