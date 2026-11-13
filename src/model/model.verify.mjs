@@ -19,7 +19,6 @@ import addFormats from 'ajv-formats';
 import { checkModel } from './check.js';
 import { formatSchema } from './format.js';
 import { openModel } from './openModel.js';
-import { termEntry } from './terms.js';
 import { assemble } from './seed/assemble.js';
 import { matchTerms } from './seed/matchTerms.js';
 import { readSchema } from './seed/readSchema.js';
@@ -33,6 +32,7 @@ import { checkTurtle } from './serializations/rdf/checkTurtle.js';
 import {
     genOntology, genShapes, jsonToRdf, openRdf,
 } from './serializations/rdf/index.js';
+import { termEntry } from './terms.js';
 
 let checked = 0;
 
@@ -202,6 +202,18 @@ refuses('a Type field under another', (m) => {
 refuses('two Subclasses given one Type value', (m) => {
     m.classes['mlv:c-00003D'].json.name = 'audio';
 }, /names both/, 'json');
+{
+    const clashing = structuredClone(raw);
+    clashing.classes['mlv:c-00003D'].json.name = 'audio';
+    const found = checkModel(openModel(clashing)).find((f) => /names both/.test(f.message) && f.where.startsWith('Type values'));
+    ok('a Type value clash names the two classes given it', found?.message === 'digital.audio names both mlv:c-000043 and mlv:c-00003D');
+    const looped = structuredClone(raw);
+    looped.classes['mlv:c-000043'].is_a = 'mlv:c-00003D';
+    looped.classes['mlv:c-00003D'].is_a = 'mlv:c-000043';
+    looped.classes['mlv:c-0003ef'].is_a = 'mlv:c-000043';
+    const inCycle = checkModel(openModel(looped)).filter((f) => f.message === 'is its own ancestor').map((f) => f.where).sort();
+    ok('each class in a cycle is its own ancestor, and one that only leads into it is not', inCycle.join() === 'class mlv:c-00003D,class mlv:c-000043');
+}
 refuses('a property holding both a class and a datatype', (m) => {
     m.properties['mlv:c-000035'].types = ['class:mlv:c-000035', 'string'];
 }, /holds both classes and datatypes/);

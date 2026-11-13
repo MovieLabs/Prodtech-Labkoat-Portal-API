@@ -42,7 +42,7 @@ export function checkJson(model) {
             keys.push([json.typeKey(id), `the Type field of ${id}`], [json.bagKey(id), `the properties object of ${id}`]);
             clash(model.subclassOnlyRows(id).filter((row) => raw.properties[row.property])
                 .map((row) => [json.jsonKey(row.property), row.property]), `JSON keys of ${json.bagKey(id)} on ${id}`);
-            clash(json.typeValues(id).map((value, at) => [value, [id, ...model.descendants(id)][at]]), `Type values of ${id}`);
+            clash([id, ...model.descendants(id)].map((one) => [json.typeValue(one), one]), `Type values of ${id}`);
         }
         clash(keys, `JSON keys of ${id}`);
     });

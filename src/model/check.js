@@ -71,11 +71,8 @@ export function checkModel(model) {
         needTerm(id, `class ${id}`);
         inWords(id, `class ${id}`);
         if (c.is_a && !raw.classes[c.is_a]) add('error', `class ${id}`, `is_a ${c.is_a} is not a class`);
-        const chain = model.ancestors(id);
-        const last = chain[chain.length - 1];
-        if (chain.includes(id) || (last && raw.classes[last]?.is_a && chain.includes(raw.classes[last].is_a))) {
-            add('error', `class ${id}`, 'is its own ancestor');
-        }
+        // A class that only leads into a cycle is not reported: each class in the cycle is.
+        if (model.ancestors(id).includes(id)) add('error', `class ${id}`, 'is its own ancestor');
         c.mixins.forEach((mixinId) => {
             if (!raw.classes[mixinId]?.mixin) add('error', `class ${id}`, `takes in ${mixinId}, which is not a Mixin`);
         });

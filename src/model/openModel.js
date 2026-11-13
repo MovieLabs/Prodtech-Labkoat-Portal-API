@@ -13,8 +13,20 @@
 /** The base datatypes a value may be, or a named datatype narrows (all but any). */
 export const DATATYPES = ['string', 'integer', 'number', 'boolean', 'any'];
 
+/** A function of one id, its answers kept: for questions whose answer a model does not change. */
+const keptPerId = ((answer) => {
+    const kept = new Map();
+    return ((id) => {
+        if (!kept.has(id)) kept.set(id, answer(id));
+        return kept.get(id);
+    });
+});
+
 /**
  * Wrap a parsed model.json in the questions asked of the model.
+ *
+ * The class hierarchy is read once, so a model is opened on a model.json whose classes no longer
+ * change; the hierarchy's answers are shared arrays, and callers copy before changing one.
  *
  * @param {object} raw - A model.json, already parsed
  * @returns {object}
@@ -41,9 +53,15 @@ export function openModel(raw) {
     const valueTypes = ((propertyId) => (prop(propertyId)?.types ?? []).filter((type) => !classIdOf(type))
         .map((type) => ({ type, base: baseOf(type), datatype: datatypeIdOf(type) })));
 
+    /** Each class's direct Subclasses, in model order. */
+    const childrenOf = new Map();
+    Object.entries(raw.classes).forEach(([id, c]) => {
+        if (c.is_a && c.is_a !== id) childrenOf.set(c.is_a, [...(childrenOf.get(c.is_a) ?? []), id]);
+    });
+
     // Both stop at a cycle or a missing class, which the model check reports, so a broken model can
     // still be checked.
-    const ancestors = ((classId) => {
+    const ancestors = keptPerId((classId) => {
         const out = [];
         for (let at = cls(classId)?.is_a; at && cls(at) && !out.includes(at); at = cls(at).is_a) out.push(at);
         return out;
@@ -67,12 +85,16 @@ export function openModel(raw) {
     const isIntrinsic = ((propertyId) => classTypes(propertyId).some(isEntity));
     /** Whether a row holds a list of values rather than one. */
     const isList = ((row) => Boolean(row.cardinality));
-    const subclasses = ((classId) => Object.keys(raw.classes).filter((id) => cls(id).is_a === classId && id !== classId));
-    const descendants = ((classId, seen = new Set([classId])) => subclasses(classId).filter((id) => !seen.has(id))
-        .flatMap((id) => {
-            seen.add(id);
-            return [id, ...descendants(id, seen)];
+    const subclasses = ((classId) => childrenOf.get(classId) ?? []);
+    /** Every class beneath one, depth first; a cycle is walked once. */
+    const descendants = keptPerId((classId) => {
+        const seen = new Set([classId]);
+        const walk = ((id) => subclasses(id).filter((one) => !seen.has(one)).flatMap((one) => {
+            seen.add(one);
+            return [one, ...walk(one)];
         }));
+        return walk(classId);
+    });
 
     /**
      * The top of the concrete hierarchy a class sits in: its furthest ancestor (or itself) reached
@@ -93,7 +115,7 @@ export function openModel(raw) {
         ]
         : []));
     /** Every row a class has: inherited first, from the root down, then its own. */
-    const allRows = ((classId) => [...new Set([...ancestors(classId).reverse(), classId])].flatMap(ownRows)
+    const allRows = ((classId) => [...new Set([...ancestors(classId)].reverse().concat(classId))].flatMap(ownRows)
         .map((row) => ({ ...row, inherited: row.from !== classId })));
 
     /** The rows only some of a class's Subclasses have, in class order. */
