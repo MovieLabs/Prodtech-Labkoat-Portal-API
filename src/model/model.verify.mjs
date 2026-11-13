@@ -306,8 +306,9 @@ const presented = ((from) => {
     ok('generalConfig: an Entity\'s group is its subset\'s title or name, its colour a swatch name, its merge key dotted JSON keys',
         JSON.stringify(genGeneralConfig(shown).Asset) === JSON.stringify({ group: 'Asset', color: 'purple.100', mergeKey: ['assetName.fullName'] })
         && JSON.stringify(genGeneralConfig(shown).AssetStructure) === JSON.stringify({ mergeKey: [] }));
-    ok('JSON view: a merge key is shown as JSON writes it', SERIALIZATIONS.find((one) => one.name === 'json').view(shown, 'class', 'mlv:c-000034').facts
-        .some((one) => one.label === 'Merge key' && one.value === 'assetName.fullName'));
+    const viewed = SERIALIZATIONS.find((one) => one.name === 'json').view(shown, 'class', 'mlv:c-000034');
+    ok('JSON view: each part of a merge key is given as JSON writes it, and not again among the facts',
+        JSON.stringify(viewed.paths) === JSON.stringify([{ path: ASSET_NAME_FULL, text: 'assetName.fullName' }]) && !viewed.facts.some((one) => one.label === 'Merge key'));
     const sampleRate = Object.keys(raw.properties).find((id) => json.jsonKey(id) === 'audioSampleRate');
     ok('JSON: a path through a row only Subclasses have goes through the properties object, and resolves back',
         json.keysAlong('mlv:c-000035', [sampleRate]).join('.') === 'assetStructureProperties.audioSampleRate'

@@ -36,7 +36,9 @@ export function jsonNames(model) {
  * @param {object} model - From `openModel`
  * @param {'line'|'class'|'property'|'vocabulary'|'datatype'} kind
  * @param {string} key
- * @returns {{facts: Array<{label: string, value: string}>, derived: object, values?: Array<object>, snippet: {language: string, text: string}|null}}
+ * @returns {{facts: Array<{label: string, value: string}>, derived: object, values?: Array<object>,
+ *   paths?: Array<{path: string[], text: string}>, snippet: {language: string, text: string}|null}} `paths`
+ *   is each row path in a class's block as JSON writes it
  */
 export function jsonView(model, kind, key) {
     const json = openJson(model);
@@ -75,8 +77,6 @@ export function jsonView(model, kind, key) {
         } else {
             facts.push({ label: 'Definition', value: json.className(key) });
             if (model.isEntity(key) && !model.cls(key).abstract) facts.push({ label: 'entityType', value: json.className(key) });
-            const mergeKey = model.cls(key).json?.mergeKey;
-            if (mergeKey) facts.push({ label: 'Merge key', value: mergeKey.map((path) => json.keysAlong(key, path).join('.')).join(', ') });
             if (root === key) {
                 facts.push({ label: 'Type field', value: json.typeKey(key) });
                 facts.push({ label: 'Type values', value: json.typeValues(key).join(', ') });
@@ -86,7 +86,11 @@ export function jsonView(model, kind, key) {
             snippet = def ? text(def) : null;
             if (!def) facts.push({ label: 'Not written', value: model.kindOf(key) === 'mixin' ? 'A Mixin\'s rows are written into each class that takes it in.' : 'No definition: an abstract class.' });
         }
-        return { facts, derived: { name: json.derivedClassName(key) }, snippet };
+        // Each row path in the block, as JSON writes it: the merge key's parts as dotted keys.
+        const paths = (model.cls(key).json?.mergeKey ?? []).map((path) => ({ path, text: json.keysAlong(key, path).join('.') }));
+        return {
+            facts, derived: { name: json.derivedClassName(key) }, paths, snippet,
+        };
     }
 
     if (kind === 'property') {
