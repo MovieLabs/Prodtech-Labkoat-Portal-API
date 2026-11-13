@@ -222,8 +222,8 @@
             "properties": {
               "color": {
                 "type": "string",
-                "pattern": "^[a-z]+\\.(50|[1-9]00)$",
-                "description": "A swatch name, hue and step (blue.200). The fills for each colour mode are the UI's."
+                "pattern": "^[a-z]+\\.[1-9][0-9]*$",
+                "description": "A swatch name, hue and intensity (blue.150). Which swatches there are, and their fills for each colour mode, are the UI's."
               }
             }
           },

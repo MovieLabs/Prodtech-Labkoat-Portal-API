@@ -354,7 +354,8 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   not pass down `is_a`. They are for readers, the docs' sections and a UI's accordions, and change
   nothing a serialization writes. They are keyed by name, not term, as LinkML's are.
 - **An Entity's `presentation` is how a UI draws it**, today its colour as a swatch name
-  (`blue.200`). The fills are the Portal's (`style/entitySwatches.js`); no serialization reads it.
+  (`blue.150`): a hue and an intensity. Which swatches there are, and their fills, are the Portal's
+  (`style/entitySwatches.js`); no serialization reads it.
 - **An Entity's merge key is a JSON setting** (`json.mergeKey`): each part a row path
   (`$defs/rowPath`, property ids) to a value. `genGeneralConfig` writes it as dotted JSON keys, with
   each Entity's group (its lowest-ranked subset's title) and colour: the facts omc-util's
