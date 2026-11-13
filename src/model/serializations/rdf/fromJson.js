@@ -15,9 +15,8 @@
 
 import { openJson } from '../json/openJson.js';
 
-import { declarations } from './ontology.js';
+import { XSD, declarations } from './ontology.js';
 
-const XSD = { string: 'xsd:string', integer: 'xsd:integer', number: 'xsd:decimal', boolean: 'xsd:boolean', date: 'xsd:date', dateTime: 'xsd:dateTime', uri: 'xsd:anyURI' };
 const esc = ((text) => String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r'));
 
 /** The subject for an identifier list, or null. */

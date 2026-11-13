@@ -29,9 +29,8 @@ import { SERIALIZATIONS } from './serializations/index.js';
 import { genJsonSchema, genSubclassTable, openJson } from './serializations/json/index.js';
 import { parity } from './serializations/json/parity.js';
 import { checkTurtle } from './serializations/rdf/checkTurtle.js';
-import {
-    genOntology, genShapes, jsonToRdf, openRdf,
-} from './serializations/rdf/index.js';
+import { jsonToRdf } from './serializations/rdf/fromJson.js';
+import { genOntology, genShapes, openRdf } from './serializations/rdf/index.js';
 import { termEntry } from './terms.js';
 
 let checked = 0;
@@ -382,6 +381,21 @@ ok('a Subclass is a class, and RDF declares no Type property',
     sliceOntology.includes('omc:DigitalAudio\n') && !/assetStructureType/i.test(sliceOntology));
 ok('a Subclass-only property used elsewhere is a warning, not a violation',
     /omc:hasAudioSampleRateUsageShape[^.]*sh:severity sh:Warning/s.test(sliceShapes));
+{
+    const optional = structuredClone(raw);
+    Object.assign(optional.classes['mlv:c-000034'].properties.find((row) => row.property === 'draft:assetName'), { required: false, cardinality: { minItems: 2, maxItems: null } });
+    const shapes = genShapes(openModel(optional));
+    ok('an optional list holding at least two when given is, in SHACL, none or at least two',
+        shapes.includes('sh:or ( [ sh:property [ sh:path omc:hasAssetName ; sh:maxCount 0 ] ] [ sh:property [ sh:path omc:hasAssetName ; sh:minCount 2 ] ] )')
+        && !checkTurtle(genOntology(openModel(optional)), shapes, raw.line.rdf.namespace).problems.length);
+}
+{
+    const rdfModel = openModel(raw);
+    const viewOf = ((kind, key) => SERIALIZATIONS.find((one) => one.name === 'rdf').view(rdfModel, kind, key).snippet?.text ?? '');
+    ok('a class\'s RDF view is its declaration and its own shapes, picked by the record they are about',
+        viewOf('class', 'mlv:c-000034').startsWith('omc:Asset\n') && viewOf('class', 'mlv:c-000034').includes('omc:AssetShape\n'));
+    ok('the Line\'s RDF view opens with the prefixes', viewOf('line', raw.line.id).startsWith('@prefix omc:'));
+}
 ok('an edge verb is a property beneath the generic verb, inverse of the intrinsic end',
     /omc:forAsset\n[^.]*rdfs:subPropertyOf omc:for[^.]*owl:inverseOf omc:hasAssetStructure/s.test(sliceOntology));
 cases.filter((one) => one.instance && one.expect.json === 'valid').forEach((one) => {

@@ -7,8 +7,6 @@
 
 import { docsNames, docsView } from './view.js';
 
-export { openDocs } from './openDocs.js';
-
 export const docs = {
     name: 'docs', label: 'Docs', blocks: {}, check: (() => []), names: docsNames, view: docsView,
 };

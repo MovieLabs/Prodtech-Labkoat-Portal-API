@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url';
 
 import { openModel } from '../../src/model/openModel.js';
 import { checkTurtle } from '../../src/model/serializations/rdf/checkTurtle.js';
-import { genOntology, genShapes, jsonToRdf } from '../../src/model/serializations/rdf/index.js';
+import { jsonToRdf } from '../../src/model/serializations/rdf/fromJson.js';
+import { genOntology, genShapes } from '../../src/model/serializations/rdf/index.js';
 import { rdfParity, readOntology } from '../../src/model/serializations/rdf/parity.js';
 
 const [modelFile, omcJson, buildRdf, outArg] = process.argv.slice(2);

@@ -15,9 +15,12 @@
  *   beneath it (`omc:hasNarrativeScene`). An intrinsic end is the intrinsic property itself. The two
  *   ends of an edge are each other's `owl:inverseOf`, stated both ways.
  * - **Shapes.** A usage shape per property: where it may be used and what it points at, an untyped
- *   reference passing (decision 6). A shape per class for cardinality and, where closed, for keys it
- *   does not have. The Subclass table: a generic class is advice, and a property not allowed on the
- *   Subclass a thing is typed with is a warning.
+ *   reference passing. A shape per class for cardinality and, where closed, for keys it does not
+ *   have. The Subclass table: a generic class is advice, and a property not allowed on the Subclass a
+ *   thing is typed with is a warning.
+ *
+ * Each file is a list of parts, each block knowing its subject and the records it is about
+ * (`about`), so an editor shows one record's Turtle without reading it back out of the file.
  *
  * @module model/serializations/rdf/ontology
  */
@@ -26,16 +29,34 @@ import { openJson } from '../json/openJson.js';
 
 import { openRdf } from './openRdf.js';
 
-const XSD = {
-    string: 'xsd:string', integer: 'xsd:integer', number: 'xsd:decimal', boolean: 'xsd:boolean',
-    date: 'xsd:date', dateTime: 'xsd:dateTime', uri: 'xsd:anyURI', any: null,
+/** The XSD datatype each base datatype is in RDF; `any` has none. */
+export const XSD = {
+    string: 'xsd:string', integer: 'xsd:integer', number: 'xsd:decimal', boolean: 'xsd:boolean', any: null,
 };
 
 /** A plain literal in English, whitespace collapsed. */
-export const lit = ((text) => `"${String(text ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\s+/g, ' ').trim()}"@en`);
+const lit = ((text) => `"${String(text ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\s+/g, ' ').trim()}"@en`);
 const str = ((text) => `"${String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`);
-const block = ((subject, pairs) => `${subject}\n${pairs.filter(Boolean).map(([p, o]) => `  ${p} ${o}`).join(' ;\n')} .\n`);
 const list = ((items) => `( ${items.join(' ')} )`);
+
+/** How a part names a record it is about: `class|mlv:c-000034`. */
+export const aboutKey = ((kind, key) => `${kind}|${key}`);
+
+/**
+ * One Turtle block: its subject, the records it is about, and its text.
+ *
+ * @param {string} subject
+ * @param {Array<[string, string]|false|null|undefined>} pairs - Predicate and object; falsy ones are left out
+ * @param {string[]} [about] - From `aboutKey`
+ * @returns {{subject: string, about: string[], text: string}}
+ */
+const block = ((subject, pairs, about = []) => ({
+    subject, about, text: `${subject}\n${pairs.filter(Boolean).map(([p, o]) => `  ${p} ${o}`).join(' ;\n')} .\n`,
+}));
+/** A part that is only text: a comment, the prefixes. */
+const textPart = ((words, about = []) => ({ subject: null, about, text: words }));
+/** A file from its parts. */
+const fileOf = ((parts) => parts.map((part) => part.text).join('\n'));
 
 /**
  * What both files are built from: every declaration, with each name decided once.
@@ -60,7 +81,9 @@ export function declarations(model) {
             let local = rdf.valueName(id, value);
             for (let n = 2; used.has(local); n += 1) local = `${rdf.valueName(id, value)}${n}`;
             used.add(local);
-            return { ...value, notation: json.valueName(id, value), iri: `<${base}/${local}>` };
+            return {
+                ...value, local, notation: json.valueName(id, value), iri: `<${base}/${local}>`,
+            };
         });
         vocabularies.set(id, { id, name, scheme: `<${base}>`, values, strictness: vocabulary.strictness });
     });
@@ -73,6 +96,7 @@ export function declarations(model) {
                 name, object: false, labels: new Set(), definitions: new Set(), domains: new Set(), ranges: new Set(),
                 datatypes: new Set(), subPropertyOf: null, inverseOf: new Set(), vocabulary: null, minimum: undefined,
                 maximum: undefined, deprecated: false, ids: new Set(), edgeTargets: new Set(), generic: false, patterns: new Set(), named: new Set(),
+                plain: false,
             });
         }
         return properties.get(name);
@@ -94,6 +118,7 @@ export function declarations(model) {
         // A named datatype is its base in the data; its pattern and range are what the shapes check.
         model.valueTypes(id).forEach(({ base, datatype }) => {
             if (XSD[base]) one.datatypes.add(XSD[base]);
+            one.plain ||= !datatype;
             const d = datatype && model.datatype(datatype);
             if (!d) return;
             one.named.add(omc(rdf.datatypeName(datatype)));
@@ -127,7 +152,7 @@ export function declarations(model) {
         const other = edge.forward === end ? edge.reverse : edge.forward;
         if (other?.rdf) {
             const otherName = endName(other);
-            if (otherName !== name) one.inverseOf.add(omc(otherName));
+            if (otherName !== name) one.inverseOf.add(otherName);
             if (end.placement === 'edges' && other.placement === 'edges') {
                 if (!verbPairs.has(end.verb)) verbPairs.set(end.verb, new Set());
                 verbPairs.get(end.verb).add(other.verb);
@@ -136,13 +161,10 @@ export function declarations(model) {
     });
     // A verb whose edges all reverse to one verb is its inverse.
     verbPairs.forEach((others, verb) => {
-        if (others.size === 1 && !others.has(verb)) property(verb).inverseOf.add(omc([...others][0]));
+        if (others.size === 1 && !others.has(verb)) property(verb).inverseOf.add([...others][0]);
     });
     // Inverses are stated both ways.
-    properties.forEach((one) => one.inverseOf.forEach((iri) => {
-        const other = properties.get(iri.slice(4));
-        if (other) other.inverseOf.add(omc(one.name));
-    }));
+    properties.forEach((one) => one.inverseOf.forEach((name) => properties.get(name)?.inverseOf.add(one.name)));
 
     return {
         omc, classIri, vocabularies, properties, rdf,
@@ -156,7 +178,7 @@ export function declarations(model) {
  * @param {string[]} [extra]
  * @returns {string}
  */
-const prefixes = ((model, extra = []) => [
+export const prefixes = ((model, extra = []) => [
     `@prefix omc:  <${model.raw.line.rdf.namespace}> .`,
     '@prefix owl:  <http://www.w3.org/2002/07/owl#> .',
     '@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .',
@@ -168,29 +190,33 @@ const prefixes = ((model, extra = []) => [
 ].join('\n'));
 
 const sorted = ((set) => [...set].sort());
+/** The records a declared property is about: each model property written as it. */
+const propertyAbout = ((one) => [...one.ids].map((id) => aboutKey('property', id)));
 
 /**
- * The ontology.
+ * The ontology, as parts.
  *
  * @param {object} model - From `openModel`
- * @returns {string} Turtle
+ * @param {object} [declared] - From `declarations`, when the caller has it
+ * @returns {Array<{subject: string|null, about: string[], text: string}>}
  */
-export function genOntology(model) {
+export function ontologyParts(model, declared = declarations(model)) {
     const { raw } = model;
     const {
         classIri, vocabularies, properties, omc, rdf,
-    } = declarations(model);
+    } = declared;
+    const line = [aboutKey('line', raw.line.id)];
     const out = [
-        '# GENERATED from model.json. Do not edit.',
-        prefixes(model),
-        '',
+        textPart('# GENERATED from model.json. Do not edit.'),
+        textPart(prefixes(model), line),
+        textPart(''),
         block(`<${raw.line.rdf.ontology}>`, [
             ['rdf:type', 'owl:Ontology'],
             ['rdfs:label', lit(`Ontology for Media Creation ${raw.line.label}`)],
             ['owl:versionIRI', `<${raw.line.rdf.versionIRI}>`],
             ['owl:versionInfo', str(raw.line.rdf.versionInfo)],
-        ]),
-        '# --- classes ---',
+        ], line),
+        textPart('# --- classes ---'),
     ];
     Object.entries(raw.classes).forEach(([id, c]) => {
         if (model.kindOf(id) === 'mixin') return;
@@ -201,7 +227,7 @@ export function genOntology(model) {
             model.term(id).definition && ['skos:definition', lit(model.term(id).definition)],
             c.deprecated && ['owl:deprecated', 'true'],
             ['rdfs:isDefinedBy', `<${raw.line.rdf.ontology}>`],
-        ]));
+        ], [aboutKey('class', id)]));
     });
     // A named datatype: its base, narrowed by its pattern and range (OWL 2 datatype restrictions).
     Object.entries(raw.datatypes).forEach(([id, d]) => {
@@ -217,7 +243,7 @@ export function genOntology(model) {
             ['rdfs:label', lit(model.label(id))],
             model.term(id)?.definition && ['skos:definition', lit(model.term(id).definition)],
             d.deprecated && ['owl:deprecated', 'true'],
-        ]));
+        ], [aboutKey('datatype', id)]));
     });
     if (vocabularies.size) {
         out.push(block(omc('VocabularyTerm'), [
@@ -228,11 +254,12 @@ export function genOntology(model) {
         ]));
     }
 
-    out.push('# --- properties ---');
+    out.push(textPart('# --- properties ---'));
     [...properties.values()].sort((a, b) => a.name.localeCompare(b.name)).forEach((one) => {
-        // A datatype property's range: its datatype, or the union of several (OWL 2 DataUnionOf).
+        // A datatype property's range: its datatype, or the union of several (OWL 2 DataUnionOf). A
+        // named datatype is the range only where it is all the property holds.
         let range = null;
-        if (!one.object && one.datatypes.size === 1) range = one.named.size === 1 ? sorted(one.named)[0] : sorted(one.datatypes)[0];
+        if (!one.object && one.datatypes.size === 1) range = one.named.size === 1 && !one.plain ? sorted(one.named)[0] : sorted(one.datatypes)[0];
         if (!one.object && one.datatypes.size > 1) range = `[ rdf:type rdfs:Datatype ; owl:unionOf ${list(sorted(one.datatypes))} ]`;
         out.push(block(omc(one.name), [
             ['rdf:type', one.object ? 'owl:ObjectProperty' : 'owl:DatatypeProperty'],
@@ -242,23 +269,24 @@ export function genOntology(model) {
             range && ['rdfs:range', range],
             ['rdfs:label', lit(sorted(one.labels)[0] ?? one.name)],
             one.definitions.size && ['skos:definition', lit(sorted(one.definitions)[0])],
-            one.inverseOf.size && ['owl:inverseOf', sorted(one.inverseOf).join(', ')],
+            one.inverseOf.size && ['owl:inverseOf', sorted(one.inverseOf).map(omc).join(', ')],
             one.deprecated && ['owl:deprecated', 'true'],
-        ]));
+        ], propertyAbout(one)));
     });
 
-    out.push('# --- controlled vocabularies ---');
+    out.push(textPart('# --- controlled vocabularies ---'));
     vocabularies.forEach((vocabulary) => {
+        const about = [aboutKey('vocabulary', vocabulary.id)];
         out.push(block(omc(vocabulary.name), [
             ['rdf:type', 'owl:Class'],
             ['rdfs:subClassOf', omc('VocabularyTerm')],
             ['rdfs:label', lit(model.label(vocabulary.id))],
-        ]));
+        ], about));
         out.push(block(vocabulary.scheme, [
             ['rdf:type', 'skos:ConceptScheme'],
             ['rdfs:label', lit(model.label(vocabulary.id))],
             model.term(vocabulary.id).definition && ['skos:definition', lit(model.term(vocabulary.id).definition)],
-        ]));
+        ], about));
         vocabulary.values.forEach((value) => {
             const broader = value.broader && vocabulary.values.find((other) => other.term === value.broader);
             out.push(block(value.iri, [
@@ -268,28 +296,37 @@ export function genOntology(model) {
                 ['skos:prefLabel', lit(model.label(value.term))],
                 model.term(value.term)?.definition && ['skos:definition', lit(model.term(value.term).definition)],
                 broader && ['skos:broader', broader.iri],
-            ]));
+            ], about));
         });
     });
-    return out.join('\n');
+    return out;
 }
 
 /**
- * The SHACL shapes.
+ * The ontology.
  *
  * @param {object} model - From `openModel`
  * @returns {string} Turtle
  */
-export function genShapes(model) {
+export const genOntology = ((model) => fileOf(ontologyParts(model)));
+
+/**
+ * The SHACL shapes, as parts.
+ *
+ * @param {object} model - From `openModel`
+ * @param {object} [declared] - From `declarations`, when the caller has it
+ * @returns {Array<{subject: string|null, about: string[], text: string}>}
+ */
+export function shapeParts(model, declared = declarations(model)) {
     const { raw } = model;
     const {
         classIri, properties, omc, rdf,
-    } = declarations(model);
+    } = declared;
     const out = [
-        '# GENERATED from model.json. Do not edit.',
-        '# Validate with the ontology loaded alongside the data and no inference first.',
-        prefixes(model, ['@prefix sh:   <http://www.w3.org/ns/shacl#> .']),
-        '',
+        textPart('# GENERATED from model.json. Do not edit.'),
+        textPart('# Validate with the ontology loaded alongside the data and no inference first.'),
+        textPart(prefixes(model, ['@prefix sh:   <http://www.w3.org/ns/shacl#> .'])),
+        textPart(''),
     ];
     /** A class, or any of several, as a SHACL constraint. */
     const anyClass = ((iris) => (iris.length === 1 ? ['sh:class', iris[0]] : ['sh:or', list(iris.map((iri) => `[ sh:class ${iri} ]`))]));
@@ -298,7 +335,7 @@ export function genShapes(model) {
     const subclassOnlyIds = new Set(Object.keys(raw.classes).filter((id) => model.inHierarchy(id) && model.hierarchyRoot(id) === id)
         .flatMap((id) => model.subclassOnlyRows(id).map((row) => row.property)));
 
-    out.push('# --- where each property may be used, and what it points at ---');
+    out.push(textPart('# --- where each property may be used, and what it points at ---'));
     [...properties.values()].filter((one) => !one.generic).sort((a, b) => a.name.localeCompare(b.name)).forEach((one) => {
         const path = omc(one.name);
         const value = [['sh:path', path]];
@@ -333,7 +370,7 @@ export function genShapes(model) {
                 anyClass(domains),
                 subclassOnly && ['sh:severity', 'sh:Warning'],
                 ['sh:message', lit(`${path} is used on something it is not for`)],
-            ]));
+            ], propertyAbout(one)));
         }
         // What it points at.
         out.push(block(omc(`${one.name}ValueShape`), [
@@ -341,7 +378,7 @@ export function genShapes(model) {
             ['sh:targetSubjectsOf', path],
             ...shapes.map((shape) => ['sh:property', shape]),
             one.deprecated && ['sh:deprecated', 'true'],
-        ]));
+        ], propertyAbout(one)));
     });
 
     // The RDF names of the edges a class holds, here or above, so a closed shape lets them through.
@@ -356,7 +393,7 @@ export function genShapes(model) {
         ...heldEdges(classId),
     ])]);
 
-    out.push('# --- cardinality, and the keys a closed class does not have ---');
+    out.push(textPart('# --- cardinality, and the keys a closed class does not have ---'));
     Object.entries(raw.classes).forEach(([id, c]) => {
         if (model.kindOf(id) === 'mixin') return;
         // A required property has at least one value, a list at least its minItems; one with no
@@ -372,19 +409,26 @@ export function genShapes(model) {
                 if (most !== null) parts.push(`sh:maxCount ${most}`);
                 return `[ ${parts.join(' ; ')} ]`;
             });
+        // An optional list holding at least n when it is given: none, or n or more.
+        const leastWhenGiven = model.ownRows(id).filter((row) => !row.required && (row.cardinality?.minItems ?? 0) > 1)
+            .map((row) => {
+                const path = `omc:${rdf.propertyName(row.property)}`;
+                return ['sh:or', list([`[ sh:property [ sh:path ${path} ; sh:maxCount 0 ] ]`, `[ sh:property [ sh:path ${path} ; sh:minCount ${row.cardinality.minItems} ] ]`])];
+            });
         // A closed class with Subclasses is checked by the Subclass table below.
         const closed = c.closed && !model.inHierarchy(id);
-        if (!counts.length && !closed) return;
+        if (!counts.length && !leastWhenGiven.length && !closed) return;
         out.push(block(omc(`${rdf.className(id)}Shape`), [
             ['rdf:type', 'sh:NodeShape'],
             ['sh:targetClass', classIri(id)],
             ...counts.map((shape) => ['sh:property', shape]),
+            ...leastWhenGiven,
             closed && ['sh:closed', 'true'],
             closed && ['sh:ignoredProperties', list(['rdf:type', ...allowedOn(id, model.allRows(id))])],
-        ]));
+        ], [aboutKey('class', id)]));
     });
 
-    out.push('# --- the Subclass table ---');
+    out.push(textPart('# --- the Subclass table ---'));
     model.subclassTable().filter((entry) => entry.generic).forEach((entry) => {
         const subs = model.descendants(entry.class);
         out.push(block(omc(`${rdf.className(entry.class)}GenericShape`), [
@@ -393,7 +437,7 @@ export function genShapes(model) {
             ['sh:severity', 'sh:Info'],
             ['sh:message', lit(`${model.label(entry.class)} is generic: consider ${subs.map((sub) => model.label(sub)).join(', ')}`)],
             ['sh:or', list(subs.map((sub) => `[ sh:class ${classIri(sub)} ]`))],
-        ]));
+        ], [aboutKey('class', entry.class)]));
     });
     // A shape targets a class's Subclasses too, so each lets them through with sh:or.
     model.subclassTable().forEach((entry) => {
@@ -406,7 +450,15 @@ export function genShapes(model) {
             ['sh:severity', 'sh:Warning'],
             ['sh:message', lit(`A property that is not allowed on ${model.label(entry.class)}`)],
             subs.length ? ['sh:or', list([...subs, closed])] : ['sh:node', closed],
-        ]));
+        ], [aboutKey('class', entry.class)]));
     });
-    return out.join('\n');
+    return out;
 }
+
+/**
+ * The SHACL shapes.
+ *
+ * @param {object} model - From `openModel`
+ * @returns {string} Turtle
+ */
+export const genShapes = ((model) => fileOf(shapeParts(model)));
