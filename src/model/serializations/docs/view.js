@@ -66,7 +66,7 @@ export function docsView(model, kind, key) {
             facts: [{ label: 'A row of', value: on.map((id) => model.label(id)).join(', ') || 'no class' }],
             derived: {},
             snippet: markdown(cells.length
-                ? `*${model.label(key)}, on each class it is a row of*\n\n${table(['Class', 'Attribute', 'Type', 'Description'], cells)}`
+                ? `*${model.label(key)}, on each class it is a row of*\n\n${table(['Class', 'Attribute', 'Type', 'Notes'], cells)}`
                 : `${model.label(key)} is a row of no class.`),
         };
     }

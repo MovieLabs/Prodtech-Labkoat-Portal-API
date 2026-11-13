@@ -134,15 +134,17 @@ const docsOf = ((kind, key) => SERIALIZATIONS.find((one) => one.name === 'docs')
 const tableRow = ((text, start) => text.split('\n').find((line) => line.startsWith(`| ${start}`)) ?? '');
 const assetDocs = docsOf('class', 'mlv:c-000034');
 ok('docs: a table is captioned with the class and what it is a Subclass of', assetDocs.startsWith('*Attributes for Asset (subclass of Entity)*'));
+ok('docs: the columns are Attribute, Type and Notes', assetDocs.includes('| **Attribute** | **Type** | **Notes** |'));
 ok('docs: a relationship to an Entity ends in an arrow, the Entity linked in its Type',
-    tableRow(assetDocs, 'Asset Structure →').includes('[*Asset Structure*](mlv:c-000035)') && assetDocs.includes('*→ a relationship to an Entity'));
+    tableRow(assetDocs, '[Asset Structure](mlv:c-000035) →').includes('[*Asset Structure*](mlv:c-000035)') && assetDocs.includes('*→ a relationship to an Entity'));
 const mixinModel = openModel(withMixin(raw));
 const mixedDocs = SERIALIZATIONS.find((one) => one.name === 'docs').view(mixinModel, 'class', 'mlv:c-000034').snippet.text;
 ok('docs: an included Mixin is a row of its own', tableRow(mixedDocs, '(*Asset Version*)').includes('Included'));
 const entityDocs = docsOf('class', 'mlv:c-000552');
-ok('docs: an attribute that is the concept it holds is in italics, a list is marked, and a required one says so',
-    tableRow(entityDocs, '*Identifier* […]').includes('Required.'));
-ok('docs: a value property names its datatype and says when it is optional', /^\| Label \| String \| Optional\./.test(tableRow(entityDocs, 'Label')));
+ok('docs: an attribute is linked to its term, in italics where it is the concept it holds, a list is marked, and a required one says so',
+    tableRow(entityDocs, '[*Identifier*](mlv:c-000020) […]').includes('Required.'));
+ok('docs: a value property names its datatype, and an optional one says nothing of it', tableRow(entityDocs, 'Label') === '| Label | String |  |');
+ok('docs: the Notes leave the definition to the term', !entityDocs.includes(model.term('mlv:c-000553')?.definition ?? 'no definition'));
 ok('docs: a class with Subclasses lists them', docsOf('class', 'mlv:c-000035').includes('Subclasses: '));
 const valued = Object.keys(raw.properties).find((id) => raw.properties[id].vocabulary && raw.classes[Object.keys(raw.classes).find((c) => raw.classes[c].properties.some((row) => row.property === id))]);
 ok('docs: a property from a Controlled Vocabulary says which, and how strict it is', valued && /Values from .*, (enumerated|suggested)\./.test(docsOf('property', valued)));

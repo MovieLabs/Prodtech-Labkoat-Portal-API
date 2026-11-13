@@ -4,9 +4,10 @@
  * model, so every table is written the same way.
  *
  * - **Caption:** `Attributes for Asset (subclass of Entity)`.
- * - **Columns:** Attribute, Type, Description.
- * - **Attribute:** the model name. In italics where the attribute is the defined concept it holds
- *   (*Bounding Box*); `[…]` after it where it may hold more than one.
+ * - **Columns:** Attribute, Type, Notes.
+ * - **Attribute:** the model name, linked by its term id to where its definition is. In italics
+ *   where the attribute is the defined concept it holds (*Bounding Box*); `[…]` after it where it
+ *   may hold more than one.
  * - **A relationship to an Entity** (an intrinsic edge, held by reference) ends in `→`, the Entity in
  *   the Type column: `Asset Structure →` | *Asset Structure*. Every other attribute holds its value.
  * - **An included Mixin** is a row of its own, `(Entity Properties)`: its attributes are the class's
@@ -14,8 +15,9 @@
  * - **Type:** a base datatype by name (String, Integer); a named datatype or a defined class in
  *   italics, linked by its term id to the heading that defines it (`[*ISO Date*](mlv:…)`); several
  *   joined by `or`.
- * - **Description:** whether it is required, the definition, the Controlled Vocabulary its values
- *   come from and whether that list is enumerated or suggested, then the row's note.
+ * - **Notes:** only what a reader must be told: Deprecated, Required (an attribute is otherwise
+ *   optional, so that goes unsaid), the Controlled Vocabulary its values come from and whether that
+ *   list is enumerated or suggested, then the row's own note.
  *
  * @module model/serializations/docs/openDocs
  */
@@ -72,7 +74,11 @@ export function openDocs(model) {
         const kind = kindOf(row);
         // The attribute is the concept it holds: Bounding Box holding a Bounding Box.
         const isTheConcept = kind === 'structure' && model.classTypes(row.property).includes(row.property);
-        const shown = markdown && isTheConcept ? `*${name}*` : name;
+        let shown = name;
+        if (markdown) {
+            const text = isTheConcept ? `*${name}*` : name;
+            shown = row.property.startsWith('mlv:') ? `[${text}](${row.property})` : text;
+        }
         return `${shown}${kind === 'relationship' ? ' →' : ''}${many(row) ? ' […]' : ''}`;
     });
 
@@ -89,23 +95,22 @@ export function openDocs(model) {
         }).join(' or ');
     });
 
-    /** Whether a row must be given, and, for a list, how many it holds. */
+    /** Whether a row must be given (only when it must), and, for a list, how many it holds. */
     const requirement = ((row) => {
         const range = row.cardinality;
-        const said = [row.required ? 'Required.' : 'Optional.'];
+        const said = row.required ? ['Required.'] : [];
         if (range && range.minItems > 1) said.push(`At least ${range.minItems}.`);
         if (range && range.maxItems !== null) said.push(`Up to ${range.maxItems}.`);
         return said.join(' ');
     });
 
-    /** The description cell. */
+    /** The notes cell. */
     const description = ((row) => {
         const p = model.prop(row.property);
         const vocabulary = p?.vocabulary && raw.vocabularies[p.vocabulary];
         return [
             p?.deprecated && 'Deprecated.',
             requirement(row),
-            sentence(model.term(row.property)?.definition),
             vocabulary && `Values from ${linked(p.vocabulary)}, ${vocabulary.strictness === 'closed' ? 'enumerated' : 'suggested'}.`,
             row.note,
         ].filter(Boolean).join(' ');
@@ -158,7 +163,7 @@ export function openDocs(model) {
         const subclasses = model.subclasses(classId);
         return [
             `*${caption(classId)}*`,
-            made.length ? table(['Attribute', 'Type', 'Description'], made.map((row) => row.cells)) : 'No attributes of its own.',
+            made.length ? table(['Attribute', 'Type', 'Notes'], made.map((row) => row.cells)) : 'No attributes of its own.',
             key(made) && `*${key(made)}.*`,
             subclasses.length && `Subclasses: ${subclasses.map(linked).join(', ')}.`,
         ].filter(Boolean).join('\n\n');
