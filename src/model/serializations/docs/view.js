@@ -1,0 +1,97 @@
+/**
+ * What an editor shows of one record as the model documents write it: the attributes table, as
+ * markdown, and the reference a document puts it in with.
+ *
+ * @module model/serializations/docs/view
+ */
+
+import { openDocs, table } from './openDocs.js';
+
+/**
+ * Every name the documents give the Line's records, for a tree drawn in them: a class by its model
+ * name, an attribute as its table writes it (`Asset Structure →`, `Identifier […]`).
+ *
+ * @param {object} model - From `openModel`
+ * @returns {{classes: object, properties: object, vocabularies: object, values: object}}
+ */
+export function docsNames(model) {
+    const docs = openDocs(model);
+    const { raw } = model;
+    // A property is written by its row, and a row's cardinality is the class's: the first one is shown.
+    const properties = {};
+    Object.keys(raw.classes).forEach((id) => docs.rows(id).filter((row) => row.property).forEach((row) => {
+        properties[row.property] ??= row.plain;
+    }));
+    return {
+        classes: Object.fromEntries(Object.keys(raw.classes).map((id) => [id, model.label(id)])),
+        properties,
+        vocabularies: Object.fromEntries(Object.keys(raw.vocabularies).map((id) => [id, model.label(id)])),
+        values: {},
+    };
+}
+
+/**
+ * @param {object} model - From `openModel`
+ * @param {'line'|'class'|'property'|'vocabulary'} kind
+ * @param {string} key
+ * @returns {{facts: Array<{label: string, value: string}>, derived: object, snippet: {language: string, text: string}|null}}
+ */
+export function docsView(model, kind, key) {
+    const docs = openDocs(model);
+    const { raw } = model;
+    const markdown = ((text) => ({ language: 'markdown', text }));
+
+    if (kind === 'class') {
+        const c = model.cls(key);
+        const made = docs.rows(key);
+        return {
+            facts: [
+                { label: 'In a document', value: `{{properties=${key}}}` },
+                { label: 'Rows', value: `${made.filter((row) => row.property).length} of its own${c.mixins.length ? `, and ${c.mixins.length} Mixin` : ''}` },
+                ...(c.is_a && raw.classes[c.is_a] ? [{ label: 'Inherits', value: model.ancestors(key).map((id) => model.label(id)).join(' ← ') }] : []),
+            ],
+            derived: {},
+            snippet: markdown(docs.classMarkdown(key)),
+        };
+    }
+
+    if (kind === 'property') {
+        const on = Object.keys(raw.classes).filter((id) => model.cls(id).properties.some((row) => row.property === key));
+        const cells = on.map((id) => {
+            const row = model.cls(id).properties.find((one) => one.property === key);
+            return [docs.linked(id), docs.attribute(row), docs.type(key), docs.description(row)];
+        });
+        return {
+            facts: [{ label: 'A row of', value: on.map((id) => model.label(id)).join(', ') || 'no class' }],
+            derived: {},
+            snippet: markdown(cells.length
+                ? `*${model.label(key)}, on each class it is a row of*\n\n${table(['Class', 'Attribute', 'Type', 'Description'], cells)}`
+                : `${model.label(key)} is a row of no class.`),
+        };
+    }
+
+    if (kind === 'vocabulary') {
+        const vocabulary = raw.vocabularies[key];
+        const cells = vocabulary.values.map((value) => [
+            model.valuePath(key, value).map((one) => model.label(one.term)).join(' › '),
+            model.term(value.term)?.definition ?? '',
+        ]);
+        const strictness = vocabulary.strictness === 'closed' ? 'enumerated: only these values are allowed' : 'suggested: other values may be used';
+        return {
+            facts: [{ label: 'Values', value: `${vocabulary.values.length}, ${strictness}` }],
+            derived: {},
+            snippet: markdown(`*Values of ${model.label(key)} (${strictness})*\n\n${table(['Value', 'Definition'], cells)}`),
+        };
+    }
+
+    if (kind === 'line') {
+        const tops = Object.keys(raw.classes).filter((id) => model.isEntity(id) && raw.classes[id].is_a && raw.classes[raw.classes[id].is_a]?.abstract)
+            .sort((a, b) => model.label(a).localeCompare(model.label(b)));
+        return {
+            facts: [{ label: 'Entities', value: String(tops.length) }],
+            derived: {},
+            snippet: markdown(`*The Entities of ${raw.line.label}*\n\n${table(['Entity', 'Definition'], tops.map((id) => [docs.linked(id), model.term(id)?.definition ?? '']))}`),
+        };
+    }
+    return { facts: [], derived: {}, snippet: null };
+}

@@ -103,6 +103,24 @@ ok('names: every class, property and value has one in each serialization', SERIA
     return Object.keys(raw.classes).every((id) => names.classes[id]) && Object.keys(raw.properties).every((id) => names.properties[id]);
 }));
 
+// ---- the documents' attributes tables ----
+
+const docsOf = ((kind, key) => SERIALIZATIONS.find((one) => one.name === 'docs').view(model, kind, key).snippet.text);
+const tableRow = ((text, start) => text.split('\n').find((line) => line.startsWith(`| ${start}`)) ?? '');
+const assetDocs = docsOf('class', 'mlv:c-000034');
+ok('docs: a table is captioned with the class and what it is a Subclass of', assetDocs.startsWith('*Attributes for Asset (subclass of Entity)*'));
+ok('docs: a relationship to an Entity ends in an arrow, the Entity linked in its Type',
+    tableRow(assetDocs, 'Asset Structure →').includes('[*Asset Structure*](mlv:c-000035)') && assetDocs.includes('*→ a relationship to an Entity'));
+const entityDocs = docsOf('class', 'mlv:c-000552');
+ok('docs: an included Mixin is a row of its own', tableRow(entityDocs, '([*Entity Properties*]').length > 0 || tableRow(entityDocs, '(*Entity Properties*)').length > 0);
+const mixinDocs = docsOf('class', 'draft:entityProperties');
+ok('docs: an attribute that is the concept it holds is in italics, and more than one is marked',
+    tableRow(mixinDocs, '*Identifier* […]').includes('At least one required.'));
+ok('docs: a value property names its datatype and says when it is optional', /^\| Label \| String \| Optional\./.test(tableRow(mixinDocs, 'Label')));
+ok('docs: a class with Subclasses lists them', docsOf('class', 'mlv:c-000035').includes('Subclasses: '));
+const valued = Object.keys(raw.properties).find((id) => raw.properties[id].vocabulary && raw.classes[Object.keys(raw.classes).find((c) => raw.classes[c].properties.some((row) => row.property === id))]);
+ok('docs: a property from a Controlled Vocabulary says which, and how strict it is', valued && /Values from .*, (enumerated|suggested)\./.test(docsOf('property', valued)));
+
 // ---- the model check passes the slice ----
 
 const findings = checkModel(model);

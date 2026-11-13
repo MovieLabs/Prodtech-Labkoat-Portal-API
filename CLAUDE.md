@@ -291,8 +291,8 @@ what the Portal's tab draws, `Labkoat-Portal/src/Components/Vocabulary/CLAUDE.md
 ### The meta-model — Lines of records, model.json assembled from them
 
 `src/model/` is the OMC meta-model: `openModel.js` wraps a model.json, `check.js` is the model
-check, `serializations/` write it as JSON Schema and as RDF and SHACL, and `seed/` makes the v3.0
-Line from the published schema. `npm run verify:model` and `verify:model-store` check them.
+check, `serializations/` write it as JSON Schema, as RDF and SHACL, and as the model documents'
+attributes tables, and `seed/` makes the v3.0 Line from the published schema. `npm run verify:model` and `verify:model-store` check them.
 
 **The model and its serializations are kept apart, and must stay so.** A model record says what a
 class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.

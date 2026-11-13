@@ -7,10 +7,11 @@
  * @module model/serializations
  */
 
+import { docs } from './docs/index.js';
 import { json } from './json/index.js';
 import { rdf } from './rdf/index.js';
 
-export const SERIALIZATIONS = [json, rdf];
+export const SERIALIZATIONS = [json, rdf, docs];
 
 /** A serialization by name, or undefined. */
 export const serializationNamed = ((name) => SERIALIZATIONS.find((one) => one.name === name));
