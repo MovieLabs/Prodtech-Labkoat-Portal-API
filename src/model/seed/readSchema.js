@@ -14,7 +14,7 @@
  * @module model/seed/readSchema
  */
 
-const DATATYPES = new Set(['string', 'integer', 'number', 'boolean']);
+import { NARROWABLE } from '../openModel.js';
 
 /** Keys the generator writes on every Entity, so they are not rows. */
 const ENTITY_KEYS = new Set(['entityType', 'schemaVersion', 'edges']);
@@ -260,7 +260,7 @@ export function readSchema(schema) {
 
         const value = { types: [], edge: false };
         nonNull.forEach((t) => {
-            if (DATATYPES.has(t)) value.types.push(t);
+            if (NARROWABLE.includes(t)) value.types.push(t);
             else if (t === 'object' || t === 'array') value.types.push('any');
             else note(pointer, `type ${t} not read`);
         });

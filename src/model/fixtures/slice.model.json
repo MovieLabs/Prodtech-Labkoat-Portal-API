@@ -63,7 +63,6 @@
     },
     "draft:label": {
       "label": "Label",
-      "status": "draft",
       "definition": "A label for the entity, primarily for human consumption in things like user interfaces. It should not be considered a canonical name."
     },
     "mlv:c-000553": {
@@ -93,7 +92,6 @@
     },
     "draft:assetName": {
       "label": "Asset Name",
-      "status": "draft",
       "definition": "The name of the Asset."
     },
     "mlv:c-00004D": {
@@ -108,7 +106,6 @@
     },
     "draft:audioTrackName": {
       "label": "Audio Track Name",
-      "status": "draft",
       "definition": "Further differentiation for the Audio Track."
     },
     "mlv:c-00043f": {
@@ -118,12 +115,10 @@
     },
     "draft:audio": {
       "label": "Audio",
-      "status": "draft",
       "definition": "An Asset used for its sound."
     },
     "draft:cg": {
       "label": "CG",
-      "status": "draft",
       "definition": "An Asset used in computer graphics."
     },
     "mlv:c-000035": {
@@ -133,7 +128,6 @@
     },
     "draft:assetStructureName": {
       "label": "Asset Structure Name",
-      "status": "draft",
       "definition": "The name of the Asset Structure."
     },
     "mlv:c-000481": {
@@ -198,23 +192,19 @@
     },
     "draft:mesh": {
       "label": "Mesh",
-      "status": "draft",
       "definition": "A surface made of polygons."
     },
     "draft:nurbsSurface": {
       "label": "NURBS Surface",
-      "status": "draft",
       "definition": "A surface defined by non-uniform rational B-splines."
     },
     "draft:cube": {
       "label": "Cube",
-      "status": "draft",
       "definition": "A primitive cube."
     },
     "draft:levelOfDetailRange": {
       "label": "Level of Detail Range",
-      "definition": "A level of detail, from 1 to 100.",
-      "status": "draft"
+      "definition": "A level of detail, from 1 to 100."
     }
   },
   "classes": {

@@ -27,13 +27,17 @@
  * @module model/seed/assemble
  */
 
-import { openModel } from '../openModel.js';
+import {
+    NARROWABLE, classType, datatypeType, openModel,
+} from '../openModel.js';
 import {
     isWords, lowerFirst, upperFirst, wordsOf,
 } from '../serializations/casing.js';
 import { openJson } from '../serializations/json/openJson.js';
-import { termIdsIn } from '../store/records.js';
-import { termEntry } from '../terms.js';
+import { MODEL_FORMAT, termIdsIn } from '../store/records.js';
+import {
+    isProposed, proposedId, termEntry,
+} from '../terms.js';
 
 import { V3_0_DATATYPES } from './datatypes.js';
 
@@ -69,9 +73,9 @@ export function assemble(read, matched, line, rootEntityId) {
     /** A new Draft term, its id unique in this model, named in words from the last part of the text unless given a name. */
     const draft = ((text, label, definition = '') => {
         let token = draftToken(text);
-        for (let n = 2; terms[`draft:${token}`] || usedIds.has(`draft:${token}`); n += 1) token = `${draftToken(text)}${n}`;
-        const id = `draft:${token}`;
-        terms[id] = { label: label || wordsOf(text.split('.').pop()), definition, status: 'draft' };
+        for (let n = 2; terms[proposedId(token)] || usedIds.has(proposedId(token)); n += 1) token = `${draftToken(text)}${n}`;
+        const id = proposedId(token);
+        terms[id] = { label: label || wordsOf(text.split('.').pop()), definition };
         return id;
     });
     /** The term a match names, unless another record already holds it. */
@@ -244,21 +248,21 @@ export function assemble(read, matched, line, rootEntityId) {
                 decide('type', `${cls.name}.${row.key}`, `type ${type.class} is not a class of the model; written as any`);
                 return 'any';
             }
-            return `class:${classId}`;
+            return classType(classId);
         });
         const record = { types: [...new Set(types)], ...deprecation(id) };
         const constraint = {
             pattern: row.value.pattern || undefined, minimum: row.value.minimum, maximum: row.value.maximum, format: row.value.format || undefined,
         };
-        const base = record.types.find((type) => ['string', 'integer', 'number', 'boolean'].includes(type));
+        const base = record.types.find((type) => NARROWABLE.includes(type));
         if (base && Object.values(constraint).some((value) => value !== undefined)) {
-            const named = `datatype:${datatypeFor(base, constraint, terms[id].label)}`;
+            const named = datatypeType(datatypeFor(base, constraint, terms[id].label));
             record.types = record.types.map((type) => (type === base ? named : type));
         }
         properties[id] = record;
         if (row.value.values) record.vocabulary = vocabularyFor(id, row, `${cls.name}.${row.key}`);
         // A proposed boolean is named as its key is: `isDropFrame` is Is Drop Frame.
-        if (id.startsWith('draft:') && record.types.includes('boolean') && /^is[A-Z]/.test(row.key) && !/^Is\b/.test(terms[id].label)) {
+        if (isProposed(id) && record.types.includes('boolean') && /^is[A-Z]/.test(row.key) && !/^Is\b/.test(terms[id].label)) {
             terms[id].label = wordsOf(row.key);
         }
         return id;
@@ -353,7 +357,7 @@ export function assemble(read, matched, line, rootEntityId) {
 
     const raw = {
         $comment: `Seeded from ${line.json.schemaVersion}. Ids starting draft: are proposed terms.`,
-        modelFormat: 1,
+        modelFormat: MODEL_FORMAT,
         line: { ...line, entity: rootEntity },
         terms,
         classes,

@@ -13,9 +13,10 @@ import { checkModel } from '../check.js';
 import { openModel } from '../openModel.js';
 import { genJsonSchema } from '../serializations/json/index.js';
 import { parity } from '../serializations/json/parity.js';
+import { isProposed, vocabTermOf } from '../terms.js';
 
 import {
-    canonical, diffRecords, fromRecords, fromSnapshot, toRecords, toSnapshot,
+    canonical, diffRecords, fromRecords, fromSnapshot, termIdsIn, toRecords, toSnapshot,
 } from './records.js';
 import { ConflictError, ValidationError, modelStore } from './store.js';
 
@@ -52,12 +53,7 @@ async function refused(what, promise, kind, pattern) {
 const raw = JSON.parse(readFileSync(new URL('../fixtures/slice.model.json', import.meta.url), 'utf8'));
 
 // The slice's terms in the vocabulary's own shape; its draft: terms are the proposals.
-const vocab = new Map(Object.entries(raw.terms).filter(([id]) => !id.startsWith('draft:')).map(([id, term]) => [id, {
-    _id: id,
-    label: [{ value: term.label, language: 'en', labelType: 'pref' }],
-    definition: { en: term.definition },
-    status: term.status,
-}]));
+const vocab = new Map(Object.entries(raw.terms).filter(([id]) => !isProposed(id)).map(([id, term]) => [id, vocabTermOf(id, term)]));
 
 // ---- records and model.json ----
 
@@ -201,5 +197,16 @@ ok('reidentifying a proposed term rewrites every record that names it', renamed.
 && !JSON.stringify(afterRename).includes(`"${draftId}"`) && Boolean(afterRename.properties[madeId]));
 ok('and its proposal goes', !(await store.getRecord(line, 'term', draftId)));
 ok('and the schema it generates is unchanged', !parity(genJsonSchema(openModel(raw)), genJsonSchema(openModel(afterRename))).length);
+
+const datatypeDraft = Object.keys(raw.datatypes).find(isProposed);
+const datatypeMade = 'mlv:c-0009fe';
+vocab.set(datatypeMade, { ...[...vocab.values()][0], _id: datatypeMade, label: [{ value: raw.terms[datatypeDraft].label, language: 'en', labelType: 'pref' }] });
+await store.reidentifyTerm(line, datatypeDraft, datatypeMade, 'a');
+const afterDatatype = (await store.modelJson(line)).raw;
+ok('reidentifying a proposed datatype rewrites the property types naming it', Boolean(afterDatatype.datatypes[datatypeMade])
+&& !JSON.stringify(afterDatatype).includes(datatypeDraft)
+&& Object.values(afterDatatype.properties).some((p) => p.types.includes(`datatype:${datatypeMade}`)));
+
+ok('an edge the Line proposes is not taken for a term', !termIdsIn({ ...raw, edges: [{ ...raw.edges[0], id: 'draft:eNew' }] }).has('draft:eNew'));
 
 console.log(`model store: ${checked} checks pass`);

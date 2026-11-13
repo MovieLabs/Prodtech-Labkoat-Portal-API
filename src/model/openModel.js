@@ -10,8 +10,19 @@
  * @module model/openModel
  */
 
-/** The base datatypes a value may be, or a named datatype narrows (all but any). */
-export const DATATYPES = ['string', 'integer', 'number', 'boolean', 'any'];
+/** The base datatypes a named datatype may narrow. */
+export const NARROWABLE = ['string', 'integer', 'number', 'boolean'];
+/** The base datatypes a property may hold: those a named datatype narrows, and any. */
+export const BASE_DATATYPES = [...NARROWABLE, 'any'];
+
+/** A property type naming a class, as model.json writes it. */
+export const classType = ((classId) => `class:${classId}`);
+/** A property type naming a named datatype, as model.json writes it. */
+export const datatypeType = ((datatypeId) => `datatype:${datatypeId}`);
+/** The class a property type names, or null. */
+export const classIdOf = ((type) => (type.startsWith('class:') ? type.slice('class:'.length) : null));
+/** The named datatype a property type names, or null. */
+export const datatypeIdOf = ((type) => (type.startsWith('datatype:') ? type.slice('datatype:'.length) : null));
 
 /** A function of one id, its answers kept: for questions whose answer a model does not change. */
 const keptPerId = ((answer) => {
@@ -38,10 +49,7 @@ export function openModel(raw) {
     /** A thing's model name: its term's preferred label. */
     const label = ((id) => term(id)?.label ?? id);
 
-    const classIdOf = ((type) => (type.startsWith('class:') ? type.slice('class:'.length) : null));
     const classTypes = ((propertyId) => (prop(propertyId)?.types ?? []).map(classIdOf).filter(Boolean));
-    /** A named datatype's term from a property type, or null. */
-    const datatypeIdOf = ((type) => (type.startsWith('datatype:') ? type.slice('datatype:'.length) : null));
     const datatype = ((id) => raw.datatypes?.[id]);
     /** The base datatype a property type is, named or not; null for a class. */
     const baseOf = ((type) => {
@@ -180,7 +188,7 @@ export function openModel(raw) {
     });
 
     return {
-        raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, baseOf, valueTypes, kindOf, isEntity, isIntrinsic, isList,
+        raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows,
         subclassOnlyRows, subclassTable, withSubclasses, pathReaches, edgeEnds, includers, domains, valuePath,
     };

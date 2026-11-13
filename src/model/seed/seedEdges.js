@@ -77,7 +77,7 @@ export function seedEdges(records, model) {
             ? { id: record._id, domain, range, forward, reverse }
             : { id: record._id, domain: range, range: domain, forward: reverse, reverse: null };
         if (record.spread) edge.spread = true;
-        edge.status = record.status === 'published' ? 'published' : 'draft';
+        edge.status = record.status;
         edges.push(edge);
     });
 

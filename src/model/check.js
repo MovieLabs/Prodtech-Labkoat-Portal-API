@@ -3,8 +3,9 @@
  * serialization needs of it.
  *
  * Each finding is `{severity, where, message, layer}`, `layer` being `model` or the serialization
- * that raised it. `error` refuses a Build; `warning` is listed; `release` (a term the vocabulary
- * holds as a Draft) is refused only at the release cut, since a Line releases only settled terms.
+ * that raised it. `error` refuses a Build; `warning` is listed; `release` is refused only at the
+ * release cut: a term or an edge the Line proposes, or one its owner (the vocabulary, the Edge
+ * Editor) has not Published, since a Line releases only settled terms and edges.
  *
  * @module model/check
  */
@@ -13,9 +14,9 @@ import Ajv2019 from 'ajv/dist/2019.js';
 import addFormats from 'ajv-formats';
 
 import { formatSchema } from './format.js';
-import { DATATYPES } from './openModel.js';
 import { isWords } from './serializations/casing.js';
 import { SERIALIZATIONS } from './serializations/index.js';
+import { isProposed, isSettled } from './terms.js';
 
 /** The compiled shape of model.json, made on first use. */
 let validateShape = null;
@@ -50,13 +51,11 @@ export function checkModel(model) {
     const needTerm = ((id, where) => {
         if (!raw.terms[id]) add('error', where, `${id} is not a term of this model`);
     });
-    /** A record's term must be Published (or Deprecated) in the vocabulary before the Line is released. */
+    /** A record's term must be the vocabulary's, and Published (or Deprecated) there, before the Line is released. */
     const settled = ((id, where) => {
-        const status = raw.terms[id]?.status;
-        if (!status || status === 'published' || status === 'deprecated') return;
-        add('release', where, status === 'draft'
-            ? `the term for ${model.label(id)} is proposed by this Line and is not in the vocabulary yet`
-            : `the term for ${model.label(id)} is ${status} in the vocabulary, not published`);
+        if (!raw.terms[id]) return;
+        if (isProposed(id)) add('release', where, `the term for ${model.label(id)} is proposed by this Line and is not in the vocabulary yet`);
+        else if (!isSettled(raw.terms[id].status)) add('release', where, `the term for ${model.label(id)} is ${raw.terms[id].status} in the vocabulary, not published`);
     });
 
     const root = raw.line.entity;
@@ -101,7 +100,6 @@ export function checkModel(model) {
             if (classId && !raw.classes[classId]) add('error', `property ${id}`, `type ${type} is not a class`);
             if (classId && raw.classes[classId]?.mixin) add('error', `property ${id}`, 'a Mixin is taken in, never a type');
             if (named && !raw.datatypes[named]) add('error', `property ${id}`, `type ${type} is not a datatype of this Line`);
-            if (!classId && !named && !DATATYPES.includes(type)) add('error', `property ${id}`, `unknown datatype ${type}`);
         });
         if (p.types.includes('boolean') && raw.terms[id] && !/^Is\b/.test(raw.terms[id].label)) {
             add('warning', `property ${id}`, `a boolean's name starts with "Is": "${raw.terms[id].label}"`);
@@ -162,7 +160,8 @@ export function checkModel(model) {
         [edge.domain, edge.range].forEach((id) => {
             if (!model.isEntity(id)) add('error', where, `${id} is not an Entity`);
         });
-        if (edge.status === 'draft') add('release', where, 'the edge is a Draft');
+        if (isProposed(edge.id)) add('release', where, 'the edge is proposed by this Line and is not in the Edge Editor yet');
+        else if (!isSettled(edge.status)) add('release', where, `the edge is ${edge.status} in the Edge Editor, not published`);
     });
     const held = new Map();
     model.edgeEnds().forEach(({ edge, end, holder, target }) => {

@@ -164,6 +164,9 @@ ok('a term keeps the vocabulary\'s own status', termEntry({ prefLabel: [], defin
 const inReview = { ...raw, terms: { ...raw.terms, 'mlv:c-000034': { ...raw.terms['mlv:c-000034'], status: 'review' } } };
 ok('a term the vocabulary has not yet Published is left for the release cut, its status named',
     checkModel(openModel(inReview)).some((f) => f.severity === 'release' && f.message === 'the term for Asset is review in the vocabulary, not published'));
+const edgeReleases = ((edge) => checkModel(openModel({ ...raw, edges: [{ ...raw.edges[0], ...edge }] })).filter((f) => f.severity === 'release' && f.where.startsWith('edge')));
+ok('an edge the Edge Editor has not yet Published is left for the release cut, its status named, and a deprecated one is not',
+    edgeReleases({ status: 'review' })[0]?.message === 'the edge is review in the Edge Editor, not published' && !edgeReleases({ status: 'deprecated' }).length);
 ok('a class is an Entity beneath the Line\'s root Entity, a Mixin where it says so, and otherwise a Utility class',
     model.kindOf('mlv:c-000552') === 'entity' && model.kindOf('mlv:c-000043') === 'entity' && model.kindOf('mlv:c-000020') === 'utility'
     && mixinModel.kindOf('draft:assetVersion') === 'mixin');

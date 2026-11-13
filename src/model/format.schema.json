@@ -63,8 +63,7 @@
         "type": "object",
         "required": [
           "label",
-          "definition",
-          "status"
+          "definition"
         ],
         "additionalProperties": false,
         "properties": {
@@ -79,7 +78,7 @@
           "status": {
             "type": "string",
             "minLength": 1,
-            "description": "The term's status in the vocabulary, as the vocabulary's status set names it. A term this Line proposes, not yet in the vocabulary, is draft."
+            "description": "The term's status in the vocabulary, as the vocabulary's status set names it. A term this Line proposes (draft:) is not in the vocabulary, and has none."
           }
         }
       }
@@ -374,7 +373,9 @@
             ]
           },
           "status": {
-            "$ref": "#/$defs/status"
+            "type": "string",
+            "minLength": 1,
+            "description": "The edge's status in the Edge Editor, as it names it."
           }
         }
       }
@@ -388,13 +389,6 @@
     "termId": {
       "type": "string",
       "pattern": "^(mlv:c-[0-9A-Fa-f]{6}|draft:[A-Za-z][A-Za-z0-9]*)$"
-    },
-    "status": {
-      "enum": [
-        "draft",
-        "published",
-        "deprecated"
-      ]
     },
     "edgeEnd": {
       "description": "One direction of an edge: an intrinsic property the Entity holding it reaches by a path, or a verb in its edges object. json and rdf say which serialisations carry it.",

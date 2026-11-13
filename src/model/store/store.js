@@ -19,6 +19,7 @@ import { ConflictError, ValidationError } from '../../vocabulary/store/concurren
 import { checkModel } from '../check.js';
 import { openModel } from '../openModel.js';
 import { serializationNamed } from '../serializations/index.js';
+import { isProposed } from '../terms.js';
 
 import {
     KINDS, diffRecords, fromRecords, fromSnapshot, record, recordId, reidentify, termIdsIn, toSnapshot,
@@ -52,7 +53,7 @@ export function modelStore({ records, vocabTerms }) {
     /** model.json for a set of records, with the terms it names that nothing holds. */
     const assembled = (async (list) => {
         const { raw: draft } = fromRecords(list, new Map());
-        const ids = [...termIdsIn(draft)].filter((id) => !id.startsWith('draft:'));
+        const ids = [...termIdsIn(draft)].filter((id) => !isProposed(id));
         return fromRecords(list, await vocabTerms(ids));
     });
 
@@ -89,7 +90,7 @@ export function modelStore({ records, vocabTerms }) {
     const checkKey = ((kind, key) => {
         if (!KINDS.includes(kind)) throw new ValidationError([`${kind} is not a kind of record (${KINDS.join(', ')})`]);
         if (kind === 'line' && !LINE_ID.test(key)) throw new ValidationError([`${key} is not a Line id`]);
-        if (kind === 'term' && !key.startsWith('draft:')) throw new ValidationError(['Only a proposed term (draft:…) is held here; every other term is the vocabulary\'s']);
+        if (kind === 'term' && !isProposed(key)) throw new ValidationError(['Only a proposed term (draft:…) is held here; every other term is the vocabulary\'s']);
     });
 
     return {
@@ -215,10 +216,10 @@ export function modelStore({ records, vocabTerms }) {
          * @returns {Promise<{changed: number, introduced: Array<object>, resolved: Array<object>}>}
          */
         async reidentifyTerm(line, from, to, actor) {
-            if (!from.startsWith('draft:')) throw new ValidationError([`${from} is not a proposed term`]);
+            if (!isProposed(from)) throw new ValidationError([`${from} is not a proposed term`]);
             const lineRecord = await needLine(line);
             if (lineRecord.body.frozen) throw new ValidationError([`Line ${line} is frozen`]);
-            if (!to.startsWith('draft:') && !(await vocabTerms([to])).has(to)) throw new ValidationError([`${to} is not in the vocabulary`]);
+            if (!isProposed(to) && !(await vocabTerms([to])).has(to)) throw new ValidationError([`${to} is not in the vocabulary`]);
             const before = await lineRecords(line);
             const after = reidentify(before, from, to);
             const taken = after.changed.filter(({ was, now }) => was._id !== now._id && before.some((one) => one._id === now._id));

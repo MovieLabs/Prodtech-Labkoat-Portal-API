@@ -18,6 +18,7 @@ import { createModelIndexes, modelRecords, mongoModelStore } from '../../src/mod
 import {
     SNAPSHOT_FILES, canonical, fromRecords, fromSnapshot, recordId, termIdsIn, toRecords, toSnapshot,
 } from '../../src/model/store/records.js';
+import { isProposed, vocabTermOf } from '../../src/model/terms.js';
 
 const [command, ...rest] = process.argv.slice(2);
 const flags = new Set(rest.filter((arg) => arg.startsWith('--')));
@@ -29,13 +30,8 @@ const tally = ((list) => Object.entries(list.reduce((counts, one) => ({ ...count
 if (command === 'from-model' && first && second) {
     const raw = JSON.parse(readFileSync(first, 'utf8'));
     const records = toRecords(raw);
-    // Every non-proposed term the model holds stands in for the vocabulary, to compare the round trip.
-    const vocab = new Map(Object.entries(raw.terms).map(([id, term]) => [id, {
-        _id: id,
-        label: [{ value: term.label, language: 'en', labelType: 'pref' }],
-        definition: { en: term.definition },
-        status: term.status,
-    }]));
+    // The model's own terms stand in for the vocabulary, to compare the round trip.
+    const vocab = new Map(Object.entries(raw.terms).map(([id, term]) => [id, vocabTermOf(id, term)]));
     const { raw: back } = fromRecords(records, vocab);
     const same = ['line', 'terms', 'classes', 'properties', 'vocabularies'].every((section) => canonical(back[section]) === canonical(raw[section]))
         && canonical(back.edges) === canonical([...raw.edges].sort((a, b) => (a.id < b.id ? -1 : 1)));
@@ -58,7 +54,7 @@ if (command === 'from-model' && first && second) {
     try {
         const exists = await modelRecords().findOne({ _id: recordId(line, 'line', line) });
         const { raw: draft } = fromRecords(records, new Map());
-        const { raw, missing } = fromRecords(records, await getTerms([...termIdsIn(draft)].filter((id) => !id.startsWith('draft:'))));
+        const { raw, missing } = fromRecords(records, await getTerms([...termIdsIn(draft)].filter((id) => !isProposed(id))));
         const errors = checkModel(openModel(raw)).filter((f) => f.severity === 'error');
         console.log(`Line ${line}: ${tally(records)}`);
         console.log(`  ${missing.length} terms the vocabulary does not hold${missing.length ? `: ${missing.slice(0, 10).join(' ')}` : ''}`);

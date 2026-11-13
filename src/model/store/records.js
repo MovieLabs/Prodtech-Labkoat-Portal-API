@@ -13,7 +13,8 @@
  * @module model/store/records
  */
 
-import { termEntry } from '../terms.js';
+import { classIdOf, classType, datatypeIdOf, datatypeType } from '../openModel.js';
+import { TERM_ID, isProposed, termEntry } from '../terms.js';
 
 export const KINDS = ['line', 'class', 'property', 'vocabulary', 'datatype', 'edge', 'term'];
 
@@ -23,8 +24,6 @@ const SECTION = {
 };
 
 export const MODEL_FORMAT = 1;
-
-const TERM_ID = /^(?:class:)?(mlv:c-[0-9A-Fa-f]{6}|draft:[A-Za-z][A-Za-z0-9]*)$/;
 
 /** A record's `_id`: unique across Lines. */
 export const recordId = ((line, kind, key) => `${line}|${kind}|${key}`);
@@ -46,13 +45,14 @@ export function toRecords(raw) {
         ...['class', 'property', 'vocabulary', 'datatype'].flatMap((kind) => Object.entries(raw[SECTION[kind]] ?? {})
             .map(([key, body]) => record(line, kind, key, body))),
         ...raw.edges.map(({ id, ...body }) => record(line, 'edge', id, body)),
-        ...Object.entries(raw.terms).filter(([key]) => key.startsWith('draft:'))
+        ...Object.entries(raw.terms).filter(([key]) => isProposed(key))
             .map(([key, body]) => record(line, 'term', key, body)),
     ];
 }
 
 /**
- * Every term id a model refers to, in its keys and its values.
+ * Every term id a model refers to, in its keys and its values, a property type's included. An
+ * edge's own id is the Edge Editor's, not a term's.
  *
  * @param {object} raw - A model.json, its `terms` ignored
  * @returns {Set<string>}
@@ -60,8 +60,8 @@ export function toRecords(raw) {
 export function termIdsIn(raw) {
     const ids = new Set();
     const take = ((text) => {
-        const hit = TERM_ID.exec(text);
-        if (hit) ids.add(hit[1]);
+        const id = classIdOf(text) ?? datatypeIdOf(text) ?? text;
+        if (TERM_ID.test(id)) ids.add(id);
     });
     const walk = ((value) => {
         if (typeof value === 'string') take(value);
@@ -73,7 +73,7 @@ export function termIdsIn(raw) {
             });
         }
     });
-    walk({ ...raw, terms: null });
+    walk({ ...raw, terms: null, edges: raw.edges.map(({ id: _id, ...edge }) => edge) });
     return ids;
 }
 
@@ -228,7 +228,7 @@ export function diffRecords(from, to) {
  *   the change, the ones whose body or key changed, and the ones that went
  */
 export function reidentify(records, from, to) {
-    const swaps = new Map([[from, to], [`class:${from}`, `class:${to}`]]);
+    const swaps = new Map([[from, to], [classType(from), classType(to)], [datatypeType(from), datatypeType(to)]]);
     const swap = ((text) => swaps.get(text) ?? text);
     const rewrite = ((value) => {
         if (typeof value === 'string') return swap(value);
@@ -239,7 +239,7 @@ export function reidentify(records, from, to) {
     const removed = [];
     const changed = [];
     const after = records.flatMap((one) => {
-        if (one.kind === 'term' && one.key === from && !to.startsWith('draft:')) {
+        if (one.kind === 'term' && one.key === from && !isProposed(to)) {
             removed.push(one);
             return [];
         }
