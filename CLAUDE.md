@@ -294,6 +294,19 @@ what the Portal's tab draws, `Labkoat-Portal/src/Components/Vocabulary/CLAUDE.md
 check, `serializations/` write it as JSON Schema, as RDF and SHACL, and as the model documents'
 attributes tables, and `seed/` makes the v3.0 Line from the published schema. `npm run verify:model` and `verify:model-store` check them.
 
+- **Ask `openModel`, never walk model.json yourself.** It answers the hierarchy (`ancestors`,
+  `descendants`, `subclasses`), rows (`allRows`, `ownRows`, `holders`, `domains`), and which
+  properties a datatype or vocabulary serves (`propertiesOfDatatype`, `propertiesUsing`). The hierarchy
+  is indexed once when a model is opened, so a model.json must not change after it is opened, and
+  the arrays it answers with are shared: copy one before changing it.
+- **A property type is made and read by `classType`, `datatypeType`, `classIdOf` and `datatypeIdOf`**
+  (`openModel.js`), never by writing or slicing `class:` and `datatype:` by hand. The base datatypes
+  are `BASE_DATATYPES` and `NARROWABLE`.
+- **A term or edge the Line proposes is known by its id** (`terms.isProposed`, the format's `draft:`),
+  and a term's status is the vocabulary's, an edge's the Edge Editor's, each carried exactly as its
+  owner names it. A proposal has no status. `isSettled` is the one test of a status a release may
+  carry; never map one status set onto another.
+
 **The model and its serializations are kept apart, and must stay so.** A model record says what a
 class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 
@@ -325,28 +338,42 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   Utility class. Entity Properties are the root Entity's own rows, so no Mixin makes an Entity.
 - **A row says `required`, and a list says `cardinality: {minItems, maxItems}`**; with none it holds
   one value. A required list holds at least one, in JSON as in SHACL.
-- **A record's only status is `deprecated`.** Draft and Published are the term's, owned by the
-  vocabulary; the release cut refuses a Line whose terms are Drafts.
+- **A record's only status is `deprecated`.** A term's status belongs to the vocabulary, and the
+  release cut lists every term and edge that is not Published there (or Deprecated), and every one
+  the Line proposes.
+- **What a JSON reference holds is a JSON setting**, the Line's `json.referenceProperty`: a row every
+  Entity has (in OMC, Identifier). Never find it by what JSON names a class.
+- **A serialization's view of one record reads the parts of its whole-Line output, cached per Line
+  (`lastMade`)**. RDF's generators build their files as parts, each knowing the records it is about
+  (`ontologyParts`, `shapeParts`, `aboutKey`); never read a record's Turtle back out of a file's text.
+  A check reports name clashes through `serializations/findings.js`.
 - **Edge ends are the exception for now**: they still carry `placement`, `path`, `rdfName` and the
   `json`/`rdf` flags, until the Edge Editor's move onto Lines is settled.
 
 *The store* (`src/model/store/`, `/api/model/v1`) holds every Line's records in one collection,
 `model_records`, in `app_config`. A record is `{_id: 'line|kind|key', line, kind, key, body}`, its
-kind `line`, `class`, `property`, `vocabulary`, `edge` or `term`. model.json is assembled on request.
+kind `line`, `class`, `property`, `vocabulary`, `datatype`, `edge` or `term`. model.json is assembled on
+request, once for every set of records a request compares (`records.assembleFrom`), with one read of
+the Line's records.
 
 - **Only proposed terms (`draft:…`) are records.** Every other term comes from the vocabulary when
   model.json is assembled, so a vocabulary edit reaches every Line. `POST /lines/:line/reidentify`
   swaps a proposal for the vocabulary term made from it, in every record.
 - **An edge is keyed by its Edge Editor record's id** (`mlv:e-…`).
 - **A save is refused only when it is stale (409), its Line is frozen, or it breaks model.json's
-  shape (422).** A save that breaks a model rule is written, and answers with the findings it
-  introduced and resolved: an edit passes through states the check refuses, and a Build refuses them.
-  Replacing or deleting a record needs `If-Match` with the `modified` read.
+  shape (422)**, and the shape is checked first (`check.checkShape`). A save that breaks a model rule
+  is written, and answers with the findings it introduced and resolved: an edit passes through
+  states the check refuses, and a Build refuses them. Replacing or deleting a record needs
+  `If-Match` with the `modified` read.
+- **A Line is created as a fork, or empty with its settings whole** (its root Entity and each
+  serialization's line block); settings that break the shape are refused, since nothing could be
+  saved to such a Line.
 - **The model check must run on any set of records**, since a delete can leave a reference
   dangling. `verify:model-store` deletes each record of the slice in turn to hold it to that.
 - **Snapshots** are one file per kind, one record per line in id order (`records.js`).
   `tools/model/line-snapshot.mjs` makes them from a model.json, and loads them into the store: a dry
-  run unless `--write`.
+  run unless `--write`. The seed (`tools/model/seed-parity.mjs`) reads the vocabulary from the files
+  `tools/model/dump-vocab.mjs` writes.
 
 ### Ids and labels
 
