@@ -151,6 +151,23 @@ export function openModel(raw) {
     /** The classes whose rows a step from these classes can use: the classes, and every Subclass of each. */
     const withSubclasses = ((ids) => [...new Set(ids.flatMap((id) => [id, ...descendants(id)]))]);
 
+    /**
+     * Where a path of property ids stops being rows from a class: each step a row of the classes the
+     * one before holds (or of a Subclass of one), the first a row of the class itself.
+     *
+     * @param {string} from - Class id
+     * @param {string[]} path - Property ids
+     * @returns {number} The first step that is not a row where it is taken, or -1 when every step is
+     */
+    const missedStep = ((from, path) => {
+        let at = [from];
+        for (const [step, propertyId] of path.entries()) {
+            if (!withSubclasses(at).flatMap(allRows).some((row) => row.property === propertyId)) return step;
+            at = classTypes(propertyId);
+        }
+        return -1;
+    });
+
     /** Whether a path of property ids leads from a class, row by row, to a property reaching the target. */
     const pathReaches = ((from, path, target) => {
         let at = [from];
@@ -194,7 +211,7 @@ export function openModel(raw) {
     return {
         raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows,
-        subclassOnlyRows, subclassTable, withSubclasses, pathReaches, edgeEnds, includers, holders, domains, valuePath,
+        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathReaches, edgeEnds, includers, holders, domains, valuePath,
         propertiesOfDatatype, propertiesUsing,
     };
 }

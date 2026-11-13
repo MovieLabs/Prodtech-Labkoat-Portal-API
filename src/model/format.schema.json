@@ -51,6 +51,36 @@
         "entity": {
           "$ref": "#/$defs/termId",
           "description": "The root Entity class: every class beneath it is an Entity, with an identity of its own; every other class is a Utility class or a Mixin."
+        },
+        "subsets": {
+          "type": "object",
+          "description": "LinkML's subsets: the groups a class can be filed in for readers (the docs' sections, a UI's accordions), by name. A subset says nothing about what an instance is.",
+          "propertyNames": {
+            "$ref": "#/$defs/subsetName"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "rank"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "description": "What a reader sees it called; its name where absent."
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "rank": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its place among the Line's subsets, lowest first."
+              }
+            }
+          }
         }
       }
     },
@@ -174,6 +204,28 @@
           "mixin": {
             "type": "boolean",
             "description": "A Mixin: a set of rows other classes take in, never a kind of thing itself. It has no parent and takes in no Mixins."
+          },
+          "inSubset": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/subsetName"
+            },
+            "description": "The Line's subsets the class is filed in (LinkML's in_subset). Each class names its own: a subset does not pass down is_a."
+          },
+          "presentation": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "description": "How a UI draws an Entity. No serialization reads it.",
+            "properties": {
+              "color": {
+                "type": "string",
+                "pattern": "^[a-z]+\\.(50|[1-9]00)$",
+                "description": "A swatch name, hue and step (blue.200). The fills for each colour mode are the UI's."
+              }
+            }
           },
           "deprecated": {
             "type": "boolean",
@@ -389,6 +441,18 @@
     "termId": {
       "type": "string",
       "pattern": "^(mlv:c-[0-9A-Fa-f]{6}|draft:[A-Za-z][A-Za-z0-9]*)$"
+    },
+    "subsetName": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+    },
+    "rowPath": {
+      "description": "Rows from a class: one of its rows, then a row of the class that row's property holds, and so on.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/termId"
+      }
     },
     "edgeEnd": {
       "description": "One direction of an edge: an intrinsic property the Entity holding it reaches by a path, or a verb in its edges object. json and rdf say which serialisations carry it.",

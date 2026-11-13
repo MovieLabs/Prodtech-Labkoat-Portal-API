@@ -89,6 +89,10 @@ export function checkModel(model) {
         // A Mixin is flat: no parent, no Mixins of its own, never abstract (it is never instantiated anyway).
         if (c.mixin && (c.is_a || c.abstract || c.mixins.length)) add('error', `class ${id}`, 'a Mixin has no parent and takes in no Mixins');
         if (c.is_a && raw.classes[c.is_a]?.mixin) add('error', `class ${id}`, `is a Subclass of ${model.label(c.is_a)}, which is a Mixin`);
+        (c.inSubset ?? []).forEach((name) => {
+            if (!raw.line.subsets?.[name]) add('error', `class ${id}`, `is in the subset ${name}, which the Line does not declare`);
+        });
+        if (c.presentation && !model.isEntity(id)) add('error', `class ${id}`, 'has a presentation, which only an Entity has');
         const seen = new Set();
         model.allRows(id).forEach((row) => {
             if (!raw.properties[row.property]) add('error', `class ${id}`, `row ${row.property} is not a property`);

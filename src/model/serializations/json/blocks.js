@@ -64,6 +64,13 @@ export const blocks = {
                         },
                     },
                 },
+                mergeKey: {
+                    title: 'Merge key',
+                    description: 'An Entity\'s values that are unique within a project, so a tool merging data from several sources can take two documents with the same values as one Entity. Each part is a value reached through the rows; several parts are one key, in order.',
+                    type: 'array',
+                    minItems: 1,
+                    items: { $ref: '#/$defs/rowPath' },
+                },
             },
         },
     },

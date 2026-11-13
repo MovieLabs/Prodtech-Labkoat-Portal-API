@@ -9,6 +9,7 @@ import { blocks } from './blocks.js';
 import { checkJson } from './check.js';
 import { jsonNames, jsonView } from './view.js';
 
+export { genGeneralConfig } from './generalConfig.js';
 export { openJson } from './openJson.js';
 export { genJsonSchema, genSubclassTable } from './schema.js';
 

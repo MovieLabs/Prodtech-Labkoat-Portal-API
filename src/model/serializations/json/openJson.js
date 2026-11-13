@@ -118,6 +118,24 @@ export function openJson(model) {
     });
 
     /**
+     * The JSON keys a path of property ids takes from a class, with a Type root's properties object
+     * where a step is a row only its Subclasses have: the inverse of `resolvePath`.
+     *
+     * @param {string} from - Class id
+     * @param {string[]} path - Property ids
+     * @returns {string[]}
+     */
+    const keysAlong = ((from, path) => {
+        let at = [from];
+        return path.flatMap((propertyId) => {
+            const direct = at.flatMap(model.allRows).some((row) => row.property === propertyId);
+            const root = at.find((id) => typeRoot(id) === id);
+            at = model.classTypes(propertyId);
+            return !direct && root ? [bagKey(root), jsonKey(propertyId)] : [jsonKey(propertyId)];
+        });
+    });
+
+    /**
      * The subclass table as JSON reads it: for each class a Type chooses, the value choosing it and
      * the keys allowed on it, inherited ones included.
      */
@@ -137,6 +155,6 @@ export function openJson(model) {
 
     return {
         typeRoot, isTyped, className, derivedClassName, jsonKey, derivedKey, typeValue, typeKey, bagKey, typeValues, typeRoots, valueName,
-        jsonEntities, jsonUtilities, jsonEntityOf, resolvePath, subclassTable,
+        jsonEntities, jsonUtilities, jsonEntityOf, resolvePath, keysAlong, subclassTable,
     };
 }

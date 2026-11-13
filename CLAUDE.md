@@ -349,6 +349,16 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   A check reports name clashes through `serializations/findings.js`.
 - **Edge ends are the exception for now**: they still carry `placement`, `path`, `rdfName` and the
   `json`/`rdf` flags, until the Edge Editor's move onto Lines is settled.
+- **Subsets are LinkML's**: the Line declares them (`line.subsets`, by name, each with a `rank` and
+  an optional `title` and `description`), and each class names its own in `inSubset`; a subset does
+  not pass down `is_a`. They are for readers, the docs' sections and a UI's accordions, and change
+  nothing a serialization writes. They are keyed by name, not term, as LinkML's are.
+- **An Entity's `presentation` is how a UI draws it**, today its colour as a swatch name
+  (`blue.200`). The fills are the Portal's (`style/entitySwatches.js`); no serialization reads it.
+- **An Entity's merge key is a JSON setting** (`json.mergeKey`): each part a row path
+  (`$defs/rowPath`, property ids) to a value. `genGeneralConfig` writes it as dotted JSON keys, with
+  each Entity's group (its lowest-ranked subset's title) and colour: the facts omc-util's
+  `generalConfig` holds.
 
 *The store* (`src/model/store/`, `/api/model/v1`) holds every Line's records in one collection,
 `model_records`, in `app_config`. A record is `{_id: 'line|kind|key', line, kind, key, body}`, its
@@ -373,7 +383,12 @@ the Line's records.
 - **Snapshots** are one file per kind, one record per line in id order (`records.js`).
   `tools/model/line-snapshot.mjs` makes them from a model.json, and loads them into the store: a dry
   run unless `--write`. The seed (`tools/model/seed-parity.mjs`) reads the vocabulary from the files
-  `tools/model/dump-vocab.mjs` writes.
+  `tools/model/dump-vocab.mjs` writes, and each Entity's group, colour and merge key from omc-util
+  (`seed/presentation.js`), comparing the generalConfig facts it generates with omc-util's.
+- **A field the model gains reaches an existing Line by `tools/model/line-fill.mjs`**, which adds
+  what a fresh seed gives to the records that do not hold it, in snapshot files or in the store (a
+  dry run unless `--write`), and changes nothing a record already holds. Reloading a Line from a
+  fresh seed would replace everything else in it as well.
 
 ### Ids and labels
 

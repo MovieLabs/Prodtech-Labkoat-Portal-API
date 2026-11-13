@@ -21,12 +21,15 @@ import { formatSchema } from './format.js';
 import { openModel } from './openModel.js';
 import { assemble } from './seed/assemble.js';
 import { matchTerms } from './seed/matchTerms.js';
+import { swatchOf } from './seed/presentation.js';
 import { readSchema } from './seed/readSchema.js';
 import {
     camel, lowerFirst, pascal, wordsOf,
 } from './serializations/casing.js';
 import { SERIALIZATIONS } from './serializations/index.js';
-import { genJsonSchema, genSubclassTable, openJson } from './serializations/json/index.js';
+import {
+    genGeneralConfig, genJsonSchema, genSubclassTable, openJson,
+} from './serializations/json/index.js';
 import { parity } from './serializations/json/parity.js';
 import { checkTurtle } from './serializations/rdf/checkTurtle.js';
 import { jsonToRdf } from './serializations/rdf/fromJson.js';
@@ -283,6 +286,55 @@ refuses('two edges holding one verb to one Entity', (m) => {
 refuses('two edges with one id', (m) => {
     m.edges.push({ ...structuredClone(m.edges[0]), reverse: null });
 }, /id is held by two edges/);
+
+// ---- subsets, an Entity's colour, and its merge key ----
+
+const ASSET_NAME_FULL = ['draft:assetName', 'mlv:c-000561'];
+/** The slice with two subsets, Asset filed in one, coloured and given a merge key. */
+const presented = ((from) => {
+    const copy = structuredClone(from);
+    copy.line.subsets = { Asset: { rank: 0 }, MediaCreationContext: { title: 'Media Creation Context', rank: 1 } };
+    copy.classes['mlv:c-000034'].inSubset = ['Asset'];
+    copy.classes['mlv:c-000034'].presentation = { color: 'purple.100' };
+    copy.classes['mlv:c-000034'].json = { ...copy.classes['mlv:c-000034'].json, mergeKey: [ASSET_NAME_FULL] };
+    return copy;
+});
+{
+    const shown = openModel(presented(raw));
+    const problems = checkModel(shown).filter((f) => f.severity === 'error');
+    ok('a subset, a colour and a merge key on an Entity pass the check', !problems.length, problems.map((f) => f.message).join('; '));
+    ok('generalConfig: an Entity\'s group is its subset\'s title or name, its colour a swatch name, its merge key dotted JSON keys',
+        JSON.stringify(genGeneralConfig(shown).Asset) === JSON.stringify({ group: 'Asset', color: 'purple.100', mergeKey: ['assetName.fullName'] })
+        && JSON.stringify(genGeneralConfig(shown).AssetStructure) === JSON.stringify({ mergeKey: [] }));
+    ok('JSON view: a merge key is shown as JSON writes it', SERIALIZATIONS.find((one) => one.name === 'json').view(shown, 'class', 'mlv:c-000034').facts
+        .some((one) => one.label === 'Merge key' && one.value === 'assetName.fullName'));
+    const sampleRate = Object.keys(raw.properties).find((id) => json.jsonKey(id) === 'audioSampleRate');
+    ok('JSON: a path through a row only Subclasses have goes through the properties object, and resolves back',
+        json.keysAlong('mlv:c-000035', [sampleRate]).join('.') === 'assetStructureProperties.audioSampleRate'
+        && json.resolvePath('mlv:c-000035', ['assetStructureProperties', 'audioSampleRate']).join() === sampleRate);
+}
+ok('seed: a header colour is the swatch whose light fill it is, and another colour is none',
+    swatchOf('#EBDEF0') === 'purple.100' && swatchOf('#2980B9') === 'blue.500' && swatchOf('#123456') === null);
+refuses('a class in a subset the Line does not declare', (m) => {
+    m.classes['mlv:c-000034'].inSubset = ['Nowhere'];
+}, /which the Line does not declare/, 'model');
+refuses('a presentation on a value class', (m) => {
+    m.classes['mlv:c-000020'].presentation = { color: 'grey.300' };
+}, /only an Entity has/, 'model');
+refuses('a colour that is not a hue and a step', (m) => {
+    m.classes['mlv:c-000034'].presentation = { color: '#EBDEF0' };
+}, /shape/);
+refuses('a merge key through a row that is not there', (m) => {
+    Object.assign(m, presented(m));
+    m.classes['mlv:c-000034'].json.mergeKey = [['draft:assetName', 'mlv:c-0003AC']];
+}, /Identifier Scope is not a row where the key takes it/, 'json');
+refuses('a merge key ending on a structured value', (m) => {
+    Object.assign(m, presented(m));
+    m.classes['mlv:c-000034'].json.mergeKey = [['draft:assetName']];
+}, /ends on a structured value/, 'json');
+refuses('a merge key on a value class', (m) => {
+    m.classes['mlv:c-000560'].json = { mergeKey: [['mlv:c-000561']] };
+}, /which only an Entity has/, 'json');
 
 /** The slice with one more edge, checked. */
 const withEdge = ((edge) => {

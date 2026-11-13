@@ -75,6 +75,8 @@ export function jsonView(model, kind, key) {
         } else {
             facts.push({ label: 'Definition', value: json.className(key) });
             if (model.isEntity(key) && !model.cls(key).abstract) facts.push({ label: 'entityType', value: json.className(key) });
+            const mergeKey = model.cls(key).json?.mergeKey;
+            if (mergeKey) facts.push({ label: 'Merge key', value: mergeKey.map((path) => json.keysAlong(key, path).join('.')).join(', ') });
             if (root === key) {
                 facts.push({ label: 'Type field', value: json.typeKey(key) });
                 facts.push({ label: 'Type values', value: json.typeValues(key).join(', ') });

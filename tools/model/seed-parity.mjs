@@ -1,13 +1,15 @@
 /**
  * Dry run of the v3.0 seed end to end: seed a model.json from the published schema and the
  * vocabulary, check it, generate the JSON Schema from it, and compare that with the published one,
- * key by key and on every published example. Writes only into the output folder.
+ * key by key and on every published example; and generate omc-util's per-Entity generalConfig facts
+ * and compare them with the ones omc-util hand-writes, which seeded them. Writes only into the output
+ * folder.
  *
  *     node tools/model/seed-parity.mjs <OMC-JSON folder> [vocab dump folder] [output folder]
  *
  * The OMC-JSON folder holds `OMC-JSON-v3.0.schema.json` and `Examples/`. The vocabulary comes from
  * the files `tools/model/dump-vocab.mjs` writes. Defaults: `.scratchpad/`, and
- * `.scratchpad/seed-v3.0/` for the output (model.json, the generated schema, the subclass table, and REPORT.md).
+ * `.scratchpad/seed-v3.0/` for the output (model.json, the generated schema, the subclass table, the generalConfig facts, and REPORT.md).
  */
 
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -15,15 +17,19 @@ import { join, relative } from 'node:path';
 
 import Ajv2019 from 'ajv/dist/2019.js';
 import addFormats from 'ajv-formats';
+import { omcTemplate } from 'omc-util';
 
 import { checkModel } from '../../src/model/check.js';
 import { openModel } from '../../src/model/openModel.js';
 import { assemble } from '../../src/model/seed/assemble.js';
 import { V3_0_CORRECTIONS, applyCorrections } from '../../src/model/seed/corrections.js';
 import { matchTerms } from '../../src/model/seed/matchTerms.js';
+import { seedPresentation, swatchOf } from '../../src/model/seed/presentation.js';
 import { readSchema } from '../../src/model/seed/readSchema.js';
 import { seedEdges } from '../../src/model/seed/seedEdges.js';
-import { genJsonSchema, genSubclassTable, openJson } from '../../src/model/serializations/json/index.js';
+import {
+    genGeneralConfig, genJsonSchema, genSubclassTable, openJson,
+} from '../../src/model/serializations/json/index.js';
 import { edgeParity, parity } from '../../src/model/serializations/json/parity.js';
 import { pointerAt } from '../../src/model/serializations/json/schema.js';
 import { isProposed } from '../../src/model/terms.js';
@@ -85,6 +91,14 @@ raw.line.json.referenceProperty = raw.classes[ROOT_ENTITY].properties.map((row) 
 const seededEdges = seedEdges(edgeRecords, openModel(raw));
 raw.edges = seededEdges.edges;
 decisions.push(...seededEdges.decisions);
+// The groups, header colours and merge keys omc-util hand-writes for each Entity today.
+const schemaVersion = line.json.schemaVersion;
+const omcConfig = Object.fromEntries(omcTemplate.allEntityTypes({ schemaVersion }).map((entityType) => [entityType, {
+    group: omcTemplate.schemaGroup({ schemaVersion, entityType }),
+    color: omcTemplate.presentation({ schemaVersion, entityType })?.header?.backgroundColor,
+    mergeKey: omcTemplate.mergeKey({ schemaVersion, entityType }),
+}]));
+decisions.push(...seedPresentation(raw, read, omcConfig));
 writeFileSync(join(outDir, 'v3.0.model.json'), json(raw));
 
 const out = [];
@@ -271,6 +285,35 @@ if (generated) {
     }
     summary.push(`- **Edges:** ${raw.edges.length} seeded; ${edgeDifferences.length} verbs reach different Entity types from v3.0.`);
 }
+
+// ---- omc-util's generalConfig ----
+const generalConfig = genGeneralConfig(model);
+writeFileSync(join(outDir, 'v3.0.generalConfig.json'), json(generalConfig));
+const configRows = [...new Set([...Object.keys(omcConfig), ...Object.keys(generalConfig)])].sort().map((entityType) => {
+    const was = omcConfig[entityType];
+    const now = generalConfig[entityType];
+    const differs = [
+        !was && 'only generated',
+        !now && 'only in omc-util',
+        was && now && was.group !== now.group && `group ${was.group} → ${now.group ?? 'none'}`,
+        was && now && was.mergeKey.join() !== now.mergeKey.join() && `merge key ${was.mergeKey.join(', ') || 'none'} → ${now.mergeKey.join(', ') || 'none'}`,
+        was && now && (was.color ? swatchOf(was.color) : undefined) !== now.color && `colour ${was.color ?? 'none'} → ${now.color ?? 'none'}`,
+    ].filter(Boolean);
+    return { entityType, differs };
+});
+const configDiffer = configRows.filter((row) => row.differs.length);
+say();
+say('## omc-util\'s generalConfig');
+say();
+say(`Generated for ${Object.keys(generalConfig).length} Entities (\`v3.0.generalConfig.json\`); omc-util hand-writes ${Object.keys(omcConfig).length}. `
+    + `${configRows.length - configDiffer.length} agree on group, merge key and colour.`);
+if (configDiffer.length) {
+    say();
+    say('| entityType | Differs |');
+    say('|---|---|');
+    configDiffer.forEach((row) => say(`| ${row.entityType} | ${row.differs.join('; ')} |`));
+}
+summary.push(`- **generalConfig:** ${configRows.length - configDiffer.length} of ${configRows.length} Entities agree with omc-util; ${configDiffer.length} differ.`);
 
 // ---- decisions ----
 say();

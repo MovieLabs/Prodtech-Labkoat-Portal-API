@@ -1,7 +1,8 @@
 /**
  * The JSON check: what the model must give for OMC-JSON to write it. Its names must not collide
  * where JSON uses them, every class with Subclasses must have a Type to say which, the Line must
- * say what a reference holds, and each override is listed.
+ * say what a reference holds, an Entity's merge key must reach values through its rows, and each
+ * override is listed.
  *
  * @module model/serializations/json/check
  */
@@ -36,6 +37,13 @@ export function checkJson(model) {
             add('error', `class ${id}`, `has a Type field under ${model.label(json.typeRoot(c.is_a))}, which has one already`);
         }
         if (!json.isTyped(id) && !KEY.test(json.className(id))) add('error', `class ${id}`, `JSON name ${json.className(id)} is not letters and digits starting with a letter`);
+        (c.json?.mergeKey ?? []).forEach((path) => {
+            const words = path.map(model.label).join(' › ');
+            const missed = model.missedStep(id, path);
+            if (!model.isEntity(id)) add('error', `class ${id}`, `has the merge key ${words}, which only an Entity has`);
+            else if (missed >= 0) add('error', `class ${id}`, `merge key ${words}: ${model.label(path[missed])} is not a row where the key takes it`);
+            else if (model.classTypes(path[path.length - 1]).length) add('error', `class ${id}`, `merge key ${words} ends on a structured value, not a value`);
+        });
         // A class with Subclasses needs a Type to say which one a document holds.
         if (model.hierarchyRoot(id) === id && model.inHierarchy(id) && !json.typeRoot(id)) {
             add('error', `class ${id}`, `${model.label(id)} has Subclasses, but nothing in JSON says which one a document holds: give it a Type field`);
