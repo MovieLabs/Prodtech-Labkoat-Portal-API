@@ -112,22 +112,21 @@ export function assemble(read, matched, line, rootEntityId) {
     const rootEntity = useTerm(rootEntityId);
     classHolders.add(rootEntity);
     classes[rootEntity] = {
-        abstract: true, is_a: null, mixins: [], closed: false, properties: [], ...deprecation(rootEntity),
+        abstract: true, is_a: null, closed: false, properties: [], ...deprecation(rootEntity),
     };
     // What every v3.0 Entity takes in is the root Entity's own: its rows are filed there.
-    const entityProperties = read.classes.find((cls) => cls.kind === 'mixin');
+    const entityProperties = read.classes.find((cls) => cls.kind === 'base');
     if (entityProperties) {
         classIdOf.set(entityProperties.name, rootEntity);
-        decide('mixin', entityProperties.name, `the rows every Entity takes in are ${terms[rootEntity].label}'s own`);
+        decide('base', entityProperties.name, `the rows every Entity takes in are ${terms[rootEntity].label}'s own`);
     }
 
-    read.classes.filter((cls) => cls.kind !== 'mixin' && !bags.has(cls.name)).forEach((cls) => {
+    read.classes.filter((cls) => cls.kind !== 'base' && !bags.has(cls.name)).forEach((cls) => {
         const id = claim(matched.classes.get(cls.name), classHolders) ?? draft(lowerFirst(cls.name), nameOf(cls.title, cls.name), cls.description ?? '');
         classIdOf.set(cls.name, id);
         classes[id] = {
             abstract: false,
             is_a: cls.kind === 'entity' ? rootEntity : null,
-            mixins: [],
             closed: cls.closed,
             properties: [],
             ...deprecation(id),
@@ -330,7 +329,6 @@ export function assemble(read, matched, line, rootEntityId) {
             classes[id] = {
                 abstract: false,
                 is_a: classOfNotation.get(parent) ?? rootId,
-                mixins: [],
                 closed: false,
                 properties: [],
                 ...deprecation(id),

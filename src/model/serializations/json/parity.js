@@ -26,7 +26,7 @@ function flatten(schema) {
     const byName = new Map(read.classes.map((cls) => [cls.name, cls]));
     const out = new Map();
 
-    const rowsOf = ((cls) => [...cls.mixins.flatMap((name) => byName.get(name)?.rows ?? []), ...cls.rows]);
+    const rowsOf = ((cls) => [...cls.allOf.flatMap((name) => byName.get(name)?.rows ?? []), ...cls.rows]);
     const walk = ((cls, path, seen) => {
         out.set(path, { ...(out.get(path) ?? {}), closed: cls.closed });
         rowsOf(cls).forEach((row) => {

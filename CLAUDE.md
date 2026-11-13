@@ -334,8 +334,11 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   applied to the read schema before the seed assembles. Never special-case a v3.0 bug in
   `assemble.js`; the parity report counts what each correction explains.
 - **What a class is follows from where it sits, never from a field**: an Entity at or beneath the
-  root Entity the Line names (`line.entity`), a Mixin where its record says `mixin`, and otherwise a
-  Utility class. Entity Properties are the root Entity's own rows, so no Mixin makes an Entity.
+  root Entity the Line names (`line.entity`), and otherwise a Utility class. v3.0's Entity
+  Properties (its `allOf` base, which the seed's reader calls `base`) are the root Entity's own rows.
+- **The model has no Mixins.** v3.0 has none, so the field and its code were taken out (2026-11-13;
+  the plan doc says how they worked). Bringing LinkML's `mixins` back means a format change, its
+  code in every serialization, and a migration, not reviving a dormant field.
 - **A row says `required`, and a list says `cardinality: {minItems, maxItems}`**; with none it holds
   one value. A required list holds at least one, in JSON as in SHACL.
 - **A record's only status is `deprecated`.** A term's status belongs to the vocabulary, and the
@@ -386,10 +389,11 @@ the Line's records.
   run unless `--write`. The seed (`tools/model/seed-parity.mjs`) reads the vocabulary from the files
   `tools/model/dump-vocab.mjs` writes, and each Entity's group, colour and merge key from omc-util
   (`seed/presentation.js`), comparing the generalConfig facts it generates with omc-util's.
-- **A field the model gains reaches an existing Line by `tools/model/line-fill.mjs`**, which adds
-  what a fresh seed gives to the records that do not hold it, in snapshot files or in the store (a
-  dry run unless `--write`), and changes nothing a record already holds. Reloading a Line from a
-  fresh seed would replace everything else in it as well.
+- **A change to the format reaches an existing Line by a migration** (`store/migrations.js`), run
+  on snapshot files or the store by `tools/model/line-migrate.mjs` (a dry run unless `--write`):
+  `fill-from-seed` adds what a fresh seed gives to records that do not hold it, `drop-mixins` takes
+  the Mixin fields off. A migration refuses what it cannot change without losing something.
+  Reloading a Line from a fresh seed would replace everything else in it as well.
 
 ### Ids and labels
 

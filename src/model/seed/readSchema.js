@@ -9,7 +9,8 @@
  *
  * Two definitions are generated from the model rather than read as classes: the root-entity
  * dispatch and the `edges` object. The entity map is read as a Utility class, one edge per Entity,
- * because a row (a Collection's `includes`) can reach it. The base entity definition is a Mixin.
+ * because a row (a Collection's `includes`) can reach it. The definition every Entity takes in by
+ * `allOf` (`baseEntity`) is the base.
  *
  * @module model/seed/readSchema
  */
@@ -54,12 +55,12 @@ const ANNOTATIONS = new Set(['title', 'description', '$comment', 'examples', 'de
  * @typedef {object} SchemaClass
  * @property {string} name - The entityType, or the definition's or key's name capitalised
  * @property {string} pointer - Where it sits in the schema
- * @property {'entity'|'utility'|'mixin'} kind
+ * @property {'entity'|'utility'|'base'} kind - `base`: the definition every Entity takes in by `allOf`
  * @property {string|null} title
  * @property {string|null} description
  * @property {boolean} closed
  * @property {boolean} inline - Written inside a row rather than as a definition
- * @property {string[]} mixins - By name
+ * @property {string[]} allOf - The definitions it takes in by `allOf`, by name
  * @property {SchemaRow[]} rows
  */
 
@@ -109,7 +110,7 @@ export function readSchema(schema) {
         const entityType = entityTypeOf(def);
         let kind = 'utility';
         if (entityType) kind = 'entity';
-        if (pointer === baseEntity) kind = 'mixin';
+        if (pointer === baseEntity) kind = 'base';
         let name = pointer === baseEntity ? 'EntityProperties' : (entityType ?? upperFirst(fallbackName));
         // Two inline objects under one key (each Entity's own `versionInfo`) are two classes; the
         // later one takes its owner's name in front.
@@ -129,7 +130,7 @@ export function readSchema(schema) {
             description: def.description ?? null,
             closed: def.additionalProperties === false || def.unevaluatedProperties === false,
             inline,
-            mixins: [],
+            allOf: [],
             rows: [],
         };
         classes.set(pointer, cls);
@@ -138,7 +139,7 @@ export function readSchema(schema) {
 
         (def.allOf ?? []).forEach((part) => {
             if (part.$ref === baseEntity) {
-                cls.mixins.push(classAt(baseEntity, at(baseEntity), 'EntityProperties', false));
+                cls.allOf.push(classAt(baseEntity, at(baseEntity), 'EntityProperties', false));
             } else {
                 note(pointer, `allOf part not read: ${JSON.stringify(part).slice(0, 80)}`);
             }
@@ -303,7 +304,7 @@ export function readSchema(schema) {
     // Where each class and shared property sits, for the Line's layout map.
     const layout = {
         reference,
-        classes: Object.fromEntries([...classes.values()].filter((c) => !c.inline && c.kind !== 'mixin').map((c) => [c.name, c.pointer])),
+        classes: Object.fromEntries([...classes.values()].filter((c) => !c.inline && c.kind !== 'base').map((c) => [c.name, c.pointer])),
         properties: {},
     };
     [...classes.values()].forEach((c) => c.rows.forEach((row) => {

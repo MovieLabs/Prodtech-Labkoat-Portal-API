@@ -77,7 +77,7 @@ export function seedPresentation(raw, read, generalConfig) {
     const json = openJson(model);
     // The model's JSON names are the schema's, so a class is found by its name.
     const pointerOf = new Map(read.classes.map((cls) => [cls.name, cls.pointer]));
-    const rootPointer = read.classes.find((cls) => cls.kind === 'mixin')?.pointer;
+    const rootPointer = read.classes.find((cls) => cls.kind === 'base')?.pointer;
 
     // ---- subsets ----
     const sections = [...new Set(read.classes.map((cls) => sectionOf(cls.pointer)).filter(Boolean))];

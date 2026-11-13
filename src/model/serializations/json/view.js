@@ -84,7 +84,7 @@ export function jsonView(model, kind, key) {
             }
             const def = defOf(key);
             snippet = def ? text(def) : null;
-            if (!def) facts.push({ label: 'Not written', value: model.kindOf(key) === 'mixin' ? 'A Mixin\'s rows are written into each class that takes it in.' : 'No definition: an abstract class.' });
+            if (!def) facts.push({ label: 'Not written', value: 'No definition: an abstract class.' });
         }
         // Each row path in the block, as JSON writes it: the merge key's parts as dotted keys.
         const paths = (model.cls(key).json?.mergeKey ?? []).map((path) => ({ path, text: json.keysAlong(key, path).join('.') }));
@@ -94,16 +94,16 @@ export function jsonView(model, kind, key) {
     }
 
     if (kind === 'property') {
-        const on = model.domains(key).filter((id) => !json.isTyped(id));
+        const on = model.holders(key).filter((id) => !json.isTyped(id));
         const holder = on.find((id) => defOf(id)?.properties?.[json.jsonKey(key)]);
-        const typedHolder = model.domains(key).find((id) => json.isTyped(id));
+        const typedHolder = model.holders(key).find((id) => json.isTyped(id));
         let fragment = holder ? defOf(holder).properties[json.jsonKey(key)] : null;
         if (!fragment && typedHolder) fragment = defOf(json.typeRoot(typedHolder))?.properties?.[json.bagKey(json.typeRoot(typedHolder))]?.properties?.[json.jsonKey(key)];
         if (fragment?.$ref) fragment = { $ref: fragment.$ref, ...pointerAt(schema, fragment.$ref) };
         return {
             facts: [
                 { label: 'Key', value: json.jsonKey(key) },
-                { label: 'On', value: model.domains(key).map((id) => (json.isTyped(id) ? json.typeValue(id) : json.className(id))).join(', ') || 'no class' },
+                { label: 'On', value: model.holders(key).map((id) => (json.isTyped(id) ? json.typeValue(id) : json.className(id))).join(', ') || 'no class' },
             ],
             derived: { name: json.derivedKey(key) },
             snippet: fragment ? text({ [json.jsonKey(key)]: fragment }) : null,

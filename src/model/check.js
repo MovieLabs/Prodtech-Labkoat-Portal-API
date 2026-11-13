@@ -71,7 +71,7 @@ export function checkModel(model) {
 
     const root = raw.line.entity;
     if (!raw.classes[root]) add('error', 'line', `its root Entity ${root} is not a class`);
-    else if (raw.classes[root].is_a || raw.classes[root].mixin) add('error', 'line', `its root Entity ${model.label(root)} has a parent or is a Mixin`);
+    else if (raw.classes[root].is_a) add('error', 'line', `its root Entity ${model.label(root)} has a parent`);
     /** A model name every serialization derives from must be written in words. */
     const inWords = ((id, where) => {
         if (raw.terms[id] && !isWords(raw.terms[id].label)) add('warning', where, `its name "${raw.terms[id].label}" is not written in words, so the names derived from it may not be what is meant`);
@@ -83,12 +83,6 @@ export function checkModel(model) {
         if (c.is_a && !raw.classes[c.is_a]) add('error', `class ${id}`, `is_a ${c.is_a} is not a class`);
         // A class that only leads into a cycle is not reported: each class in the cycle is.
         if (model.ancestors(id).includes(id)) add('error', `class ${id}`, 'is its own ancestor');
-        c.mixins.forEach((mixinId) => {
-            if (!raw.classes[mixinId]?.mixin) add('error', `class ${id}`, `takes in ${mixinId}, which is not a Mixin`);
-        });
-        // A Mixin is flat: no parent, no Mixins of its own, never abstract (it is never instantiated anyway).
-        if (c.mixin && (c.is_a || c.abstract || c.mixins.length)) add('error', `class ${id}`, 'a Mixin has no parent and takes in no Mixins');
-        if (c.is_a && raw.classes[c.is_a]?.mixin) add('error', `class ${id}`, `is a Subclass of ${model.label(c.is_a)}, which is a Mixin`);
         (c.inSubset ?? []).forEach((name) => {
             if (!raw.line.subsets?.[name]) add('error', `class ${id}`, `is in the subset ${name}, which the Line does not declare`);
         });
@@ -113,7 +107,6 @@ export function checkModel(model) {
             const classId = model.classIdOf(type);
             const named = model.datatypeIdOf(type);
             if (classId && !raw.classes[classId]) add('error', `property ${id}`, `type ${type} is not a class`);
-            if (classId && raw.classes[classId]?.mixin) add('error', `property ${id}`, 'a Mixin is taken in, never a type');
             if (named && !raw.datatypes[named]) add('error', `property ${id}`, `type ${type} is not a datatype of this Line`);
         });
         if (p.types.includes('boolean') && raw.terms[id] && !/^Is\b/.test(raw.terms[id].label)) {

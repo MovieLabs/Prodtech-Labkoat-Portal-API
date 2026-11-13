@@ -34,6 +34,7 @@ import { parity } from './serializations/json/parity.js';
 import { checkTurtle } from './serializations/rdf/checkTurtle.js';
 import { jsonToRdf } from './serializations/rdf/fromJson.js';
 import { genOntology, genShapes, openRdf } from './serializations/rdf/index.js';
+import { dropMixins } from './store/migrations.js';
 import { termEntry } from './terms.js';
 
 let checked = 0;
@@ -51,16 +52,6 @@ function ok(what, pass, detail = '') {
 const readJson = ((name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8')));
 const raw = readJson('./fixtures/slice.model.json');
 
-/** The slice with a Mixin: Asset Version, holding Label, taken in by Asset. */
-const withMixin = ((from) => {
-    const copy = structuredClone(from);
-    copy.terms['draft:assetVersion'] = { label: 'Asset Version', definition: 'How an Asset is versioned.', status: 'draft' };
-    copy.classes['draft:assetVersion'] = {
-        mixin: true, abstract: false, is_a: null, mixins: [], closed: false, properties: [{ property: 'mlv:c-0003AC', required: false }],
-    };
-    copy.classes['mlv:c-000034'].mixins.push('draft:assetVersion');
-    return copy;
-});
 const cases = readJson('./fixtures/slice.cases.json');
 const model = openModel(raw);
 /** The slice's generated schema; made by the JSON serialization below. */
@@ -140,9 +131,6 @@ ok('docs: a table is captioned with the class and what it is a Subclass of', ass
 ok('docs: the columns are Attribute, Type and Notes', assetDocs.includes('| **Attribute** | **Type** | **Notes** |'));
 ok('docs: a relationship to an Entity ends in an arrow, the Entity linked in its Type',
     tableRow(assetDocs, '[Asset Structure](mlv:c-000035) →').includes('[*Asset Structure*](mlv:c-000035)') && assetDocs.includes('*→ a relationship to an Entity'));
-const mixinModel = openModel(withMixin(raw));
-const mixedDocs = SERIALIZATIONS.find((one) => one.name === 'docs').view(mixinModel, 'class', 'mlv:c-000034').snippet.text;
-ok('docs: an included Mixin is a row of its own', tableRow(mixedDocs, '(*Asset Version*)').includes('Included'));
 const entityDocs = docsOf('class', 'mlv:c-000552');
 ok('docs: an attribute is linked to its term, in italics where it is the concept it holds, a list is marked, and a required one says so',
     tableRow(entityDocs, '[*Identifier*](mlv:c-000020) […]').includes('Required.'));
@@ -169,10 +157,8 @@ ok('a term the vocabulary has not yet Published is left for the release cut, its
 const edgeReleases = ((edge) => checkModel(openModel({ ...raw, edges: [{ ...raw.edges[0], ...edge }] })).filter((f) => f.severity === 'release' && f.where.startsWith('edge')));
 ok('an edge the Edge Editor has not yet Published is left for the release cut, its status named, and a deprecated one is not',
     edgeReleases({ status: 'review' })[0]?.message === 'the edge is review in the Edge Editor, not published' && !edgeReleases({ status: 'deprecated' }).length);
-ok('a class is an Entity beneath the Line\'s root Entity, a Mixin where it says so, and otherwise a Utility class',
-    model.kindOf('mlv:c-000552') === 'entity' && model.kindOf('mlv:c-000043') === 'entity' && model.kindOf('mlv:c-000020') === 'utility'
-    && mixinModel.kindOf('draft:assetVersion') === 'mixin');
-ok('a Mixin\'s rows are the rows of the class taking it in', mixinModel.allRows('mlv:c-000034').some((row) => row.mixin === 'draft:assetVersion'));
+ok('a class is an Entity beneath the Line\'s root Entity, and otherwise a Utility class',
+    model.kindOf('mlv:c-000552') === 'entity' && model.kindOf('mlv:c-000043') === 'entity' && model.kindOf('mlv:c-000020') === 'utility');
 
 // ---- and refuses each broken copy ----
 
@@ -247,19 +233,15 @@ refuses('a vocabulary on a property whose datatype narrows a number', (m) => {
     const withValues = Object.keys(m.properties).find((id) => m.properties[id].vocabulary);
     m.properties[withValues].types = ['datatype:draft:levelOfDetailRange'];
 }, /a vocabulary value is a string/);
-refuses('a Mixin with a parent', (m) => {
-    Object.assign(m, withMixin(m));
-    m.classes['draft:assetVersion'].is_a = 'mlv:c-000034';
-}, /Mixin has no parent/);
+refuses('a class taking in Mixins, which the model does not have', (m) => {
+    m.classes['mlv:c-000034'].mixins = [];
+}, /shape/);
 refuses('a Line whose root Entity has a parent', (m) => {
     m.classes['mlv:c-000552'].is_a = 'mlv:c-000034';
 }, /root Entity/);
 refuses('a list that holds more at least than at most', (m) => {
     m.classes['mlv:c-000552'].properties[0].cardinality = { minItems: 3, maxItems: 2 };
 }, /at least 3 but at most 2/);
-refuses('a Mixin used as a type', (m) => {
-    m.classes['mlv:c-000020'].mixin = true;
-}, /a Mixin is taken in/);
 refuses('a JSON key used twice on one class', (m) => {
     m.properties['draft:label'].json = { name: 'description' };
 }, /names both/, 'json');
@@ -316,6 +298,19 @@ const presented = ((from) => {
 }
 ok('seed: a header colour is the swatch whose light fill it is, and another colour is none',
     swatchOf('#EBDEF0') === 'purple.100' && swatchOf('#2980B9') === 'blue.500' && swatchOf('#123456') === null);
+{
+    const stored = [{ kind: 'line', key: 'x', body: {} }, { kind: 'class', key: 'mlv:c-000034', body: { abstract: false, is_a: null, mixins: [], properties: [] } }];
+    const dropped = dropMixins(stored, (one) => ({ ...one, modified: 'now' }));
+    ok('migration: an empty Mixins list is dropped from a class, and the class restamped',
+        !('mixins' in dropped.records[1].body) && dropped.records[1].modified === 'now' && dropped.changed.length === 1 && dropped.records[0] === stored[0]);
+    let refused = null;
+    try {
+        dropMixins([{ kind: 'class', key: 'draft:assetVersion', body: { mixin: true, mixins: [], properties: [] } }], (one) => one);
+    } catch (err) {
+        refused = err.message;
+    }
+    ok('migration: a Line with a Mixin is refused, not stripped of it', /draft:assetVersion/.test(refused ?? ''));
+}
 refuses('a class in a subset the Line does not declare', (m) => {
     m.classes['mlv:c-000034'].inSubset = ['Nowhere'];
 }, /which the Line does not declare/, 'model');
@@ -383,7 +378,7 @@ ok('reading the generated schema finds nothing it cannot place', read.findings.l
 const readClass = ((name) => read.classes.find((one) => one.name === name));
 const keysOf = ((rows) => rows.map((row) => row.key).join(' '));
 const assetId = 'mlv:c-000034';
-ok('Asset is read as an Entity with its rows, Mixin rows included',
+ok('Asset is read as an Entity with its rows, inherited ones included',
     readClass('Asset')?.kind === 'entity' && keysOf(readClass('Asset').rows) === model.allRows(assetId).map((row) => json.jsonKey(row.property)).join(' '));
 const assetRow = ((key) => readClass('Asset').rows.find((row) => row.key === key));
 ok('an intrinsic edge is read as an edge to its Entity', assetRow('AssetStructure').value.edge

@@ -3,8 +3,8 @@
  *
  * The rules: every optional property also accepts null, required ones do not; a property with a
  * cardinality is an array, its minItems and maxItems from it, a required one holding at least one;
- * an intrinsic edge is always an array of references, of at most one where it has no cardinality; a Mixin's properties
- * are written into each class taking it in. A class with a Type field (its `json` block says so)
+ * an intrinsic edge is always an array of references, of at most one where it has no cardinality. A
+ * class with a Type field (its `json` block says so)
  * gets `<name>Type`, listing itself and its Subclasses, and an open `<name>Properties` holding the
  * properties only some Subclasses have; no if/then. A class is closed when its record says so. The
  * Line's layout map puts definitions at the $ref paths consumers follow.

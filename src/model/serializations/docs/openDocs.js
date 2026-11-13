@@ -10,8 +10,6 @@
  *   may hold more than one.
  * - **A relationship to an Entity** (an intrinsic edge, held by reference) ends in `→`, the Entity in
  *   the Type column: `Asset Structure →` | *Asset Structure*. Every other attribute holds its value.
- * - **An included Mixin** is a row of its own, `(Entity Properties)`: its attributes are the class's
- *   own, not nested.
  * - **Type:** a base datatype by name (String, Integer); a named datatype or a defined class in
  *   italics, linked by its term id to the heading that defines it (`[*ISO Date*](mlv:…)`); several
  *   joined by `or`.
@@ -118,32 +116,17 @@ export function openDocs(model) {
         ].filter(Boolean).join(' ');
     });
 
-    /** The rows of a class's attributes table: its Mixins, then its own rows in order. */
-    const rows = ((classId) => {
-        const c = model.cls(classId);
-        if (!c) return [];
-        return [
-            ...c.mixins.map((mixinId) => ({
-                kind: 'mixin',
-                cells: [`(${linked(mixinId)})`, '', `Included: each of its attributes is an attribute of ${model.label(classId)} itself.`],
-                plain: `(${model.label(mixinId)})`,
-            })),
-            ...c.properties.filter((row) => raw.properties[row.property]).map((row) => ({
-                kind: kindOf(row),
-                property: row.property,
-                cells: [attribute(row), type(row.property), description(row)],
-                plain: attribute(row, { markdown: false }),
-            })),
-        ];
-    });
+    /** The rows of a class's attributes table: its own rows, in order. */
+    const rows = ((classId) => (model.cls(classId)?.properties ?? []).filter((row) => raw.properties[row.property]).map((row) => ({
+        kind: kindOf(row),
+        property: row.property,
+        cells: [attribute(row), type(row.property), description(row)],
+        plain: attribute(row, { markdown: false }),
+    })));
 
     /** What the class is, for the table's caption. */
     const caption = ((classId) => {
         const c = model.cls(classId);
-        if (model.kindOf(classId) === 'mixin') {
-            const takers = model.includers(classId).map((id) => model.label(id));
-            return `${model.label(classId)}${takers.length ? `, included in ${takers.join(', ')}` : ''}`;
-        }
         return `Attributes for ${model.label(classId)}${c.is_a && raw.classes[c.is_a] ? ` (subclass of ${model.label(c.is_a)})` : ''}`;
     });
 
@@ -151,7 +134,6 @@ export function openDocs(model) {
     const key = ((made) => [
         made.some((row) => row.kind === 'relationship') && '→ a relationship to an Entity, held by reference',
         made.some((row) => row.cells[0].endsWith('[…]')) && '[…] more than one may be given',
-        made.some((row) => row.kind === 'mixin') && '( ) an included Mixin',
     ].filter(Boolean).join('; '));
 
     /**

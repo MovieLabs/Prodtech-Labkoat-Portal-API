@@ -58,9 +58,7 @@ export function rdfView(model, kind, key) {
     }
     if (kind === 'class') {
         const c = model.cls(key);
-        const facts = model.kindOf(key) === 'mixin'
-            ? [{ label: 'Not a class', value: 'A Mixin is not a kind of thing: its properties name the classes that take it in.' }]
-            : [{ label: 'Class', value: `omc:${rdf.className(key)}` }, ...(c.is_a ? [{ label: 'Subclass of', value: `omc:${rdf.className(c.is_a)}` }] : [])];
+        const facts = [{ label: 'Class', value: `omc:${rdf.className(key)}` }, ...(c.is_a ? [{ label: 'Subclass of', value: `omc:${rdf.className(c.is_a)}` }] : [])];
         return { facts, derived: { name: rdf.derivedClassName(key) }, snippet };
     }
     if (kind === 'property') {

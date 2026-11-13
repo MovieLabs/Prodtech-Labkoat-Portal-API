@@ -5,9 +5,8 @@
  * `schema:rangeIncludes`, which infer nothing, and `rdfs:range` only on a datatype property, where it
  * cannot re-type anything; the shapes are what restrict. Class and property IRIs carry no version.
  *
- * - **Classes.** Every class but a Mixin, which is not a kind of thing: its properties' domains name
- *   the classes that take it in. A Subclass is an `rdfs:subClassOf` its parent, and that is all RDF
- *   needs to say which kind a thing is.
+ * - **Classes.** Every class. A Subclass is an `rdfs:subClassOf` its parent, and that is all RDF needs
+ *   to say which kind a thing is.
  * - **Vocabularies.** Each is a `skos:ConceptScheme` and a value-set class under
  *   `omc:VocabularyTerm`; its values sit in its own namespace and are typed with both. A value's
  *   `skos:notation` is the string OMC-JSON writes for it.
@@ -109,7 +108,7 @@ export function declarations(model) {
         one.object ||= classes.length > 0 || Boolean(p.vocabulary);
         one.labels.add(rdf.propertyLabel(id));
         if (model.term(id).definition) one.definitions.add(model.term(id).definition);
-        model.domains(id).forEach((classId) => one.domains.add(classIri(classId)));
+        model.holders(id).forEach((classId) => one.domains.add(classIri(classId)));
         classes.forEach((classId) => one.ranges.add(classIri(classId)));
         if (p.vocabulary && vocabularies.has(p.vocabulary)) {
             one.ranges.add(omc(vocabularies.get(p.vocabulary).name));
@@ -219,7 +218,6 @@ export function ontologyParts(model, declared = declarations(model)) {
         textPart('# --- classes ---'),
     ];
     Object.entries(raw.classes).forEach(([id, c]) => {
-        if (model.kindOf(id) === 'mixin') return;
         out.push(block(classIri(id), [
             ['rdf:type', 'owl:Class'],
             c.is_a && ['rdfs:subClassOf', classIri(c.is_a)],
@@ -395,7 +393,6 @@ export function shapeParts(model, declared = declarations(model)) {
 
     out.push(textPart('# --- cardinality, and the keys a closed class does not have ---'));
     Object.entries(raw.classes).forEach(([id, c]) => {
-        if (model.kindOf(id) === 'mixin') return;
         // A required property has at least one value, a list at least its minItems; one with no
         // cardinality has at most one.
         const counts = model.ownRows(id).map((row) => ({

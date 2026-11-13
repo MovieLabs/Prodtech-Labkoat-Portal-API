@@ -48,7 +48,7 @@ export function docsView(model, kind, key) {
         return {
             facts: [
                 { label: 'In a document', value: `{{properties=${key}}}` },
-                { label: 'Rows', value: `${made.filter((row) => row.property).length} of its own${c.mixins.length ? `, and ${c.mixins.length} Mixin` : ''}` },
+                { label: 'Rows', value: `${made.length} of its own` },
                 ...(c.is_a && raw.classes[c.is_a] ? [{ label: 'Inherits', value: model.ancestors(key).map((id) => model.label(id)).join(' ← ') }] : []),
             ],
             derived: {},

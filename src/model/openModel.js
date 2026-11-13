@@ -1,10 +1,10 @@
 /**
  * A Line's model.json, wrapped in the questions asked of the model itself: its classes and their
- * hierarchy, inherited properties, Mixins, and edges. Nothing here names anything for JSON or RDF:
- * each serialization derives its names in its own module (`serializations/`), and reads only its
- * own block on a record.
+ * hierarchy, inherited properties, and edges. Nothing here names anything for JSON or RDF: each
+ * serialization derives its names in its own module (`serializations/`), and reads only its own
+ * block on a record.
  *
- * Keys follow LinkML's where the meaning is the same: is_a, mixins, abstract, minimum_value /
+ * Keys follow LinkML's where the meaning is the same: is_a, abstract, minimum_value /
  * maximum_value. `format.js` assembles the file's shape.
  *
  * @module model/openModel
@@ -77,14 +77,13 @@ export function openModel(raw) {
 
     /**
      * What a class is, from where it sits: an Entity when it is the Line's root Entity or beneath it,
-     * a Mixin when it says it is one, and otherwise a Utility class (a structured value).
+     * and otherwise a Utility class (a structured value).
      *
      * @param {string} classId
-     * @returns {'entity'|'mixin'|'utility'|null} Null for an id that is not a class
+     * @returns {'entity'|'utility'|null} Null for an id that is not a class
      */
     const kindOf = ((classId) => {
         if (!cls(classId)) return null;
-        if (cls(classId).mixin) return 'mixin';
         const root = raw.line.entity;
         return classId === root || ancestors(classId).includes(root) ? 'entity' : 'utility';
     });
@@ -115,13 +114,8 @@ export function openModel(raw) {
     /** A class that can be used as it is but has Subclasses: valid, with advice to narrow it. */
     const isGeneric = ((classId) => !cls(classId)?.abstract && subclasses(classId).length > 0);
 
-    /** A class's own rows, after those of the Mixins it takes in, each marked with where it came from. */
-    const ownRows = ((classId) => (cls(classId)
-        ? [
-            ...cls(classId).mixins.flatMap((mixinId) => (cls(mixinId)?.properties ?? []).map((row) => ({ ...row, from: classId, mixin: mixinId }))),
-            ...cls(classId).properties.map((row) => ({ ...row, from: classId, mixin: null })),
-        ]
-        : []));
+    /** A class's own rows, each marked with the class. */
+    const ownRows = ((classId) => (cls(classId)?.properties ?? []).map((row) => ({ ...row, from: classId })));
     /** Every row a class has: inherited first, from the root down, then its own. */
     const allRows = ((classId) => [...new Set([...ancestors(classId)].reverse().concat(classId))].flatMap(ownRows)
         .map((row) => ({ ...row, inherited: row.from !== classId })));
@@ -184,12 +178,8 @@ export function openModel(raw) {
         ...(edge.reverse ? [{ edge, end: edge.reverse, holder: edge.range, target: edge.domain }] : []),
     ]));
 
-    /** Classes that take in a Mixin, directly. */
-    const includers = ((mixinId) => Object.keys(raw.classes).filter((id) => cls(id).mixins.includes(mixinId)));
     /** The classes whose own rows hold a property. */
     const holders = ((propertyId) => Object.keys(raw.classes).filter((id) => cls(id).properties.some((row) => row.property === propertyId)));
-    /** The classes a property's rows sit on, with a Mixin's row given to every class taking it in. */
-    const domains = ((propertyId) => [...new Set(holders(propertyId).flatMap((id) => (kindOf(id) === 'mixin' ? includers(id) : [id])))]);
     /** The properties a named datatype is a type of. */
     const propertiesOfDatatype = ((datatypeId) => Object.keys(raw.properties).filter((id) => prop(id).types.includes(datatypeType(datatypeId))));
     /** The properties whose values come from a vocabulary. */
@@ -211,7 +201,7 @@ export function openModel(raw) {
     return {
         raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows,
-        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathReaches, edgeEnds, includers, holders, domains, valuePath,
+        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathReaches, edgeEnds, holders, valuePath,
         propertiesOfDatatype, propertiesUsing,
     };
 }

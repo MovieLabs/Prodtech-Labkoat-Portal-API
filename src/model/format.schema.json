@@ -50,7 +50,7 @@
         },
         "entity": {
           "$ref": "#/$defs/termId",
-          "description": "The root Entity class: every class beneath it is an Entity, with an identity of its own; every other class is a Utility class or a Mixin."
+          "description": "The root Entity class: every class beneath it is an Entity, with an identity of its own; every other class is a Utility class."
         },
         "subsets": {
           "type": "object",
@@ -123,7 +123,6 @@
         "required": [
           "abstract",
           "is_a",
-          "mixins",
           "properties"
         ],
         "additionalProperties": false,
@@ -140,13 +139,6 @@
                 "type": "null"
               }
             ]
-          },
-          "mixins": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/termId"
-            },
-            "uniqueItems": true
           },
           "closed": {
             "type": "boolean",
@@ -200,10 +192,6 @@
                 }
               }
             }
-          },
-          "mixin": {
-            "type": "boolean",
-            "description": "A Mixin: a set of rows other classes take in, never a kind of thing itself. It has no parent and takes in no Mixins."
           },
           "inSubset": {
             "type": "array",

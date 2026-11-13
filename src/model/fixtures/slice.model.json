@@ -212,7 +212,6 @@
     "mlv:c-000552": {
       "abstract": true,
       "is_a": null,
-      "mixins": [],
       "properties": [
         {
           "property": "mlv:c-000020",
@@ -236,7 +235,6 @@
     "mlv:c-000020": {
       "abstract": false,
       "is_a": null,
-      "mixins": [],
       "properties": [
         {
           "property": "mlv:c-0003AC",
@@ -260,7 +258,6 @@
     "mlv:c-000560": {
       "abstract": false,
       "is_a": null,
-      "mixins": [],
       "properties": [
         {
           "property": "mlv:c-000561",
@@ -276,7 +273,6 @@
     "mlv:c-000034": {
       "abstract": false,
       "is_a": "mlv:c-000552",
-      "mixins": [],
       "properties": [
         {
           "property": "draft:assetName",
@@ -296,7 +292,6 @@
     "mlv:c-00004D": {
       "abstract": false,
       "is_a": null,
-      "mixins": [],
       "properties": [],
       "closed": false,
       "json": {
@@ -308,7 +303,6 @@
     "mlv:c-000448": {
       "abstract": false,
       "is_a": "draft:audio",
-      "mixins": [],
       "properties": [
         {
           "property": "draft:audioTrackName",
@@ -323,14 +317,12 @@
     "mlv:c-00043f": {
       "abstract": false,
       "is_a": "draft:cg",
-      "mixins": [],
       "properties": [],
       "closed": false
     },
     "mlv:c-000035": {
       "abstract": false,
       "is_a": "mlv:c-000552",
-      "mixins": [],
       "properties": [
         {
           "property": "draft:assetStructureName",
@@ -347,7 +339,6 @@
     "mlv:c-000481": {
       "abstract": false,
       "is_a": "mlv:c-000035",
-      "mixins": [],
       "properties": [],
       "closed": false,
       "json": {
@@ -357,7 +348,6 @@
     "mlv:c-000043": {
       "abstract": false,
       "is_a": "mlv:c-000481",
-      "mixins": [],
       "properties": [
         {
           "property": "mlv:c-000443",
@@ -384,7 +374,6 @@
     "mlv:c-00003D": {
       "abstract": false,
       "is_a": "mlv:c-000481",
-      "mixins": [],
       "properties": [
         {
           "property": "mlv:c-0003e4",
@@ -400,7 +389,6 @@
     "mlv:c-0003ef": {
       "abstract": false,
       "is_a": "mlv:c-000481",
-      "mixins": [],
       "properties": [
         {
           "property": "mlv:c-0003f0",
@@ -416,7 +404,6 @@
     "mlv:c-00045a": {
       "abstract": false,
       "is_a": "mlv:c-000035",
-      "mixins": [],
       "properties": [],
       "closed": false,
       "json": {
@@ -426,7 +413,6 @@
     "mlv:c-0004a2": {
       "abstract": false,
       "is_a": "mlv:c-000035",
-      "mixins": [],
       "properties": [],
       "closed": false,
       "json": {
@@ -436,14 +422,12 @@
     "draft:audio": {
       "abstract": false,
       "is_a": "mlv:c-00004D",
-      "mixins": [],
       "properties": [],
       "closed": false
     },
     "draft:cg": {
       "abstract": false,
       "is_a": "mlv:c-00004D",
-      "mixins": [],
       "properties": [],
       "closed": false
     }

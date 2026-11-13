@@ -27,7 +27,7 @@ export function checkRdf(model) {
     Object.entries(raw.vocabularies).forEach(([id, v]) => listOverride('vocabulary', id, v, 'value-set class'));
     Object.entries(raw.datatypes).forEach(([id, d]) => listOverride('datatype', id, d, 'datatype'));
 
-    const classes = Object.keys(raw.classes).filter((id) => model.kindOf(id) !== 'mixin');
+    const classes = Object.keys(raw.classes);
     classes.forEach((id) => {
         if (!NAME.test(rdf.className(id))) add('error', `class ${id}`, `RDF name ${rdf.className(id)} is not letters and digits starting with a letter`);
     });
