@@ -175,6 +175,13 @@ ok('putting it back resolves the same findings', restored.resolved.length === de
 const fork = await store.createLine({ id: 'v3.1', label: 'OMC v3.1', forkedFrom: line }, 'a');
 ok('a fork copies every record of its Line', fork.copied === records.length - 1 && fork.line.body.forkedFrom === line);
 ok('a fresh fork differs from its Line in its line record only', (await store.diff(line, 'v3.1')).every((one) => one.kind === 'line'));
+await refused('an empty Line with no settings is refused, since nothing could be saved to it', store.createLine({ id: 'empty', label: 'Empty' }, 'a'), ValidationError, /shape/);
+const {
+    id: _id, label: _label, forkedFrom: _forked, frozen: _frozen, ...settings
+} = raw.line;
+const empty = await store.createLine({ id: 'empty', label: 'Empty', settings }, 'a');
+ok('an empty Line with its settings is made, and can be saved to', empty.copied === 0
+&& Boolean((await store.saveRecord('empty', 'property', propertyId, property.body, 'a')).record));
 const forkAsset = await store.getRecord('v3.1', 'class', assetId);
 await store.saveRecord('v3.1', 'class', assetId, asset.body, 'a', forkAsset.modified);
 const changes = (await store.diff(line, 'v3.1')).filter((one) => one.kind !== 'line');

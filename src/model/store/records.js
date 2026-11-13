@@ -19,7 +19,7 @@ import { TERM_ID, isProposed, termEntry } from '../terms.js';
 export const KINDS = ['line', 'class', 'property', 'vocabulary', 'datatype', 'edge', 'term'];
 
 /** The model.json section each kind fills, for the kinds keyed into one. */
-const SECTION = {
+export const SECTION = {
     class: 'classes', property: 'properties', vocabulary: 'vocabularies', datatype: 'datatypes', term: 'terms',
 };
 
@@ -114,6 +114,19 @@ export function fromRecords(records, vocabTerms) {
         else missing.push(id);
     });
     return { raw, missing };
+}
+
+/**
+ * model.json for each of several sets of records, the vocabulary terms they name read once.
+ *
+ * @param {Array<Array<object>>} lists - Each every record of one Line
+ * @param {function(string[]): Promise<Map<string, object>>} vocabTerms - Vocabulary terms by id
+ * @returns {Promise<Array<{raw: object, missing: string[]}>>} One for each list, in order
+ */
+export async function assembleFrom(lists, vocabTerms) {
+    const named = new Set(lists.flatMap((list) => [...termIdsIn(fromRecords(list, new Map()).raw)]).filter((id) => !isProposed(id)));
+    const terms = await vocabTerms([...named]);
+    return lists.map((list) => fromRecords(list, terms));
 }
 
 /** JSON with object keys sorted, so two equal bodies give one string whatever order they were written in. */

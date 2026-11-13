@@ -16,13 +16,13 @@
  */
 
 import { ConflictError, ValidationError } from '../../vocabulary/store/concurrency.js';
-import { checkModel } from '../check.js';
+import { checkModel, checkShape } from '../check.js';
 import { openModel } from '../openModel.js';
 import { serializationNamed } from '../serializations/index.js';
 import { isProposed } from '../terms.js';
 
 import {
-    KINDS, diffRecords, fromRecords, fromSnapshot, record, recordId, reidentify, termIdsIn, toSnapshot,
+    KINDS, SECTION, assembleFrom, diffRecords, fromSnapshot, record, recordId, reidentify, toSnapshot,
 } from './records.js';
 
 export { ConflictError, ValidationError };
@@ -40,22 +40,17 @@ const findingKey = ((f) => `${f.severity}|${f.where}|${f.message}`);
 export function modelStore({ records, vocabTerms }) {
     const stamp = ((one, actor) => ({ ...one, modified: new Date().toISOString(), modifiedBy: actor ?? 'unknown' }));
 
-    /** Every record of a Line, or an empty list. */
-    const lineRecords = ((line) => records().find({ line }).toArray());
-
-    /** The Line's record, or a refusal naming it. */
-    const needLine = (async (line) => {
-        const found = await records().findOne({ _id: recordId(line, 'line', line) });
-        if (!found) throw new ValidationError([`No Line ${line}`]);
-        return found;
+    /** Every record of a Line, in one read, or a refusal naming it. */
+    const needRecords = (async (line) => {
+        const list = await records().find({ line }).toArray();
+        if (!list.some((one) => one.kind === 'line')) throw new ValidationError([`No Line ${line}`]);
+        return list;
     });
+    /** The Line's own record among its records. */
+    const lineOf = ((list) => list.find((one) => one.kind === 'line'));
 
-    /** model.json for a set of records, with the terms it names that nothing holds. */
-    const assembled = (async (list) => {
-        const { raw: draft } = fromRecords(list, new Map());
-        const ids = [...termIdsIn(draft)].filter((id) => !isProposed(id));
-        return fromRecords(list, await vocabTerms(ids));
-    });
+    /** model.json for each set of records, with the terms each names that nothing holds. */
+    const assembled = ((...lists) => assembleFrom(lists, vocabTerms));
 
     const findingsOf = ((raw) => checkModel(openModel(raw)));
 
@@ -64,11 +59,11 @@ export function modelStore({ records, vocabTerms }) {
      * shape. With no `before`, every finding is introduced.
      */
     const judge = (async (before, after) => {
-        const [was, now] = await Promise.all([before ? assembled(before) : null, assembled(after)]);
+        const [now, was] = await assembled(after, ...(before ? [before] : []));
+        const shape = checkShape(now.raw);
+        if (shape.length) throw new ValidationError(shape.map((f) => `${f.where} ${f.message}`));
         const wasFindings = was ? findingsOf(was.raw) : [];
         const nowFindings = findingsOf(now.raw);
-        const shape = nowFindings.filter((f) => f.message.startsWith('shape:'));
-        if (shape.length) throw new ValidationError(shape.map((f) => `${f.where} ${f.message}`));
         const wasKeys = new Set(wasFindings.map(findingKey));
         const nowKeys = new Set(nowFindings.map(findingKey));
         return {
@@ -109,34 +104,38 @@ export function modelStore({ records, vocabTerms }) {
          * @returns {Promise<Array<object>>}
          */
         async listRecords(line, kind) {
-            await needLine(line);
-            return records().find(kind ? { line, kind } : { line }).toArray();
+            const list = await needRecords(line);
+            return kind ? list.filter((one) => one.kind === kind) : list;
         },
 
         /** One record, or null. */
         getRecord: ((line, kind, key) => records().findOne({ _id: recordId(line, kind, key) })),
 
         /**
-         * Create a Line, empty or as a copy of another.
+         * Create a Line: a copy of another, or an empty one with the settings given. A Line whose
+         * settings break model.json's shape is refused, since nothing could then be saved to it.
          *
-         * @param {{id: string, label: string, forkedFrom?: string, json?: object, rdf?: object}} input
+         * @param {{id: string, label?: string, forkedFrom?: string, settings?: object}} input - `settings`
+         *   is the Line record's body for an empty Line: its root Entity and each serialization's block
          * @param {string} actor
          * @returns {Promise<{line: object, copied: number}>}
          */
         async createLine(input, actor) {
             checkKey('line', input.id ?? '');
             if (await records().findOne({ _id: recordId(input.id, 'line', input.id) })) throw new ValidationError([`Line ${input.id} exists`]);
-            let copied = [];
-            let settings = { label: input.label ?? input.id, forkedFrom: null, frozen: false, json: input.json ?? {}, rdf: input.rdf ?? {} };
+            const label = input.label ?? input.id;
+            let list;
             if (input.forkedFrom) {
-                const source = await needLine(input.forkedFrom);
-                settings = { ...source.body, label: input.label ?? input.id, forkedFrom: input.forkedFrom, frozen: false };
-                copied = (await lineRecords(input.forkedFrom)).filter((one) => one.kind !== 'line')
-                    .map((one) => stamp(record(input.id, one.kind, one.key, one.body), actor));
+                list = (await needRecords(input.forkedFrom)).map((one) => (one.kind === 'line'
+                    ? record(input.id, 'line', input.id, { ...one.body, label, forkedFrom: input.forkedFrom, frozen: false })
+                    : record(input.id, one.kind, one.key, one.body)));
+            } else {
+                list = [record(input.id, 'line', input.id, { ...input.settings, label, forkedFrom: null, frozen: false })];
             }
-            const lineRecord = stamp(record(input.id, 'line', input.id, settings), actor);
-            await records().insertMany([lineRecord, ...copied]);
-            return { line: lineRecord, copied: copied.length };
+            await judge(null, list);
+            const stamped = list.map((one) => stamp(one, actor));
+            await records().insertMany(stamped);
+            return { line: stamped.find((one) => one.kind === 'line'), copied: stamped.length - 1 };
         },
 
         /**
@@ -155,12 +154,12 @@ export function modelStore({ records, vocabTerms }) {
             checkKey(kind, key);
             if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ValidationError(['A record\'s body is an object']);
             if (kind === 'line' && key !== line) throw new ValidationError(['A Line\'s record is keyed by the Line']);
-            const lineRecord = await needLine(line);
+            const before = await needRecords(line);
+            const lineRecord = lineOf(before);
             if (lineRecord.body.frozen && kind !== 'line') throw new ValidationError([`Line ${line} is frozen`]);
             if (kind === 'line' && body.frozen && lineRecord.body.frozen) throw new ValidationError([`Line ${line} is frozen`]);
 
             const id = recordId(line, kind, key);
-            const before = await lineRecords(line);
             const was = before.find((one) => one._id === id);
             if (was && !expected) throw new ValidationError([`${describe(kind, key)} exists; send the version you read to replace it`]);
             if (was && was.modified !== expected) await refuseStale(id, describe(kind, key));
@@ -195,11 +194,10 @@ export function modelStore({ records, vocabTerms }) {
         async deleteRecord(line, kind, key, expected) {
             checkKey(kind, key);
             if (kind === 'line') throw new ValidationError(['A Line is not deleted record by record']);
-            const lineRecord = await needLine(line);
-            if (lineRecord.body.frozen) throw new ValidationError([`Line ${line} is frozen`]);
             if (!expected) throw new ValidationError(['Send the version you read to delete it']);
+            const before = await needRecords(line);
+            if (lineOf(before).body.frozen) throw new ValidationError([`Line ${line} is frozen`]);
             const id = recordId(line, kind, key);
-            const before = await lineRecords(line);
             const verdict = await judge(before, before.filter((one) => one._id !== id));
             const gone = await records().deleteOne({ _id: id, modified: expected });
             if (!gone.deletedCount) await refuseStale(id, describe(kind, key));
@@ -217,25 +215,29 @@ export function modelStore({ records, vocabTerms }) {
          */
         async reidentifyTerm(line, from, to, actor) {
             if (!isProposed(from)) throw new ValidationError([`${from} is not a proposed term`]);
-            const lineRecord = await needLine(line);
-            if (lineRecord.body.frozen) throw new ValidationError([`Line ${line} is frozen`]);
+            const before = await needRecords(line);
+            if (lineOf(before).body.frozen) throw new ValidationError([`Line ${line} is frozen`]);
             if (!isProposed(to) && !(await vocabTerms([to])).has(to)) throw new ValidationError([`${to} is not in the vocabulary`]);
-            const before = await lineRecords(line);
             const after = reidentify(before, from, to);
             const taken = after.changed.filter(({ was, now }) => was._id !== now._id && before.some((one) => one._id === now._id));
             if (taken.length) throw new ValidationError(taken.map(({ now }) => `${describe(now.kind, now.key)} exists already`));
             const changed = after.changed.map(({ was, now }) => ({ was, now: stamp(now, actor) }));
             const verdict = await judge(before, after.records);
+            // Each record is changed only as it was read; one changed since is refused as stale.
+            const removeAsRead = (async (one) => {
+                const gone = await records().deleteOne({ _id: one._id, modified: one.modified });
+                if (!gone.deletedCount) await refuseStale(one._id, describe(one.kind, one.key));
+            });
             for (const { was, now } of changed) {
                 if (was._id === now._id) {
                     const written = await records().replaceOne({ _id: was._id, modified: was.modified }, now);
                     if (!written.matchedCount) await refuseStale(was._id, describe(was.kind, was.key));
                 } else {
+                    await removeAsRead(was);
                     await records().insertOne(now);
-                    await records().deleteOne({ _id: was._id });
                 }
             }
-            for (const one of after.removed) await records().deleteOne({ _id: one._id });
+            for (const one of after.removed) await removeAsRead(one);
             return { changed: changed.length, ...verdict };
         },
 
@@ -246,16 +248,16 @@ export function modelStore({ records, vocabTerms }) {
          * @returns {Promise<{raw: object, missing: string[]}>}
          */
         async modelJson(line) {
-            await needLine(line);
-            return assembled(await lineRecords(line));
+            const [one] = await assembled(await needRecords(line));
+            return one;
         },
 
         /**
          * One record as a serialization writes it, or, with no kind, every name it gives the Line's records.
          *
          * @param {string} line
-         * @param {string} name - The serialization: `json`, `rdf`
-         * @param {string} [kind] - `line`, `class`, `property` or `vocabulary`
+         * @param {string} name - A serialization's name (`serializations/index.js`)
+         * @param {string} [kind] - `line`, `class`, `property`, `vocabulary` or `datatype`
          * @param {string} [key]
          * @returns {Promise<object>}
          */
@@ -265,10 +267,7 @@ export function modelStore({ records, vocabTerms }) {
             const { raw } = await this.modelJson(line);
             const model = openModel(raw);
             if (!kind) return serialization.names(model);
-            const section = {
-                class: 'classes', property: 'properties', vocabulary: 'vocabularies', datatype: 'datatypes',
-            }[kind];
-            if (kind !== 'line' && !raw[section]?.[key]) throw new ValidationError([`No ${kind} ${key} in Line ${line}`]);
+            if (kind !== 'line' && !raw[SECTION[kind]]?.[key]) throw new ValidationError([`No ${kind} ${key} in Line ${line}`]);
             return serialization.view(model, kind, key);
         },
 
@@ -280,8 +279,7 @@ export function modelStore({ records, vocabTerms }) {
 
         /** A Line as snapshot files. */
         async snapshot(line) {
-            await needLine(line);
-            return toSnapshot(await lineRecords(line));
+            return toSnapshot(await needRecords(line));
         },
 
         /**
@@ -313,8 +311,8 @@ export function modelStore({ records, vocabTerms }) {
 
         /** What differs from one Line to another. */
         async diff(from, to) {
-            await Promise.all([needLine(from), needLine(to)]);
-            return diffRecords(await lineRecords(from), await lineRecords(to));
+            const [was, now] = await Promise.all([needRecords(from), needRecords(to)]);
+            return diffRecords(was, now);
         },
     };
 }

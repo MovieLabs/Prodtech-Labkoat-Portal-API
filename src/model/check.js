@@ -30,6 +30,20 @@ const shapeValidator = (() => {
 });
 
 /**
+ * Check a model.json's shape alone: what a store refuses to save.
+ *
+ * @param {object} raw - A model.json
+ * @returns {Array<{severity: 'error', where: string, message: string, layer: 'model'}>}
+ */
+export function checkShape(raw) {
+    const validate = shapeValidator();
+    if (validate(raw)) return [];
+    return validate.errors.map((err) => ({
+        severity: 'error', where: err.instancePath || '/', message: `shape: ${err.message}`, layer: 'model',
+    }));
+}
+
+/**
  * Check a model. A model whose shape is wrong is reported on its shape alone.
  *
  * @param {object} model - From `openModel`
@@ -42,11 +56,8 @@ export function checkModel(model) {
     }));
     const { raw } = model;
 
-    const validate = shapeValidator();
-    if (!validate(raw)) {
-        validate.errors.forEach((err) => add('error', err.instancePath || '/', `shape: ${err.message}`));
-        return findings;
-    }
+    const shape = checkShape(raw);
+    if (shape.length) return shape;
 
     const needTerm = ((id, where) => {
         if (!raw.terms[id]) add('error', where, `${id} is not a term of this model`);

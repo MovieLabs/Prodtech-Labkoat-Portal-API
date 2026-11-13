@@ -2,7 +2,7 @@
  * `/api/model/v1` — the meta-model's Lines and their records.
  *
  * A record is addressed `/lines/:line/records/:kind/:key`, its kind one of `line`, `class`,
- * `property`, `vocabulary`, `edge` or `term` (a proposed term). A write names the version it read in
+ * `property`, `vocabulary`, `datatype`, `edge` or `term` (a proposed term). A write names the version it read in
  * `If-Match` (the record's `modified`); a stale one is answered 409 with the record as it stands, a
  * refused one 422 with every reason. A save answers with the model-check findings it introduced and
  * resolved. Readable with a machine token, as the vocabulary is; written only by a person.
@@ -60,7 +60,10 @@ router.get('/lines', authenticated, async (req, res, next) => {
     }
 });
 
-/** Create a Line: `{id, label, forkedFrom?}`. A fork copies every record of its Line. */
+/**
+ * Create a Line: `{id, label, forkedFrom}` copies every record of a Line; `{id, label, settings}` is an
+ * empty Line, `settings` being its Line record's body (its root Entity and each serialization's block).
+ */
 router.post('/lines', authenticated, async (req, res, next) => {
     try {
         res.status(201).json(await store.createLine(req.body ?? {}, await actorOf(req)));
@@ -102,6 +105,7 @@ router.put('/lines/:line/records/:kind/:key', authenticated, async (req, res, ne
     }
 });
 
+/** Delete a record; `If-Match` names the version read. A Line's own record is not deleted this way. */
 router.delete('/lines/:line/records/:kind/:key', authenticated, async (req, res, next) => {
     try {
         const { line, kind, key } = req.params;

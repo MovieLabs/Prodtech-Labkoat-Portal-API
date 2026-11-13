@@ -16,9 +16,9 @@ import { checkModel } from '../../src/model/check.js';
 import { openModel } from '../../src/model/openModel.js';
 import { createModelIndexes, modelRecords, mongoModelStore } from '../../src/model/store/collections.js';
 import {
-    SNAPSHOT_FILES, canonical, fromRecords, fromSnapshot, recordId, termIdsIn, toRecords, toSnapshot,
+    SNAPSHOT_FILES, assembleFrom, canonical, fromRecords, fromSnapshot, recordId, toRecords, toSnapshot,
 } from '../../src/model/store/records.js';
-import { isProposed, vocabTermOf } from '../../src/model/terms.js';
+import { vocabTermOf } from '../../src/model/terms.js';
 
 const [command, ...rest] = process.argv.slice(2);
 const flags = new Set(rest.filter((arg) => arg.startsWith('--')));
@@ -53,8 +53,7 @@ if (command === 'from-model' && first && second) {
     await initializeVocabMongo({ username: secrets.FMAM.FMAM_MONGO_USER, password: secrets.FMAM.FMAM_MONGO_PASSWORD, mongoUrl: config.VOCAB_MONGO_URL });
     try {
         const exists = await modelRecords().findOne({ _id: recordId(line, 'line', line) });
-        const { raw: draft } = fromRecords(records, new Map());
-        const { raw, missing } = fromRecords(records, await getTerms([...termIdsIn(draft)].filter((id) => !isProposed(id))));
+        const [{ raw, missing }] = await assembleFrom([records], getTerms);
         const errors = checkModel(openModel(raw)).filter((f) => f.severity === 'error');
         console.log(`Line ${line}: ${tally(records)}`);
         console.log(`  ${missing.length} terms the vocabulary does not hold${missing.length ? `: ${missing.slice(0, 10).join(' ')}` : ''}`);
