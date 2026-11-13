@@ -334,7 +334,7 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   applied to the read schema before the seed assembles. Never special-case a v3.0 bug in
   `assemble.js`; the parity report counts what each correction explains.
 - **What a class is follows from where it sits, never from a field**: an Entity at or beneath the
-  root Entity the Line names (`line.entity`), and otherwise a Utility class. v3.0's Entity
+  root Entity the Line names (`line.entity`), and otherwise a Property class (`propertyClass`). v3.0's Entity
   Properties (its `allOf` base, which the seed's reader calls `base`) are the root Entity's own rows.
 - **The model has no Mixins.** v3.0 has none, so the field and its code were taken out (2026-11-13;
   the plan doc says how they worked). Bringing LinkML's `mixins` back means a format change, its

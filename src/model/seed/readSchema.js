@@ -2,13 +2,13 @@
  * A published OMC-JSON Schema read as classes and rows, the first step in seeding a Line from it.
  *
  * Nothing here knows about terms. Each class is named as the schema names it: a definition carrying
- * an `entityType` const is an Entity of that name; any other object is a Utility class, named after
+ * an `entityType` const is an Entity of that name; any other object is a Property class, named after
  * its definition, or after its key when it is written inline. Each row is one key on one class, with
  * the cardinality and the value shape the schema gives it. What the reader cannot place is returned
  * as a finding, never dropped.
  *
  * Two definitions are generated from the model rather than read as classes: the root-entity
- * dispatch and the `edges` object. The entity map is read as a Utility class, one edge per Entity,
+ * dispatch and the `edges` object. The entity map is read as a Property class, one edge per Entity,
  * because a row (a Collection's `includes`) can reach it. The definition every Entity takes in by
  * `allOf` (`baseEntity`) is the base.
  *
@@ -55,7 +55,7 @@ const ANNOTATIONS = new Set(['title', 'description', '$comment', 'examples', 'de
  * @typedef {object} SchemaClass
  * @property {string} name - The entityType, or the definition's or key's name capitalised
  * @property {string} pointer - Where it sits in the schema
- * @property {'entity'|'utility'|'base'} kind - `base`: the definition every Entity takes in by `allOf`
+ * @property {'entity'|'propertyClass'|'base'} kind - `base`: the definition every Entity takes in by `allOf`
  * @property {string|null} title
  * @property {string|null} description
  * @property {boolean} closed
@@ -108,7 +108,7 @@ export function readSchema(schema) {
     function classAt(pointer, def, fallbackName, inline) {
         if (classes.has(pointer)) return classes.get(pointer).name;
         const entityType = entityTypeOf(def);
-        let kind = 'utility';
+        let kind = 'propertyClass';
         if (entityType) kind = 'entity';
         if (pointer === baseEntity) kind = 'base';
         let name = pointer === baseEntity ? 'EntityProperties' : (entityType ?? upperFirst(fallbackName));
@@ -146,7 +146,7 @@ export function readSchema(schema) {
         });
         const required = new Set(def.required ?? []);
         Object.entries(def.properties ?? {}).forEach(([key, sub]) => {
-            if (kind !== 'utility' && ENTITY_KEYS.has(key)) return;
+            if (kind !== 'propertyClass' && ENTITY_KEYS.has(key)) return;
             cls.rows.push(rowOf(`${pointer}/properties/${key}`, key, sub, required.has(key)));
         });
         Object.keys(def).filter((k) => !['type', 'properties', 'required', 'additionalProperties', 'unevaluatedProperties', 'allOf']

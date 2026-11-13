@@ -77,6 +77,10 @@ export function checkModel(model) {
         if (raw.terms[id] && !isWords(raw.terms[id].label)) add('warning', where, `its name "${raw.terms[id].label}" is not written in words, so the names derived from it may not be what is meant`);
     });
 
+    /** Every class a property's type names. */
+    const heldClasses = new Set(Object.values(raw.properties).flatMap((p) => p.types.map(model.classIdOf).filter(Boolean)));
+    const hasSubsets = Object.keys(raw.line.subsets ?? {}).length > 0;
+
     Object.entries(raw.classes).forEach(([id, c]) => {
         needTerm(id, `class ${id}`);
         inWords(id, `class ${id}`);
@@ -86,6 +90,11 @@ export function checkModel(model) {
         (c.inSubset ?? []).forEach((name) => {
             if (!raw.line.subsets?.[name]) add('error', `class ${id}`, `is in the subset ${name}, which the Line does not declare`);
         });
+        if (hasSubsets && !c.inSubset?.length) add('warning', `class ${id}`, `${model.label(id)} is in no subset`);
+        // A Property class is used through a property holding it, or one beneath it a Type chooses.
+        if (model.kindOf(id) === 'propertyClass' && !c.is_a && ![id, ...model.descendants(id)].some((one) => heldClasses.has(one))) {
+            add('warning', `class ${id}`, `${model.label(id)} is held by no property`);
+        }
         if (c.presentation && !model.isEntity(id)) add('error', `class ${id}`, 'has a presentation, which only an Entity has');
         const seen = new Set();
         model.allRows(id).forEach((row) => {
@@ -119,7 +128,7 @@ export function checkModel(model) {
         const datatypes = p.types.filter((type) => !model.classIdOf(type));
         if (classes.length && datatypes.length) add('error', `property ${id}`, `holds both classes and datatypes (${datatypes.join(', ')})`);
         if (classes.some(model.isEntity) && classes.some((classId) => raw.classes[classId] && !model.isEntity(classId))) {
-            add('error', `property ${id}`, 'holds both Entities and Utility classes: a relationship to an Entity, or a structured value, not both');
+            add('error', `property ${id}`, 'holds both Entities and Property classes: a relationship to an Entity, or a structured value, not both');
         }
         if (!model.holders(id).length) add('warning', `property ${id}`, `${model.label(id)} is on no class`);
         settled(id, `property ${id}`);

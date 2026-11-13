@@ -52,7 +52,7 @@ export function jsonView(model, kind, key) {
         const top = { ...schema, $defs: Object.fromEntries(Object.keys(schema.$defs).map((name) => [name, '…'])) };
         return {
             facts: [
-                { label: 'Definitions', value: String([...json.jsonEntities(), ...json.jsonUtilities()].length) },
+                { label: 'Definitions', value: String([...json.jsonEntities(), ...json.jsonPropertyClasses()].length) },
                 { label: 'Entities', value: json.jsonEntities().map(json.className).sort().join(', ') },
             ],
             derived: {},

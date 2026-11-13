@@ -71,7 +71,7 @@ export function checkJson(model) {
     });
 
     // Every class JSON writes as a definition of its own is named once.
-    clash([...json.jsonEntities(), ...json.jsonUtilities()].map((id) => [json.className(id), id]), 'JSON definition names');
+    clash([...json.jsonEntities(), ...json.jsonPropertyClasses()].map((id) => [json.className(id), id]), 'JSON definition names');
 
     return findings;
 }

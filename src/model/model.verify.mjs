@@ -5,7 +5,7 @@
  * `node src/model/model.verify.mjs`
  *
  * The slice (`fixtures/slice.model.json`) is Entity, Asset, Asset Structure and Asset Function with
- * their utility classes and vocabularies. Its test instances (`fixtures/slice.cases.json`) carry the
+ * their property classes and vocabularies. Its test instances (`fixtures/slice.cases.json`) carry the
  * verdict the published v3.0 schema gives, so the generated schema must agree with each one.
  *
  * Throws on failure; prints a summary on success. Reaches no network service.
@@ -157,8 +157,8 @@ ok('a term the vocabulary has not yet Published is left for the release cut, its
 const edgeReleases = ((edge) => checkModel(openModel({ ...raw, edges: [{ ...raw.edges[0], ...edge }] })).filter((f) => f.severity === 'release' && f.where.startsWith('edge')));
 ok('an edge the Edge Editor has not yet Published is left for the release cut, its status named, and a deprecated one is not',
     edgeReleases({ status: 'review' })[0]?.message === 'the edge is review in the Edge Editor, not published' && !edgeReleases({ status: 'deprecated' }).length);
-ok('a class is an Entity beneath the Line\'s root Entity, and otherwise a Utility class',
-    model.kindOf('mlv:c-000552') === 'entity' && model.kindOf('mlv:c-000043') === 'entity' && model.kindOf('mlv:c-000020') === 'utility');
+ok('a class is an Entity beneath the Line\'s root Entity, and otherwise a Property class',
+    model.kindOf('mlv:c-000552') === 'entity' && model.kindOf('mlv:c-000043') === 'entity' && model.kindOf('mlv:c-000020') === 'propertyClass');
 
 // ---- and refuses each broken copy ----
 
@@ -217,9 +217,9 @@ refuses('a Line that does not say what a reference holds', (m) => {
 refuses('a property holding both a class and a datatype', (m) => {
     m.properties['mlv:c-000035'].types = ['class:mlv:c-000035', 'string'];
 }, /holds both classes and datatypes/);
-refuses('a property holding both an Entity and a Utility class', (m) => {
+refuses('a property holding both an Entity and a Property class', (m) => {
     m.properties['mlv:c-000035'].types = ['class:mlv:c-000035', 'class:mlv:c-000020'];
-}, /both Entities and Utility classes/);
+}, /both Entities and Property classes/);
 refuses('a pattern on a datatype narrowing a number', (m) => {
     m.datatypes['draft:levelOfDetailRange'].pattern = '^1';
 }, /a pattern is for a string/);
@@ -285,6 +285,15 @@ const presented = ((from) => {
     const shown = openModel(presented(raw));
     const problems = checkModel(shown).filter((f) => f.severity === 'error');
     ok('a subset, a colour and a merge key on an Entity pass the check', !problems.length, problems.map((f) => f.message).join('; '));
+    const unfiled = checkModel(shown).filter((f) => f.severity === 'warning' && / is in no subset$/.test(f.message)).map((f) => f.where);
+    ok('once the Line declares subsets, a class in none is warned of, and one in a subset is not',
+        unfiled.includes('class mlv:c-000035') && !unfiled.includes('class mlv:c-000034'));
+    const orphaned = structuredClone(raw);
+    orphaned.terms['draft:orphan'] = { label: 'Orphan', definition: '' };
+    orphaned.classes['draft:orphan'] = { abstract: false, is_a: null, properties: [] };
+    const unheld = checkModel(openModel(orphaned)).filter((f) => f.severity === 'warning' && / is held by no property$/.test(f.message)).map((f) => f.where);
+    ok('a Property class no property holds is warned of, and one held through a class beneath it is not',
+        unheld.join() === 'class draft:orphan');
     ok('generalConfig: an Entity\'s group is its subset\'s title or name, its colour a swatch name, its merge key dotted JSON keys',
         JSON.stringify(genGeneralConfig(shown).Asset) === JSON.stringify({ group: 'Asset', color: 'purple.100', mergeKey: ['assetName.fullName'] })
         && JSON.stringify(genGeneralConfig(shown).AssetStructure) === JSON.stringify({ mergeKey: [] }));

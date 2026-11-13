@@ -50,7 +50,7 @@
         },
         "entity": {
           "$ref": "#/$defs/termId",
-          "description": "The root Entity class: every class beneath it is an Entity, with an identity of its own; every other class is a Utility class."
+          "description": "The root Entity class: every class beneath it is an Entity, with an identity of its own; every other class is a Property class, a structured value a property holds."
         },
         "subsets": {
           "type": "object",

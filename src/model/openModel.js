@@ -77,15 +77,15 @@ export function openModel(raw) {
 
     /**
      * What a class is, from where it sits: an Entity when it is the Line's root Entity or beneath it,
-     * and otherwise a Utility class (a structured value).
+     * and otherwise a Property class (a structured value a property holds).
      *
      * @param {string} classId
-     * @returns {'entity'|'utility'|null} Null for an id that is not a class
+     * @returns {'entity'|'propertyClass'|null} Null for an id that is not a class
      */
     const kindOf = ((classId) => {
         if (!cls(classId)) return null;
         const root = raw.line.entity;
-        return classId === root || ancestors(classId).includes(root) ? 'entity' : 'utility';
+        return classId === root || ancestors(classId).includes(root) ? 'entity' : 'propertyClass';
     });
     const isEntity = ((classId) => kindOf(classId) === 'entity');
     /** A property whose value is an Entity: stored as an edge. */

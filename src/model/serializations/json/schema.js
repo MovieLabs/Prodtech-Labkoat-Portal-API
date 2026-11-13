@@ -235,7 +235,7 @@ export function genJsonSchema(model) {
         additionalProperties: false,
     }]];
     const entities = json.jsonEntities();
-    [...json.jsonUtilities(), ...entities].forEach((id) => placements.push([classPath(id), classDef(id)]));
+    [...json.jsonPropertyClasses(), ...entities].forEach((id) => placements.push([classPath(id), classDef(id)]));
     placedProperties.forEach((value, path) => placements.push([path, value]));
     if (layout.edges) placements.push([layout.edges, edgesSchema(null)]);
 
