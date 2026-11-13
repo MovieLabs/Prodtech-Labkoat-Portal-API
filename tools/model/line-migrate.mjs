@@ -9,6 +9,9 @@
  *   Line's subsets; each class's subsets, colour and merge key), changing nothing they hold. It
  *   needs `--seed`.
  * - `drop-mixins` takes the Mixin fields off every class, refusing a Line that has a Mixin.
+ * - `bags-to-root` puts each key a fresh seed has on a Type root, written in its properties object,
+ *   on the Line's root once, where it still sits the same on every first-level Subclass. It needs
+ *   `--seed`.
  *
  * `snapshot` rewrites the folder's files. `db` reads the Line from `model_records` and says what it
  * would change; only with `--write` does it write the Line back, as a snapshot load replacing it,

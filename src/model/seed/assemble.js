@@ -11,7 +11,8 @@
  *   Type field in its `json` block, required as the schema has it, and neither key is a property of
  *   the model. Each value names a Subclass, its dots giving the hierarchy, and each key of the object
  *   goes on the Subclasses whose term the Entity Structure files it under. A key filed under none
- *   goes on every first-level Subclass, or on the class itself when it has none, and is listed.
+ *   is any kind's to carry: it goes on the class itself once, its `json` block listing it in
+ *   `inPropertiesObject` so JSON still writes it inside the object, and it is listed.
  * - **Names.** The JSON name the schema uses for each class, key and value is compared with the one
  *   the JSON serialization derives from the model name, and the record's `json` block overrides it
  *   where they differ, which the JSON check lists.
@@ -338,18 +339,17 @@ export function assemble(read, matched, line, rootEntityId) {
 
         // Each key of the object on the Subclasses whose term files it.
         const subclassIds = [...classOfNotation.values()].filter((id) => id !== rootId);
-        const firstLevel = subclassIds.filter((id) => classes[id].is_a === rootId);
         (bag?.rows ?? []).forEach((row) => {
             const placed = rowFor(bag, row);
             const filedUnder = subclassIds.filter((id) => index.under.get(id)?.has(placed.property));
-            let on = filedUnder.length ? filedUnder : firstLevel;
-            if (!on.length) {
-                on = [rootId];
-                decide('subclass key', `${name}.${row.key}`, `${name} has no Subclasses, so this key of ${own}Properties is put on ${name} itself`);
-            } else if (!filedUnder.length) {
-                decide('subclass key', `${name}.${row.key}`, 'filed under no Subclass in the Entity Structure; put on every first-level Subclass');
+            if (filedUnder.length) {
+                filedUnder.forEach((id) => classes[id].properties.push({ ...placed }));
+                return;
             }
-            on.forEach((id) => classes[id].properties.push({ ...placed }));
+            // A key no Subclass claims is any kind's to carry: the root's own row, written in the object.
+            classes[rootId].properties.push({ ...placed });
+            classes[rootId].json.inPropertiesObject = [...(classes[rootId].json.inPropertiesObject ?? []), placed.property];
+            decide('subclass key', `${name}.${row.key}`, `filed under no Subclass in the Entity Structure; on ${name} itself, written in ${own}Properties`);
         });
     });
 

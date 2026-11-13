@@ -48,10 +48,13 @@ export function checkJson(model) {
         if (model.hierarchyRoot(id) === id && model.inHierarchy(id) && !json.typeRoot(id)) {
             add('error', `class ${id}`, `${model.label(id)} has Subclasses, but nothing in JSON says which one a document holds: give it a Type field`);
         }
-        const keys = model.allRows(id).filter((row) => raw.properties[row.property]).map((row) => [json.jsonKey(row.property), row.property]);
+        // Rows written in the properties object are the Type root's own (the shape holds it to having a Type field).
+        (c.json?.inPropertiesObject ?? []).filter((propertyId) => !c.properties.some((row) => row.property === propertyId))
+            .forEach((propertyId) => add('error', `class ${id}`, `${model.label(propertyId)} is in the properties object but is not one of its own rows`));
+        const keys = json.topRows(id).filter((row) => raw.properties[row.property]).map((row) => [json.jsonKey(row.property), row.property]);
         if (json.typeRoot(id) === id) {
             keys.push([json.typeKey(id), `the Type field of ${id}`], [json.bagKey(id), `the properties object of ${id}`]);
-            clash(model.subclassOnlyRows(id).filter((row) => raw.properties[row.property])
+            clash(json.bagRows(id).filter((row) => raw.properties[row.property])
                 .map((row) => [json.jsonKey(row.property), row.property]), `JSON keys of ${json.bagKey(id)} on ${id}`);
             clash([id, ...model.descendants(id)].map((one) => [json.typeValue(one), one]), `Type values of ${id}`);
         }

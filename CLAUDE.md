@@ -321,6 +321,10 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   model's part only, and `/api/model/v1/format` serves the result.
 - **`<name>Type` and `<name>Properties` are JSON's way of writing Subclasses.** They are generated
   for a class whose `json` block has a `typeField`, and are never stored as properties or vocabularies.
+  The object holds the rows only some Subclasses have, and the root's own rows its block lists in
+  `inPropertiesObject`: v3.0's keys any kind may carry, which are the root's in the model (and the
+  root is their RDF domain) but sit in the object in JSON. Ask `openJson` (`topRows`, `bagRows`,
+  `isBagged`) where a row is written, never `subclassOnlyRows`.
 - **Each serialization has its own check.** Findings carry `layer` (`model`, `json`, `rdf`), and a
   serialization's error refuses a Build as a model error does.
 - **A serialization shows the editor a record as it writes it** (`view.js`: its names, what each
@@ -392,7 +396,8 @@ the Line's records.
 - **A change to the format reaches an existing Line by a migration** (`store/migrations.js`), run
   on snapshot files or the store by `tools/model/line-migrate.mjs` (a dry run unless `--write`):
   `fill-from-seed` adds what a fresh seed gives to records that do not hold it, `drop-mixins` takes
-  the Mixin fields off. A migration refuses what it cannot change without losing something.
+  the Mixin fields off, `bags-to-root` moves each unplaced v3.0 key from the first-level Subclasses
+  onto its root once. A migration refuses or leaves what it cannot change without losing something.
   Reloading a Line from a fresh seed would replace everything else in it as well.
 
 ### Ids and labels

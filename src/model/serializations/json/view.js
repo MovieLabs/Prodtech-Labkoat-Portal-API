@@ -71,7 +71,7 @@ export function jsonView(model, kind, key) {
             facts.push({ label: 'Inside', value: json.className(json.jsonEntityOf(key) ?? root) });
             snippet = text({
                 [json.typeKey(root)]: json.typeValue(key),
-                [json.bagKey(root)]: Object.fromEntries((entry?.keys ?? []).filter((one) => !model.allRows(root).some((row) => json.jsonKey(row.property) === one.key))
+                [json.bagKey(root)]: Object.fromEntries((entry?.keys ?? []).filter((one) => one.inPropertiesObject)
                     .map((one) => [one.key, `${one.required ? 'required' : 'optional'}${one.cardinality ? ', a list' : ''}`])),
             });
         } else {

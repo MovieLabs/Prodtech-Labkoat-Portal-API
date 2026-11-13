@@ -34,7 +34,7 @@ import { parity } from './serializations/json/parity.js';
 import { checkTurtle } from './serializations/rdf/checkTurtle.js';
 import { jsonToRdf } from './serializations/rdf/fromJson.js';
 import { genOntology, genShapes, openRdf } from './serializations/rdf/index.js';
-import { dropMixins } from './store/migrations.js';
+import { bagsToRoot, dropMixins } from './store/migrations.js';
 import { termEntry } from './terms.js';
 
 let checked = 0;
@@ -319,6 +319,50 @@ ok('seed: a header colour is the swatch whose light fill it is, and another colo
         refused = err.message;
     }
     ok('migration: a Line with a Mixin is refused, not stripped of it', /draft:assetVersion/.test(refused ?? ''));
+}
+
+// ---- a Type root's own rows written in its properties object (the v3.0 bags) ----
+{
+    const bagged = structuredClone(raw);
+    bagged.classes['mlv:c-000035'].json.inPropertiesObject = ['draft:assetStructureName'];
+    const m = openModel(bagged);
+    const j = openJson(m);
+    const def = genJsonSchema(m).$defs.Asset.properties.AssetStructure;
+    ok('JSON: a root\'s row listed in the properties object is written there, not at the top level',
+        !('assetStructureName' in def.properties) && 'assetStructureName' in def.properties.assetStructureProperties.properties);
+    ok('JSON: a path through it goes through the properties object, and resolves back',
+        j.keysAlong('mlv:c-000035', ['draft:assetStructureName']).join('.') === 'assetStructureProperties.assetStructureName'
+        && j.resolvePath('mlv:c-000035', ['assetStructureProperties', 'assetStructureName']).join() === 'draft:assetStructureName'
+        && j.resolvePath('mlv:c-000035', ['assetStructureName']) === null);
+    const structureValues = j.subclassTable().find((one) => one.class === 'mlv:c-000035').values;
+    ok('JSON: the subclass table says which keys go in the properties object',
+        structureValues.find((one) => one.class === 'mlv:c-000481').keys.find((one) => one.key === 'assetStructureName').inPropertiesObject === true
+        && structureValues[0].keys.find((one) => one.key === 'identifier').inPropertiesObject === false);
+    ok('a root\'s rows in the properties object pass the check', !checkModel(m).some((f) => f.severity === 'error'));
+}
+refuses('rows in a properties object on a class with no Type field', (m) => {
+    m.classes['mlv:c-000034'].json = { inPropertiesObject: ['draft:assetName'] };
+}, /shape/);
+refuses('a row in the properties object the class does not have', (m) => {
+    m.classes['mlv:c-000035'].json.inPropertiesObject = ['draft:assetName'];
+}, /is not one of its own rows/, 'json');
+{
+    const row = ((property, more = {}) => ({ property, required: false, ...more }));
+    const at = ((key, body) => ({ kind: 'class', key, body }));
+    const stored = [
+        at('root', { is_a: null, properties: [], json: { typeField: { required: false } } }),
+        at('one', { is_a: 'root', properties: [row('p'), row('q'), row('r')] }),
+        at('two', { is_a: 'root', properties: [row('p'), row('q', { required: true })] }),
+    ];
+    const seeded = { classes: { root: { json: { inPropertiesObject: ['p', 'q', 'r'] } } } };
+    const moved = bagsToRoot(stored, seeded, (one) => ({ ...one, modified: 'now' }));
+    const body = ((key) => moved.records.find((one) => one.key === key).body);
+    ok('migration: a key the same on every first-level Subclass goes onto the root once, written in its properties object',
+        body('root').properties.map((one) => one.property).join() === 'p' && body('root').json.inPropertiesObject.join() === 'p'
+        && body('one').properties.map((one) => one.property).join() === 'q,r' && body('two').properties.map((one) => one.property).join() === 'q');
+    ok('migration: a key that differs, or is missing from one, is left and listed',
+        moved.unmatched.length === 2 && moved.unmatched.every((one) => /not the same on every first-level Subclass/.test(one)));
+    ok('migration: run again, it moves nothing', !bagsToRoot(moved.records, seeded, (one) => one).changed.length);
 }
 refuses('a class in a subset the Line does not declare', (m) => {
     m.classes['mlv:c-000034'].inSubset = ['Nowhere'];

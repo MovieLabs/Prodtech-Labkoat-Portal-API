@@ -7,7 +7,8 @@
  * - **Definitions.** A class is named in PascalCase: `Asset Structure` → `AssetStructure`. An Entity's
  *   `entityType` is that name.
  * - **Type fields.** A class whose block sets `typeField` chooses among itself and its Subclasses
- *   with `<name>Type`; its Subclasses' own properties go in an open `<name>Properties`. A value is
+ *   with `<name>Type`; its Subclasses' own properties go in an open `<name>Properties`, and so do
+ *   the root's own rows its block lists in `inPropertiesObject` (`topRows`, `bagRows`). A value is
  *   the class's segment (its model name in camelCase), joined with its parents' below the root:
  *   `digital.visual.image`. The root's own value is its name in camelCase. A Type field with short
  *   segments leaves out of each segment the words of the classes above it, below the root: Digital
@@ -70,6 +71,19 @@ export function openJson(model) {
     const typeValues = ((rootId) => [typeValue(rootId), ...model.descendants(rootId).map(typeValue).sort()]);
     const typeRoots = (() => Object.keys(raw.classes).filter((id) => classBlock(id).typeField));
 
+    /** Whether JSON writes a row of a class inside its Type root's properties object: the root's block lists it. */
+    const isBagged = ((classId, propertyId) => {
+        const root = typeRoot(classId);
+        return Boolean(root) && (classBlock(root).inPropertiesObject ?? []).includes(propertyId);
+    });
+    /** The rows JSON writes at a class's top level: every row, but those its Type root writes in its properties object. */
+    const topRows = ((classId) => model.allRows(classId).filter((row) => !isBagged(classId, row.property)));
+    /** What a Type root's properties object holds: its own rows it writes there, then the rows only some of its Subclasses have. */
+    const bagRows = ((rootId) => [
+        ...model.ownRows(rootId).filter((row) => isBagged(rootId, row.property)),
+        ...model.subclassOnlyRows(rootId),
+    ]);
+
     const valueSegment = ((value) => (isCode(model.label(value.term)) ? model.label(value.term) : camel(model.label(value.term))));
     /**
      * A value as JSON writes it: its broader value's name, a dot, and its own segment. Asked for its
@@ -108,7 +122,8 @@ export function openJson(model) {
             if (bag) {
                 at = model.descendants(bag);
             } else {
-                const row = model.withSubclasses(at).flatMap(model.allRows).find((one) => jsonKey(one.property) === key);
+                const row = model.withSubclasses(at).flatMap(model.allRows)
+                    .find((one) => jsonKey(one.property) === key && !at.some((id) => typeRoot(id) === id && isBagged(id, one.property)));
                 if (!row) return null;
                 ids.push(row.property);
                 at = model.classTypes(row.property);
@@ -119,7 +134,7 @@ export function openJson(model) {
 
     /**
      * The JSON keys a path of property ids takes from a class, with a Type root's properties object
-     * where a step is a row only its Subclasses have: the inverse of `resolvePath`.
+     * where a step is written there: the inverse of `resolvePath`.
      *
      * @param {string} from - Class id
      * @param {string[]} path - Property ids
@@ -128,7 +143,7 @@ export function openJson(model) {
     const keysAlong = ((from, path) => {
         let at = [from];
         return path.flatMap((propertyId) => {
-            const direct = at.flatMap(model.allRows).some((row) => row.property === propertyId);
+            const direct = at.flatMap(topRows).some((row) => row.property === propertyId);
             const root = at.find((id) => typeRoot(id) === id);
             at = model.classTypes(propertyId);
             return !direct && root ? [bagKey(root), jsonKey(propertyId)] : [jsonKey(propertyId)];
@@ -148,13 +163,17 @@ export function openJson(model) {
             class: id,
             generic: model.isGeneric(id),
             keys: model.allRows(id).map((row) => ({
-                key: jsonKey(row.property), required: row.required, cardinality: row.cardinality ?? null, inherited: row.inherited,
+                key: jsonKey(row.property),
+                required: row.required,
+                cardinality: row.cardinality ?? null,
+                inherited: row.inherited,
+                inPropertiesObject: isBagged(rootId, row.property) || !model.allRows(rootId).some((one) => one.property === row.property),
             })),
         })),
     })));
 
     return {
         typeRoot, isTyped, className, derivedClassName, jsonKey, derivedKey, typeValue, typeKey, bagKey, typeValues, typeRoots, valueName,
-        jsonEntities, jsonPropertyClasses, jsonEntityOf, resolvePath, keysAlong, subclassTable,
+        isBagged, topRows, bagRows, jsonEntities, jsonPropertyClasses, jsonEntityOf, resolvePath, keysAlong, subclassTable,
     };
 }

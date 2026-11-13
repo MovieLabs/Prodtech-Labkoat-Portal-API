@@ -434,6 +434,10 @@
       "type": "string",
       "pattern": "^[A-Za-z][A-Za-z0-9]*$"
     },
+    "classRow": {
+      "description": "One of the class's own rows, by its property's term id.",
+      "$ref": "#/$defs/termId"
+    },
     "rowPath": {
       "description": "Rows from a class: one of its rows, then a row of the class that row's property holds, and so on.",
       "type": "array",

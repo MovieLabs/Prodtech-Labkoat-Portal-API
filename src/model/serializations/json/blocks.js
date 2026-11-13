@@ -47,6 +47,8 @@ export const blocks = {
         schema: {
             type: 'object',
             additionalProperties: false,
+            // Only a class with a Type field has a properties object; an editor offers the field once it has one.
+            dependentRequired: { inPropertiesObject: ['typeField'] },
             properties: {
                 name: { ...NAME, title: 'Name override', description: 'Overrides the class\'s JSON name: its definition\'s name, or, for a class a Type chooses, its segment of the Type value. Listed by the JSON check.' },
                 typeField: {
@@ -63,6 +65,14 @@ export const blocks = {
                             description: 'Each Subclass\'s segment leaves out the words of the classes above it: Digital Image under Digital Object is image.',
                         },
                     },
+                },
+                inPropertiesObject: {
+                    title: 'In the properties object',
+                    description: 'Rows of this class, which has a Type field, that JSON writes inside its `<name>Properties` with its Subclasses\' rows, rather than at the top level: keys any of its kinds may carry.',
+                    type: 'array',
+                    minItems: 1,
+                    uniqueItems: true,
+                    items: { $ref: '#/$defs/classRow' },
                 },
                 mergeKey: {
                     title: 'Merge key',

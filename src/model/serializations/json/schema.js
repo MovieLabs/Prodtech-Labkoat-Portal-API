@@ -149,7 +149,7 @@ export function genJsonSchema(model) {
             'x-controlledValues': json.typeValues(rootId),
         };
         // Inside the open object every property is optional: which ones apply depends on the Subclass.
-        const { properties } = rowsToProperties(model.subclassOnlyRows(rootId).map((row) => ({ ...row, required: false })));
+        const { properties } = rowsToProperties(json.bagRows(rootId).map((row) => ({ ...row, required: false })));
         return {
             required,
             fields: {
@@ -188,7 +188,7 @@ export function genJsonSchema(model) {
     });
 
     const classDef = ((classId) => {
-        const { properties, required } = rowsToProperties(model.allRows(classId));
+        const { properties, required } = rowsToProperties(json.topRows(classId));
         if (json.typeRoot(classId) === classId) {
             const typed = typeFields(classId);
             Object.assign(properties, typed.fields);

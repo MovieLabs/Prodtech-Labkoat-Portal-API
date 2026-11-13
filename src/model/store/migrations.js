@@ -10,6 +10,8 @@
 
 import { fillFromSeed } from '../seed/fill.js';
 
+import { canonical } from './records.js';
+
 /**
  * @typedef {object} Migrated
  * @property {Array<object>} records - Every record, changed or not
@@ -39,6 +41,63 @@ export function dropMixins(records, restamp) {
     return { records: after, changed };
 }
 
+/** A row as a class holds it, without the property it is of: what two copies of one row share. */
+const rowFacts = ((row) => {
+    const { property: _property, ...facts } = row;
+    return canonical(facts);
+});
+
+/**
+ * Put each key a fresh seed has on a Type root, written in its properties object, on the Line's root
+ * once, taking it off the first-level Subclasses an earlier seed copied it onto. A key moves only
+ * where it still sits, the same, on every first-level Subclass and not on the root; any other is left
+ * as it is and listed, since someone has placed or changed it.
+ *
+ * @param {Array<object>} records
+ * @param {object} seeded - A model.json the seed made, whose roots list the keys in `json.inPropertiesObject`
+ * @param {function(object): object} restamp
+ * @returns {Migrated}
+ */
+export function bagsToRoot(records, seeded, restamp) {
+    const bodies = new Map(records.filter((one) => one.kind === 'class').map((one) => [one.key, one.body]));
+    const fields = new Map();
+    const note = ((key, field) => fields.set(key, new Set([...(fields.get(key) ?? []), field])));
+    const unmatched = [];
+    Object.entries(seeded.classes).filter(([, c]) => c.json?.inPropertiesObject?.length).forEach(([rootId, c]) => {
+        if (!bodies.has(rootId)) {
+            unmatched.push(`${rootId} is not a class of this Line`);
+            return;
+        }
+        const firstLevel = [...bodies].filter(([, body]) => body.is_a === rootId).map(([key]) => key);
+        c.json.inPropertiesObject.forEach((propertyId) => {
+            const root = bodies.get(rootId);
+            const copies = firstLevel.map((id) => bodies.get(id).properties.find((row) => row.property === propertyId));
+            if (root.properties.some((row) => row.property === propertyId)) {
+                unmatched.push(`${propertyId} is on ${rootId} already`);
+                return;
+            }
+            if (!copies.length || copies.some((row) => !row || rowFacts(row) !== rowFacts(copies[0]))) {
+                unmatched.push(`${propertyId} is not the same on every first-level Subclass of ${rootId}`);
+                return;
+            }
+            firstLevel.forEach((id) => {
+                const body = bodies.get(id);
+                bodies.set(id, { ...body, properties: body.properties.filter((row) => row.property !== propertyId) });
+                note(id, 'properties');
+            });
+            bodies.set(rootId, {
+                ...root,
+                properties: [...root.properties, { ...copies[0] }],
+                json: { ...(root.json ?? {}), inPropertiesObject: [...(root.json?.inPropertiesObject ?? []), propertyId] },
+            });
+            note(rootId, 'properties');
+            note(rootId, 'json.inPropertiesObject');
+        });
+    });
+    const after = records.map((one) => (one.kind === 'class' && fields.has(one.key) ? restamp({ ...one, body: bodies.get(one.key) }) : one));
+    return { records: after, changed: [...fields].map(([key, set]) => ({ kind: 'class', key, fields: [...set] })), unmatched };
+}
+
 /**
  * Each migration, by name: whether it needs a seeded model.json, and how it runs.
  *
@@ -47,4 +106,5 @@ export function dropMixins(records, restamp) {
 export const MIGRATIONS = {
     'fill-from-seed': { seed: true, run: ((records, { seeded, restamp }) => fillFromSeed(records, seeded, restamp)) },
     'drop-mixins': { seed: false, run: ((records, { restamp }) => dropMixins(records, restamp)) },
+    'bags-to-root': { seed: true, run: ((records, { seeded, restamp }) => bagsToRoot(records, seeded, restamp)) },
 };
