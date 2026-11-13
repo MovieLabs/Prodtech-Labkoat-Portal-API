@@ -1,8 +1,9 @@
 /**
  * model.json → OMC-JSON Schema (draft 2019-09, as v3.0 is).
  *
- * The rules: every optional property also accepts null, required ones do not; a value property with
- * max above 1 is an array; an intrinsic edge is always an array of references; a Mixin's properties
+ * The rules: every optional property also accepts null, required ones do not; a property with a
+ * cardinality is an array, its minItems and maxItems from it, a required one holding at least one;
+ * an intrinsic edge is always an array of references, of at most one where it has no cardinality; a Mixin's properties
  * are written into each class taking it in. A class with a Type field (its `json` block says so)
  * gets `<name>Type`, listing itself and its Subclasses, and an open `<name>Properties` holding the
  * properties only some Subclasses have; no if/then. A class is closed when its record says so. The
@@ -84,21 +85,25 @@ export function genJsonSchema(model) {
     /** The schema for a property on a class row, cardinality and nullability applied. */
     const rowSchema = ((row) => {
         const describe = { title: model.label(row.property), description: model.term(row.property).definition };
-        if (model.prop(row.property).status === 'deprecated') describe.deprecated = true;
+        if (model.prop(row.property).deprecated) describe.deprecated = true;
+        const range = row.cardinality;
+        // A required list holds at least one, as a required property does in RDF.
+        const least = Math.max(row.required ? 1 : 0, range?.minItems ?? 0);
+        const most = range ? range.maxItems : 1;
         let schema;
         if (model.isIntrinsic(row.property)) {
             const targets = model.classTypes(row.property).filter(model.isEntity);
             schema = { type: 'array', items: { anyOf: [REFERENCE, ...targets.map(ref)] } };
-            if (row.max !== null) schema.maxItems = row.max;
-            if (row.min > 0) schema.minItems = row.min;
-        } else if (row.max === null || row.max > 1) {
+        } else if (range) {
             schema = { type: 'array', items: valueSchema(row.property) };
-            if (row.max !== null) schema.maxItems = row.max;
-            if (row.min > 0) schema.minItems = row.min;
         } else {
             schema = valueSchema(row.property);
         }
-        if (row.min === 0) schema = nullable(schema);
+        if (schema.type === 'array') {
+            if (most !== null) schema.maxItems = most;
+            if (least > 0) schema.minItems = least;
+        }
+        if (!row.required) schema = nullable(schema);
         return { ...describe, ...schema };
     });
 
@@ -115,7 +120,7 @@ export function genJsonSchema(model) {
         const required = [];
         rows.forEach((row) => {
             properties[json.jsonKey(row.property)] = rowOrRef(row);
-            if (row.min > 0) required.push(json.jsonKey(row.property));
+            if (row.required) required.push(json.jsonKey(row.property));
         });
         return { properties, required };
     });
@@ -130,7 +135,7 @@ export function genJsonSchema(model) {
             'x-controlledValues': json.typeValues(rootId),
         };
         // Inside the open object every property is optional: which ones apply depends on the Subclass.
-        const { properties } = rowsToProperties(model.subclassOnlyRows(rootId).map((row) => ({ ...row, min: 0 })));
+        const { properties } = rowsToProperties(model.subclassOnlyRows(rootId).map((row) => ({ ...row, required: false })));
         return {
             required,
             fields: {
@@ -204,7 +209,7 @@ export function genJsonSchema(model) {
     };
     // A reference is an identifier list: the class JSON names Identifier.
     const identifierClass = Object.keys(model.raw.classes).find((id) => json.className(id) === 'Identifier');
-    const identifierRow = { property: identifierClass, min: 1, max: null };
+    const identifierRow = { property: identifierClass, required: true, cardinality: { minItems: 1, maxItems: null } };
     // Each definition with its path. A class the model holds at the reference's path replaces this one.
     const placements = [[REFERENCE.$ref, {
         type: ['object', 'null'],

@@ -27,9 +27,6 @@ export function openModel(raw) {
 
     const classIdOf = ((type) => (type.startsWith('class:') ? type.slice('class:'.length) : null));
     const classTypes = ((propertyId) => (prop(propertyId)?.types ?? []).map(classIdOf).filter(Boolean));
-    const isEntity = ((classId) => cls(classId)?.kind === 'entity');
-    /** A property whose value is an Entity: stored as an edge. */
-    const isIntrinsic = ((propertyId) => classTypes(propertyId).some(isEntity));
 
     // Both stop at a cycle or a missing class, which the model check reports, so a broken model can
     // still be checked.
@@ -38,6 +35,25 @@ export function openModel(raw) {
         for (let at = cls(classId)?.is_a; at && cls(at) && !out.includes(at); at = cls(at).is_a) out.push(at);
         return out;
     });
+
+    /**
+     * What a class is, from where it sits: an Entity when it is the Line's root Entity or beneath it,
+     * a Mixin when it says it is one, and otherwise a Utility class (a structured value).
+     *
+     * @param {string} classId
+     * @returns {'entity'|'mixin'|'utility'|null} Null for an id that is not a class
+     */
+    const kindOf = ((classId) => {
+        if (!cls(classId)) return null;
+        if (cls(classId).mixin) return 'mixin';
+        const root = raw.line.entity;
+        return classId === root || ancestors(classId).includes(root) ? 'entity' : 'utility';
+    });
+    const isEntity = ((classId) => kindOf(classId) === 'entity');
+    /** A property whose value is an Entity: stored as an edge. */
+    const isIntrinsic = ((propertyId) => classTypes(propertyId).some(isEntity));
+    /** Whether a row holds a list of values rather than one. */
+    const isList = ((row) => Boolean(row.cardinality));
     const subclasses = ((classId) => Object.keys(raw.classes).filter((id) => cls(id).is_a === classId && id !== classId));
     const descendants = ((classId, seen = new Set([classId])) => subclasses(classId).filter((id) => !seen.has(id))
         .flatMap((id) => {
@@ -113,7 +129,7 @@ export function openModel(raw) {
     /** The classes a property's rows sit on, with a Mixin's row given to every class taking it in. */
     const domains = ((propertyId) => [...new Set(Object.keys(raw.classes)
         .filter((id) => cls(id).properties.some((row) => row.property === propertyId))
-        .flatMap((id) => (cls(id).kind === 'mixin' ? includers(id) : [id])))]);
+        .flatMap((id) => (kindOf(id) === 'mixin' ? includers(id) : [id])))]);
 
     /** A value and the values broader than it, from the top of its vocabulary down to it. */
     const valuePath = ((vocabularyId, value) => {
@@ -129,7 +145,7 @@ export function openModel(raw) {
     });
 
     return {
-        raw, term, cls, prop, label, classIdOf, classTypes, isEntity, isIntrinsic,
+        raw, term, cls, prop, label, classIdOf, classTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows,
         subclassOnlyRows, subclassTable, withSubclasses, pathReaches, edgeEnds, includers, domains, valuePath,
     };

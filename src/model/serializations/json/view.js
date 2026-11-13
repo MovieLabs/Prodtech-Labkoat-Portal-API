@@ -72,7 +72,7 @@ export function jsonView(model, kind, key) {
             snippet = text({
                 [json.typeKey(root)]: json.typeValue(key),
                 [json.bagKey(root)]: Object.fromEntries((entry?.keys ?? []).filter((one) => !model.allRows(root).some((row) => json.jsonKey(row.property) === one.key))
-                    .map((one) => [one.key, `[${one.min}..${one.max ?? '*'}]`])),
+                    .map((one) => [one.key, `${one.required ? 'required' : 'optional'}${one.cardinality ? ', a list' : ''}`])),
             });
         } else {
             facts.push({ label: 'Definition', value: json.className(key) });
@@ -84,7 +84,7 @@ export function jsonView(model, kind, key) {
             }
             const def = defOf(key);
             snippet = def ? text(def) : null;
-            if (!def) facts.push({ label: 'Not written', value: model.cls(key).kind === 'mixin' ? 'A Mixin\'s rows are written into each class that takes it in.' : 'No definition: an abstract class.' });
+            if (!def) facts.push({ label: 'Not written', value: model.kindOf(key) === 'mixin' ? 'A Mixin\'s rows are written into each class that takes it in.' : 'No definition: an abstract class.' });
         }
         return { facts, derived: { name: json.derivedClassName(key) }, snippet };
     }

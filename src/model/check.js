@@ -3,8 +3,8 @@
  * serialization needs of it.
  *
  * Each finding is `{severity, where, message, layer}`, `layer` being `model` or the serialization
- * that raised it. `error` refuses a Build; `warning` is listed; `release` (a Draft record) is
- * refused only at the release cut.
+ * that raised it. `error` refuses a Build; `warning` is listed; `release` (a term the vocabulary
+ * holds as a Draft) is refused only at the release cut, since a Line releases only settled terms.
  *
  * @module model/check
  */
@@ -50,7 +50,14 @@ export function checkModel(model) {
     const needTerm = ((id, where) => {
         if (!raw.terms[id]) add('error', where, `${id} is not a term of this model`);
     });
-    const published = ((status) => status === 'published');
+    /** A record's term must be settled in the vocabulary before the Line is released. */
+    const settled = ((id, where) => {
+        if (raw.terms[id] && raw.terms[id].status === 'draft') add('release', where, `the term for ${model.label(id)} is a Draft in the vocabulary`);
+    });
+
+    const root = raw.line.entity;
+    if (!raw.classes[root]) add('error', 'line', `its root Entity ${root} is not a class`);
+    else if (raw.classes[root].is_a || raw.classes[root].mixin) add('error', 'line', `its root Entity ${model.label(root)} has a parent or is a Mixin`);
     /** A model name every serialization derives from must be written in words. */
     const inWords = ((id, where) => {
         if (raw.terms[id] && !isWords(raw.terms[id].label)) add('warning', where, `its name "${raw.terms[id].label}" is not written in words, so the names derived from it may not be what is meant`);
@@ -66,23 +73,22 @@ export function checkModel(model) {
             add('error', `class ${id}`, 'is its own ancestor');
         }
         c.mixins.forEach((mixinId) => {
-            if (raw.classes[mixinId]?.kind !== 'mixin') add('error', `class ${id}`, `takes in ${mixinId}, which is not a Mixin`);
+            if (!raw.classes[mixinId]?.mixin) add('error', `class ${id}`, `takes in ${mixinId}, which is not a Mixin`);
         });
         // A Mixin is flat: no parent, no Mixins of its own, never abstract (it is never instantiated anyway).
-        if (c.kind === 'mixin' && (c.is_a || c.abstract || c.mixins.length)) add('error', `class ${id}`, 'a Mixin has no parent and takes in no Mixins');
-        if (c.kind === 'entity' && !c.abstract && !c.is_a) add('error', `class ${id}`, 'every Entity is a Subclass of the root Entity');
-        if (c.is_a && raw.classes[c.is_a] && raw.classes[c.is_a].kind !== c.kind) {
-            add('error', `class ${id}`, `is a ${c.kind} under a ${raw.classes[c.is_a].kind}`);
-        }
+        if (c.mixin && (c.is_a || c.abstract || c.mixins.length)) add('error', `class ${id}`, 'a Mixin has no parent and takes in no Mixins');
+        if (c.is_a && raw.classes[c.is_a]?.mixin) add('error', `class ${id}`, `is a Subclass of ${model.label(c.is_a)}, which is a Mixin`);
         const seen = new Set();
         model.allRows(id).forEach((row) => {
             if (!raw.properties[row.property]) add('error', `class ${id}`, `row ${row.property} is not a property`);
             if (seen.has(row.property)) add('error', `class ${id}`, `has ${model.label(row.property)} twice, counting inherited rows`);
             seen.add(row.property);
-            if (row.max !== null && row.min > row.max) add('error', `class ${id}`, `${model.label(row.property)}: min above max`);
+            const range = row.cardinality;
+            if (range && range.maxItems !== null && range.minItems > range.maxItems) {
+                add('error', `class ${id}`, `${model.label(row.property)}: its list holds at least ${range.minItems} but at most ${range.maxItems}`);
+            }
         });
-        if (published(c.status) && !published(raw.terms[id]?.status)) add('error', `class ${id}`, 'Published, but its term is not');
-        if (c.status === 'draft') add('release', `class ${id}`, `${model.label(id)} is a Draft`);
+        settled(id, `class ${id}`);
     });
 
     Object.entries(raw.properties).forEach(([id, p]) => {
@@ -91,7 +97,7 @@ export function checkModel(model) {
         p.types.forEach((type) => {
             const classId = model.classIdOf(type);
             if (classId && !raw.classes[classId]) add('error', `property ${id}`, `type ${type} is not a class`);
-            if (classId && raw.classes[classId]?.kind === 'mixin') add('error', `property ${id}`, 'a Mixin is taken in, never a type');
+            if (classId && raw.classes[classId]?.mixin) add('error', `property ${id}`, 'a Mixin is taken in, never a type');
             if (!classId && !DATATYPES.includes(type)) add('error', `property ${id}`, `unknown datatype ${type}`);
         });
         if (p.types.includes('boolean') && raw.terms[id] && !/^Is\b/.test(raw.terms[id].label)) {
@@ -101,8 +107,7 @@ export function checkModel(model) {
         if (p.vocabulary && p.types.some((type) => type !== 'string')) add('error', `property ${id}`, 'a vocabulary value is a string');
         const used = Object.values(raw.classes).some((c) => c.properties.some((row) => row.property === id));
         if (!used) add('warning', `property ${id}`, `${model.label(id)} is on no class`);
-        if (published(p.status) && !published(raw.terms[id]?.status)) add('error', `property ${id}`, 'Published, but its term is not');
-        if (p.status === 'draft') add('release', `property ${id}`, `${model.label(id)} is a Draft`);
+        settled(id, `property ${id}`);
         if ((p.minimum_value !== undefined || p.maximum_value !== undefined) && !p.types.some((t) => ['integer', 'number'].includes(t))) {
             add('error', `property ${id}`, 'a value range needs a numeric type');
         }
@@ -122,11 +127,9 @@ export function checkModel(model) {
             const above = new Set();
             for (let at = value.broader; at && !above.has(at); at = vocabulary.values.find((one) => one.term === at)?.broader) above.add(at);
             if (above.has(value.term)) add('error', `vocabulary ${id}`, `${model.label(value.term)} is broader than itself`);
-            if (published(vocabulary.status) && !published(raw.terms[value.term]?.status)) {
-                add('error', `vocabulary ${id}`, `Published, but the term for ${model.label(value.term)} is not`);
-            }
+            settled(value.term, `vocabulary ${id}`);
         });
-        if (vocabulary.status === 'draft') add('release', `vocabulary ${id}`, `${model.label(id)} is a Draft`);
+        settled(id, `vocabulary ${id}`);
     });
 
     // Edges: each end is held by an Entity, as an intrinsic property it has or a verb in its edges object.
@@ -138,9 +141,6 @@ export function checkModel(model) {
         [edge.domain, edge.range].forEach((id) => {
             if (!model.isEntity(id)) add('error', where, `${id} is not an Entity`);
         });
-        if (edge.status === 'published' && (raw.classes[edge.domain]?.status !== 'published' || raw.classes[edge.range]?.status !== 'published')) {
-            add('error', where, 'Published, but an Entity it joins is not');
-        }
         if (edge.status === 'draft') add('release', where, 'the edge is a Draft');
     });
     const held = new Map();

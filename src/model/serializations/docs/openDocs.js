@@ -62,7 +62,7 @@ export function openDocs(model) {
 
     /** A defined concept in italics, linked to its heading where the vocabulary holds its term. */
     const linked = ((id) => (id.startsWith('mlv:') ? `[*${model.label(id)}*](${id})` : `*${model.label(id)}*`));
-    const many = ((row) => row.max === null || row.max > 1);
+    const many = ((row) => model.isList(row));
 
     /** What a row is: a relationship to an Entity, a defined structure, or a value. */
     const kindOf = ((row) => {
@@ -93,13 +93,13 @@ export function openDocs(model) {
         }).join(' or ');
     });
 
-    /** Whether a row must be given, and how many it may hold. */
+    /** Whether a row must be given, and, for a list, how many it holds. */
     const requirement = ((row) => {
-        let said = 'Optional.';
-        if (row.min === 1 && row.max === 1) said = 'Required.';
-        else if (row.min >= 1) said = row.min === 1 ? 'At least one required.' : `At least ${row.min} required.`;
-        if (row.max !== null && row.max > 1) said = `${said} Up to ${row.max}.`;
-        return said;
+        const range = row.cardinality;
+        const said = [row.required ? 'Required.' : 'Optional.'];
+        if (range && range.minItems > 1) said.push(`At least ${range.minItems}.`);
+        if (range && range.maxItems !== null) said.push(`Up to ${range.maxItems}.`);
+        return said.join(' ');
     });
 
     /** The description cell. */
@@ -107,7 +107,7 @@ export function openDocs(model) {
         const p = model.prop(row.property);
         const vocabulary = p?.vocabulary && raw.vocabularies[p.vocabulary];
         return [
-            p?.status === 'deprecated' && 'Deprecated.',
+            p?.deprecated && 'Deprecated.',
             requirement(row),
             sentence(model.term(row.property)?.definition),
             vocabulary && `Values from ${linked(p.vocabulary)}, ${vocabulary.strictness === 'closed' ? 'enumerated' : 'suggested'}.`,
@@ -140,7 +140,7 @@ export function openDocs(model) {
     /** What the class is, for the table's caption. */
     const caption = ((classId) => {
         const c = model.cls(classId);
-        if (c.kind === 'mixin') {
+        if (model.kindOf(classId) === 'mixin') {
             const takers = model.includers(classId).map((id) => model.label(id));
             return `${model.label(classId)}${takers.length ? `, included in ${takers.join(', ')}` : ''}`;
         }

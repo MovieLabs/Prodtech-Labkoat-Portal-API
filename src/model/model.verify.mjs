@@ -47,6 +47,17 @@ function ok(what, pass, detail = '') {
 
 const readJson = ((name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8')));
 const raw = readJson('./fixtures/slice.model.json');
+
+/** The slice with a Mixin: Asset Version, holding Label, taken in by Asset. */
+const withMixin = ((from) => {
+    const copy = structuredClone(from);
+    copy.terms['draft:assetVersion'] = { label: 'Asset Version', definition: 'How an Asset is versioned.', status: 'draft' };
+    copy.classes['draft:assetVersion'] = {
+        mixin: true, abstract: false, is_a: null, mixins: [], closed: false, properties: [{ property: 'mlv:c-0003AC', required: false }],
+    };
+    copy.classes['mlv:c-000034'].mixins.push('draft:assetVersion');
+    return copy;
+});
 const cases = readJson('./fixtures/slice.cases.json');
 const model = openModel(raw);
 const json = openJson(model);
@@ -111,12 +122,13 @@ const assetDocs = docsOf('class', 'mlv:c-000034');
 ok('docs: a table is captioned with the class and what it is a Subclass of', assetDocs.startsWith('*Attributes for Asset (subclass of Entity)*'));
 ok('docs: a relationship to an Entity ends in an arrow, the Entity linked in its Type',
     tableRow(assetDocs, 'Asset Structure →').includes('[*Asset Structure*](mlv:c-000035)') && assetDocs.includes('*→ a relationship to an Entity'));
+const mixinModel = openModel(withMixin(raw));
+const mixedDocs = SERIALIZATIONS.find((one) => one.name === 'docs').view(mixinModel, 'class', 'mlv:c-000034').snippet.text;
+ok('docs: an included Mixin is a row of its own', tableRow(mixedDocs, '(*Asset Version*)').includes('Included'));
 const entityDocs = docsOf('class', 'mlv:c-000552');
-ok('docs: an included Mixin is a row of its own', tableRow(entityDocs, '([*Entity Properties*]').length > 0 || tableRow(entityDocs, '(*Entity Properties*)').length > 0);
-const mixinDocs = docsOf('class', 'draft:entityProperties');
-ok('docs: an attribute that is the concept it holds is in italics, and more than one is marked',
-    tableRow(mixinDocs, '*Identifier* […]').includes('At least one required.'));
-ok('docs: a value property names its datatype and says when it is optional', /^\| Label \| String \| Optional\./.test(tableRow(mixinDocs, 'Label')));
+ok('docs: an attribute that is the concept it holds is in italics, a list is marked, and a required one says so',
+    tableRow(entityDocs, '*Identifier* […]').includes('Required.'));
+ok('docs: a value property names its datatype and says when it is optional', /^\| Label \| String \| Optional\./.test(tableRow(entityDocs, 'Label')));
 ok('docs: a class with Subclasses lists them', docsOf('class', 'mlv:c-000035').includes('Subclasses: '));
 const valued = Object.keys(raw.properties).find((id) => raw.properties[id].vocabulary && raw.classes[Object.keys(raw.classes).find((c) => raw.classes[c].properties.some((row) => row.property === id))]);
 ok('docs: a property from a Controlled Vocabulary says which, and how strict it is', valued && /Values from .*, (enumerated|suggested)\./.test(docsOf('property', valued)));
@@ -130,7 +142,11 @@ const overrides = Object.values(raw.classes).filter((c) => c.json?.name || c.rdf
     + Object.values(raw.properties).filter((p) => p.json?.name || p.rdf?.name).length;
 ok('each name override is listed as a warning by its serialization',
     findings.filter((f) => /name override/.test(f.message) && f.layer === 'json').length === overrides);
-ok('Draft records are left for the release cut', findings.some((f) => f.severity === 'release' && f.layer === 'model'));
+ok('terms the vocabulary holds as Drafts are left for the release cut', findings.some((f) => f.severity === 'release' && f.layer === 'model' && /a Draft in the vocabulary/.test(f.message)));
+ok('a class is an Entity beneath the Line\'s root Entity, a Mixin where it says so, and otherwise a Utility class',
+    model.kindOf('mlv:c-000552') === 'entity' && model.kindOf('mlv:c-000043') === 'entity' && model.kindOf('mlv:c-000020') === 'utility'
+    && mixinModel.kindOf('draft:assetVersion') === 'mixin');
+ok('a Mixin\'s rows are the rows of the class taking it in', mixinModel.allRows('mlv:c-000034').some((row) => row.mixin === 'draft:assetVersion'));
 
 // ---- and refuses each broken copy ----
 
@@ -169,13 +185,17 @@ refuses('a value range on a string property', (m) => {
     m.properties['mlv:c-0003e4'].maximum_value = 10;
 }, /needs a numeric type/);
 refuses('a Mixin with a parent', (m) => {
-    m.classes['draft:entityProperties'].is_a = 'mlv:c-000552';
+    Object.assign(m, withMixin(m));
+    m.classes['draft:assetVersion'].is_a = 'mlv:c-000034';
 }, /Mixin has no parent/);
-refuses('a Published class whose term is a Draft', (m) => {
-    m.terms['mlv:c-000034'].status = 'draft';
-}, /Published, but its term is not/);
+refuses('a Line whose root Entity has a parent', (m) => {
+    m.classes['mlv:c-000552'].is_a = 'mlv:c-000034';
+}, /root Entity/);
+refuses('a list that holds more at least than at most', (m) => {
+    m.classes['mlv:c-000552'].properties[0].cardinality = { minItems: 3, maxItems: 2 };
+}, /at least 3 but at most 2/);
 refuses('a Mixin used as a type', (m) => {
-    m.properties['mlv:c-000553'].types = ['class:draft:entityProperties'];
+    m.classes['mlv:c-000020'].mixin = true;
 }, /a Mixin is taken in/);
 refuses('a JSON key used twice on one class', (m) => {
     m.properties['draft:label'].json = { name: 'description' };
@@ -189,7 +209,7 @@ refuses('a value broader than itself', (m) => {
     vocabulary.values[1].broader = vocabulary.values[0].term;
 }, /broader than itself/, 'model');
 refuses('a row naming a property that does not exist', (m) => {
-    m.classes['mlv:c-000034'].properties.push({ property: 'mlv:c-0000ZZ', min: 0, max: 1 });
+    m.classes['mlv:c-000034'].properties.push({ property: 'mlv:c-0000ZZ', required: false });
 }, /shape|not a property/);
 refuses('an edge path that does not lead to its range', (m) => {
     m.edges[0].forward.path = ['mlv:c-000553'];

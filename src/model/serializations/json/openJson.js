@@ -88,7 +88,7 @@ export function openJson(model) {
 
     /** Classes a JSON document holds as objects of their own: Entities no Type chooses. */
     const jsonEntities = (() => Object.keys(raw.classes).filter((id) => model.isEntity(id) && !model.cls(id).abstract && !isTyped(id)));
-    const jsonUtilities = (() => Object.keys(raw.classes).filter((id) => model.cls(id).kind === 'utility' && !isTyped(id)));
+    const jsonUtilities = (() => Object.keys(raw.classes).filter((id) => model.kindOf(id) === 'utility' && !isTyped(id)));
     /** The class JSON writes an Entity as: itself, or the nearest class above it that a document holds. */
     const jsonEntityOf = ((classId) => [classId, ...model.ancestors(classId)].find((id) => jsonEntities().includes(id)) ?? null);
 
@@ -130,7 +130,7 @@ export function openJson(model) {
             class: id,
             generic: model.isGeneric(id),
             keys: model.allRows(id).map((row) => ({
-                key: jsonKey(row.property), min: row.min, max: row.max, inherited: row.inherited,
+                key: jsonKey(row.property), required: row.required, cardinality: row.cardinality ?? null, inherited: row.inherited,
             })),
         })),
     })));

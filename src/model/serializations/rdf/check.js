@@ -32,7 +32,7 @@ export function checkRdf(model) {
     Object.entries(raw.properties).forEach(([id, p]) => listOverride('property', id, p, 'property'));
     Object.entries(raw.vocabularies).forEach(([id, v]) => listOverride('vocabulary', id, v, 'value-set class'));
 
-    const classes = Object.keys(raw.classes).filter((id) => raw.classes[id].kind !== 'mixin');
+    const classes = Object.keys(raw.classes).filter((id) => model.kindOf(id) !== 'mixin');
     classes.forEach((id) => {
         if (!NAME.test(rdf.className(id))) add('error', `class ${id}`, `RDF name ${rdf.className(id)} is not letters and digits starting with a letter`);
     });

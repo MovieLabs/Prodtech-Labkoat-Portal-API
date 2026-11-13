@@ -15,7 +15,12 @@
  * - **Names.** The JSON name the schema uses for each class, key and value is compared with the one
  *   the JSON serialization derives from the model name, and the record's `json` block overrides it
  *   where they differ, which the JSON check lists.
- * - **Entities** are Subclasses of the root Entity, which takes in the Entity Properties Mixin.
+ * - **Entities** are Subclasses of the root Entity, which the Line names. The definition every v3.0
+ *   Entity takes in by `allOf` (`baseEntity`) is the root Entity's own rows, so being an Entity is
+ *   being beneath it.
+ * - **Rows** say whether they are required and, for a list, its minItems and maxItems; a list of at
+ *   most one is one value.
+ * - **Deprecated** is copied from the vocabulary's term onto the record.
  *
  * @module model/seed/assemble
  */
@@ -79,6 +84,8 @@ export function assemble(read, matched, line, rootEntityId) {
     const wanted = { classes: new Map(), keys: new Map(), values: new Map() };
 
     const readByName = new Map(read.classes.map((cls) => [cls.name, cls]));
+    /** The record's own flag, where its term is deprecated in the vocabulary. */
+    const deprecation = ((id) => (terms[id]?.status === 'deprecated' ? { deprecated: true } : {}));
     const classes = {};
     const classIdOf = new Map();
     const classHolders = new Set();
@@ -96,28 +103,31 @@ export function assemble(read, matched, line, rootEntityId) {
     // ---- classes ----
     const rootEntity = useTerm(rootEntityId);
     classHolders.add(rootEntity);
-    const mixinCls = read.classes.find((cls) => cls.kind === 'mixin');
-    const mixinId = claim(matched.classes.get(mixinCls?.name), classHolders) ?? draft('entityProperties', 'Entity Properties', 'The properties every Entity has.');
-    classes[rootEntity] = { kind: 'entity', abstract: true, is_a: null, mixins: [mixinId], closed: false, properties: [], status: terms[rootEntity].status };
-    classIdOf.set(mixinCls?.name, mixinId);
+    classes[rootEntity] = {
+        abstract: true, is_a: null, mixins: [], closed: false, properties: [], ...deprecation(rootEntity),
+    };
+    // What every v3.0 Entity takes in is the root Entity's own: its rows are filed there.
+    const entityProperties = read.classes.find((cls) => cls.kind === 'mixin');
+    if (entityProperties) {
+        classIdOf.set(entityProperties.name, rootEntity);
+        decide('mixin', entityProperties.name, `the rows every Entity takes in are ${terms[rootEntity].label}'s own`);
+    }
 
     read.classes.filter((cls) => cls.kind !== 'mixin' && !bags.has(cls.name)).forEach((cls) => {
         const id = claim(matched.classes.get(cls.name), classHolders) ?? draft(lowerFirst(cls.name), nameOf(cls.title, cls.name), cls.description ?? '');
         classIdOf.set(cls.name, id);
         classes[id] = {
-            kind: cls.kind,
             abstract: false,
             is_a: cls.kind === 'entity' ? rootEntity : null,
             mixins: [],
             closed: cls.closed,
             properties: [],
-            status: terms[id].status,
+            ...deprecation(id),
         };
         wanted.classes.set(id, cls.name);
         const root = roots.get(cls.name);
         if (root) classes[id].json = { typeField: { required: root.selector.min > 0 } };
     });
-    classes[mixinId] = { kind: 'mixin', abstract: false, is_a: null, mixins: [], closed: false, properties: [], status: terms[mixinId].status };
 
     // ---- properties ----
     const properties = {};
@@ -142,7 +152,7 @@ export function assemble(read, matched, line, rootEntityId) {
         const termOf = new Map(values.map((value) => [value.notation, value.term]));
         vocabularies[propertyId] = {
             strictness: row.value.strictness,
-            status: terms[propertyId].status,
+            ...deprecation(propertyId),
             values: values.map(({ notation, term }) => {
                 if (index.byId.has(term)) useTerm(term);
                 return { term, broader: termOf.get(notation.split('.').slice(0, -1).join('.')) ?? null };
@@ -212,7 +222,7 @@ export function assemble(read, matched, line, rootEntityId) {
             }
             return `class:${classId}`;
         });
-        const record = { types: [...new Set(types)], status: terms[id].status };
+        const record = { types: [...new Set(types)], ...deprecation(id) };
         if (row.value.format) record.format = row.value.format;
         if (row.value.pattern) record.pattern = row.value.pattern;
         if (row.value.minimum !== undefined) record.minimum_value = row.value.minimum;
@@ -226,12 +236,13 @@ export function assemble(read, matched, line, rootEntityId) {
         return id;
     }
 
-    /** A row record, the key the schema uses it under kept for the JSON names. */
+    /** A row record, the key the schema uses it under kept for the JSON names. A list of at most one is one value. */
     const rowFor = ((cls, row) => {
         const property = propertyFor(cls, row);
         if (!wanted.keys.has(property)) wanted.keys.set(property, row.key);
         else if (wanted.keys.get(property) !== row.key) decide('name', row.key, `${property} is also the key ${wanted.keys.get(property)}; one property has one key`);
-        return { property, min: row.min, max: row.max };
+        const list = row.array && row.max !== 1;
+        return { property, required: row.required, ...(list ? { cardinality: { minItems: row.minItems ?? 0, maxItems: row.max } } : {}) };
     });
 
     read.classes.filter((cls) => !bags.has(cls.name)).forEach((cls) => {
@@ -285,13 +296,12 @@ export function assemble(read, matched, line, rootEntityId) {
             const parent = notation.split('.').slice(0, -1).join('.');
             classOfNotation.set(notation, id);
             classes[id] = {
-                kind: classes[rootId].kind,
                 abstract: false,
                 is_a: classOfNotation.get(parent) ?? rootId,
                 mixins: [],
                 closed: false,
                 properties: [],
-                status: terms[id].status,
+                ...deprecation(id),
             };
             wanted.classes.set(id, notation.split('.').pop());
         });
@@ -313,17 +323,10 @@ export function assemble(read, matched, line, rootEntityId) {
         });
     });
 
-    // A vocabulary is Published only when every value's term is.
-    Object.values(vocabularies).forEach((vocabulary) => {
-        if (vocabulary.status === 'published' && vocabulary.values.some((value) => terms[value.term].status !== 'published')) {
-            vocabulary.status = 'draft';
-        }
-    });
-
     const raw = {
         $comment: `Seeded from ${line.json.schemaVersion}. Ids starting draft: are proposed terms.`,
         modelFormat: 1,
-        line,
+        line: { ...line, entity: rootEntity },
         terms,
         classes,
         properties,

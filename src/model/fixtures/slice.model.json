@@ -27,18 +27,14 @@
       "ontology": "https://movielabs.com/omc/rdf/schema",
       "versionIRI": "https://movielabs.com/omc/rdf/schema/v3.0",
       "versionInfo": "3.0"
-    }
+    },
+    "entity": "mlv:c-000552"
   },
   "terms": {
     "mlv:c-000552": {
       "label": "Entity",
       "status": "published",
       "definition": "Anything in OMC that has meaningful existence on its own. In concrete terms, an Entity has an Identifier."
-    },
-    "draft:entityProperties": {
-      "label": "Entity Properties",
-      "status": "draft",
-      "definition": "The properties every Entity has."
     },
     "mlv:c-000020": {
       "label": "Identifier",
@@ -218,122 +214,94 @@
   },
   "classes": {
     "mlv:c-000552": {
-      "kind": "entity",
       "abstract": true,
-      "is_a": null,
-      "mixins": [
-        "draft:entityProperties"
-      ],
-      "properties": [],
-      "status": "published",
-      "closed": false
-    },
-    "draft:entityProperties": {
-      "kind": "mixin",
-      "abstract": false,
       "is_a": null,
       "mixins": [],
       "properties": [
         {
           "property": "mlv:c-000020",
-          "min": 1,
-          "max": null
+          "required": true,
+          "cardinality": {
+            "minItems": 0,
+            "maxItems": null
+          }
         },
         {
           "property": "draft:label",
-          "min": 0,
-          "max": 1
+          "required": false
         },
         {
           "property": "mlv:c-000553",
-          "min": 0,
-          "max": 1
+          "required": false
         }
       ],
-      "status": "draft"
+      "closed": false
     },
     "mlv:c-000020": {
-      "kind": "utility",
       "abstract": false,
       "is_a": null,
       "mixins": [],
       "properties": [
         {
           "property": "mlv:c-0003AC",
-          "min": 1,
-          "max": 1
+          "required": true
         },
         {
           "property": "mlv:c-000551",
-          "min": 1,
-          "max": 1
+          "required": true
         },
         {
           "property": "mlv:c-00055a",
-          "min": 0,
-          "max": 1
+          "required": false
         },
         {
           "property": "mlv:c-00055b",
-          "min": 0,
-          "max": 1
+          "required": false
         }
       ],
-      "status": "published",
       "closed": true
     },
     "mlv:c-000560": {
-      "kind": "utility",
       "abstract": false,
       "is_a": null,
       "mixins": [],
       "properties": [
         {
           "property": "mlv:c-000561",
-          "min": 0,
-          "max": 1
+          "required": false
         },
         {
           "property": "mlv:c-000562",
-          "min": 0,
-          "max": 1
+          "required": false
         }
       ],
-      "status": "published",
       "closed": true
     },
     "mlv:c-000034": {
-      "kind": "entity",
       "abstract": false,
       "is_a": "mlv:c-000552",
       "mixins": [],
       "properties": [
         {
           "property": "draft:assetName",
-          "min": 0,
-          "max": 1
+          "required": false
         },
         {
           "property": "mlv:c-000035",
-          "min": 0,
-          "max": 1
+          "required": false
         },
         {
           "property": "mlv:c-00004D",
-          "min": 0,
-          "max": 1
+          "required": false
         }
       ],
-      "status": "published",
       "closed": false
     },
     "mlv:c-00004D": {
-      "kind": "utility",
       "abstract": false,
       "is_a": null,
       "mixins": [],
       "properties": [],
-      "status": "published",
       "closed": false,
       "json": {
         "typeField": {
@@ -342,45 +310,37 @@
       }
     },
     "mlv:c-000448": {
-      "kind": "utility",
       "abstract": false,
       "is_a": "draft:audio",
       "mixins": [],
       "properties": [
         {
           "property": "draft:audioTrackName",
-          "min": 0,
-          "max": 1
+          "required": false
         }
       ],
-      "status": "published",
       "closed": false,
       "json": {
         "name": "track"
       }
     },
     "mlv:c-00043f": {
-      "kind": "utility",
       "abstract": false,
       "is_a": "draft:cg",
       "mixins": [],
       "properties": [],
-      "status": "published",
       "closed": false
     },
     "mlv:c-000035": {
-      "kind": "entity",
       "abstract": false,
       "is_a": "mlv:c-000552",
       "mixins": [],
       "properties": [
         {
           "property": "draft:assetStructureName",
-          "min": 0,
-          "max": 1
+          "required": false
         }
       ],
-      "status": "published",
       "closed": false,
       "json": {
         "typeField": {
@@ -389,129 +349,106 @@
       }
     },
     "mlv:c-000481": {
-      "kind": "entity",
       "abstract": false,
       "is_a": "mlv:c-000035",
       "mixins": [],
       "properties": [],
-      "status": "published",
       "closed": false,
       "json": {
         "name": "digital"
       }
     },
     "mlv:c-000043": {
-      "kind": "entity",
       "abstract": false,
       "is_a": "mlv:c-000481",
       "mixins": [],
       "properties": [
         {
           "property": "mlv:c-000443",
-          "min": 0,
-          "max": 1
+          "required": false
         },
         {
           "property": "mlv:c-000445",
-          "min": 0,
-          "max": 1
+          "required": false
         },
         {
           "property": "mlv:c-000444",
-          "min": 0,
-          "max": 1
+          "required": false
         },
         {
           "property": "mlv:c-0003e4",
-          "min": 0,
-          "max": 1
+          "required": false
         }
       ],
-      "status": "published",
       "closed": false,
       "json": {
         "name": "audio"
       }
     },
     "mlv:c-00003D": {
-      "kind": "entity",
       "abstract": false,
       "is_a": "mlv:c-000481",
       "mixins": [],
       "properties": [
         {
           "property": "mlv:c-0003e4",
-          "min": 0,
-          "max": 1,
+          "required": false,
           "note": "See the [Utility Data Types](/Utilities/UtilityDataTypes.md) for codec lists."
         }
       ],
-      "status": "published",
       "closed": false,
       "json": {
         "name": "image"
       }
     },
     "mlv:c-0003ef": {
-      "kind": "entity",
       "abstract": false,
       "is_a": "mlv:c-000481",
       "mixins": [],
       "properties": [
         {
           "property": "mlv:c-0003f0",
-          "min": 0,
-          "max": 1
+          "required": false
         },
         {
           "property": "mlv:c-0003f5",
-          "min": 0,
-          "max": 1
+          "required": false
         }
       ],
-      "status": "published",
       "closed": false
     },
     "mlv:c-00045a": {
-      "kind": "entity",
       "abstract": false,
       "is_a": "mlv:c-000035",
       "mixins": [],
       "properties": [],
-      "status": "published",
       "closed": false,
       "json": {
         "name": "analog"
       }
     },
     "mlv:c-0004a2": {
-      "kind": "entity",
       "abstract": false,
       "is_a": "mlv:c-000035",
       "mixins": [],
       "properties": [],
-      "status": "published",
       "closed": false,
       "json": {
         "name": "physical"
       }
     },
     "draft:audio": {
-      "kind": "utility",
       "abstract": false,
       "is_a": "mlv:c-00004D",
       "mixins": [],
       "properties": [],
-      "status": "draft",
       "closed": false
     },
     "draft:cg": {
-      "kind": "utility",
       "abstract": false,
       "is_a": "mlv:c-00004D",
       "mixins": [],
       "properties": [],
-      "status": "draft",
       "closed": false
     }
   },
@@ -519,123 +456,103 @@
     "mlv:c-000020": {
       "types": [
         "class:mlv:c-000020"
-      ],
-      "status": "published"
+      ]
     },
     "mlv:c-0003AC": {
       "types": [
         "string"
-      ],
-      "status": "published"
+      ]
     },
     "mlv:c-000551": {
       "types": [
         "string"
-      ],
-      "status": "published"
+      ]
     },
     "mlv:c-00055a": {
       "types": [
         "string"
-      ],
-      "status": "published"
+      ]
     },
     "mlv:c-00055b": {
       "types": [
         "uri"
-      ],
-      "status": "published"
+      ]
     },
     "draft:label": {
       "types": [
         "string"
-      ],
-      "status": "draft"
+      ]
     },
     "mlv:c-000553": {
       "types": [
         "string"
-      ],
-      "status": "published"
+      ]
     },
     "mlv:c-000561": {
       "types": [
         "string"
-      ],
-      "status": "published"
+      ]
     },
     "mlv:c-000562": {
       "types": [
         "string"
-      ],
-      "status": "published"
+      ]
     },
     "draft:assetName": {
       "types": [
         "class:mlv:c-000560"
-      ],
-      "status": "draft"
+      ]
     },
     "mlv:c-000035": {
       "types": [
         "class:mlv:c-000035"
-      ],
-      "status": "published"
+      ]
     },
     "mlv:c-00004D": {
       "types": [
         "class:mlv:c-00004D"
-      ],
-      "status": "published"
+      ]
     },
     "draft:audioTrackName": {
       "types": [
         "string"
-      ],
-      "status": "draft"
+      ]
     },
     "draft:assetStructureName": {
       "types": [
         "class:mlv:c-000560"
-      ],
-      "status": "draft"
+      ]
     },
     "mlv:c-000443": {
       "types": [
         "integer"
-      ],
-      "status": "published"
+      ]
     },
     "mlv:c-000445": {
       "types": [
         "integer"
-      ],
-      "status": "published"
+      ]
     },
     "mlv:c-000444": {
       "types": [
         "integer"
-      ],
-      "status": "published"
+      ]
     },
     "mlv:c-0003e4": {
       "types": [
         "string"
-      ],
-      "status": "published"
+      ]
     },
     "mlv:c-0003f0": {
       "types": [
         "string"
       ],
-      "vocabulary": "mlv:c-0003f0",
-      "status": "published"
+      "vocabulary": "mlv:c-0003f0"
     },
     "mlv:c-0003f5": {
       "types": [
         "integer"
       ],
-      "status": "published",
       "minimum_value": 1,
       "maximum_value": 100
     }
@@ -643,7 +560,6 @@
   "vocabularies": {
     "mlv:c-0003f0": {
       "strictness": "suggested",
-      "status": "draft",
       "values": [
         {
           "term": "draft:mesh",

@@ -27,7 +27,8 @@
         "id",
         "label",
         "forkedFrom",
-        "frozen"
+        "frozen",
+        "entity"
       ],
       "additionalProperties": false,
       "properties": {
@@ -45,6 +46,10 @@
         },
         "frozen": {
           "type": "boolean"
+        },
+        "entity": {
+          "$ref": "#/$defs/termId",
+          "description": "The root Entity class: every class beneath it is an Entity, with an identity of its own; every other class is a Utility class or a Mixin."
         }
       }
     },
@@ -88,22 +93,13 @@
       "additionalProperties": {
         "type": "object",
         "required": [
-          "kind",
           "abstract",
           "is_a",
           "mixins",
-          "properties",
-          "status"
+          "properties"
         ],
         "additionalProperties": false,
         "properties": {
-          "kind": {
-            "enum": [
-              "entity",
-              "utility",
-              "mixin"
-            ]
-          },
           "abstract": {
             "type": "boolean"
           },
@@ -134,24 +130,40 @@
               "type": "object",
               "required": [
                 "property",
-                "min",
-                "max"
+                "required"
               ],
               "additionalProperties": false,
               "properties": {
                 "property": {
                   "$ref": "#/$defs/termId"
                 },
-                "min": {
-                  "type": "integer",
-                  "minimum": 0
+                "required": {
+                  "type": "boolean",
+                  "description": "A value must be given."
                 },
-                "max": {
-                  "type": [
-                    "integer",
-                    "null"
+                "cardinality": {
+                  "type": "object",
+                  "description": "The property holds a list of values; absent, it holds one.",
+                  "required": [
+                    "minItems",
+                    "maxItems"
                   ],
-                  "minimum": 1
+                  "additionalProperties": false,
+                  "properties": {
+                    "minItems": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "The fewest items the list holds when given. A required list holds at least one."
+                    },
+                    "maxItems": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "description": "The most items; null for any number."
+                    }
+                  }
                 },
                 "note": {
                   "type": "string",
@@ -161,8 +173,13 @@
               }
             }
           },
-          "status": {
-            "$ref": "#/$defs/status"
+          "mixin": {
+            "type": "boolean",
+            "description": "A Mixin: a set of rows other classes take in, never a kind of thing itself. It has no parent and takes in no Mixins."
+          },
+          "deprecated": {
+            "type": "boolean",
+            "description": "Deprecated in this Line: still present, not to be used."
           }
         }
       }
@@ -175,8 +192,7 @@
       "additionalProperties": {
         "type": "object",
         "required": [
-          "types",
-          "status"
+          "types"
         ],
         "additionalProperties": false,
         "properties": {
@@ -227,8 +243,9 @@
           "maximum_value": {
             "type": "number"
           },
-          "status": {
-            "$ref": "#/$defs/status"
+          "deprecated": {
+            "type": "boolean",
+            "description": "Deprecated in this Line: still present, not to be used."
           }
         }
       }
@@ -242,8 +259,7 @@
         "type": "object",
         "required": [
           "strictness",
-          "values",
-          "status"
+          "values"
         ],
         "additionalProperties": false,
         "properties": {
@@ -252,9 +268,6 @@
               "suggested",
               "closed"
             ]
-          },
-          "status": {
-            "$ref": "#/$defs/status"
           },
           "values": {
             "type": "array",
@@ -281,6 +294,10 @@
                 }
               }
             }
+          },
+          "deprecated": {
+            "type": "boolean",
+            "description": "Deprecated in this Line: still present, not to be used."
           }
         }
       }

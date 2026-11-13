@@ -42,8 +42,10 @@ export const upperFirst = ((s) => s[0].toUpperCase() + s.slice(1));
  * @property {string} key
  * @property {string|null} title
  * @property {string|null} description
- * @property {number} min
+ * @property {boolean} required - The key is in its object's `required`
+ * @property {number} min - The fewest values it holds: 1 or its minItems where required, else 0
  * @property {number|null} max
+ * @property {number|null} minItems - An array's own minItems (0 where it gives none); null for one value
  * @property {boolean} nullable
  * @property {boolean} array - Written as an array, whatever its max
  * @property {ValueShape} value
@@ -168,8 +170,10 @@ export function readSchema(schema) {
             key,
             title: sub.title ?? null,
             description: sub.description ?? null,
+            required: Boolean(required),
             min: required ? Math.max(1, shape.minItems ?? 1) : 0,
             max: shape.many ? (shape.maxItems ?? null) : 1,
+            minItems: shape.many ? (shape.minItems ?? 0) : null,
             nullable: shape.nullable,
             array: shape.many,
             value: shape.value,

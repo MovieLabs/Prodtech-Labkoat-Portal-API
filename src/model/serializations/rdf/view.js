@@ -86,7 +86,7 @@ export function rdfView(model, kind, key) {
     if (kind === 'class') {
         const name = rdf.className(key);
         const c = model.cls(key);
-        const facts = c.kind === 'mixin'
+        const facts = model.kindOf(key) === 'mixin'
             ? [{ label: 'Not a class', value: 'A Mixin is not a kind of thing: its properties name the classes that take it in.' }]
             : [{ label: 'Class', value: `omc:${name}` }, ...(c.is_a ? [{ label: 'Subclass of', value: `omc:${rdf.className(c.is_a)}` }] : [])];
         return {

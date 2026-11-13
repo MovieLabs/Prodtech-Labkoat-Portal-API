@@ -94,7 +94,7 @@ export function declarations(model) {
         p.types.filter((type) => !model.classIdOf(type) && XSD[type]).forEach((type) => one.datatypes.add(XSD[type]));
         one.minimum = p.minimum_value;
         one.maximum = p.maximum_value;
-        one.deprecated ||= p.status === 'deprecated';
+        one.deprecated ||= Boolean(p.deprecated);
         one.entityRange = classes.some((classId) => model.isEntity(classId));
     });
 
@@ -184,13 +184,13 @@ export function genOntology(model) {
         '# --- classes ---',
     ];
     Object.entries(raw.classes).forEach(([id, c]) => {
-        if (c.kind === 'mixin') return;
+        if (model.kindOf(id) === 'mixin') return;
         out.push(block(classIri(id), [
             ['rdf:type', 'owl:Class'],
             c.is_a && ['rdfs:subClassOf', classIri(c.is_a)],
             ['rdfs:label', lit(model.label(id))],
             model.term(id).definition && ['skos:definition', lit(model.term(id).definition)],
-            c.status === 'deprecated' && ['owl:deprecated', 'true'],
+            c.deprecated && ['owl:deprecated', 'true'],
             ['rdfs:isDefinedBy', `<${raw.line.rdf.ontology}>`],
         ]));
     });
@@ -332,12 +332,18 @@ export function genShapes(model) {
 
     out.push('# --- cardinality, and the keys a closed class does not have ---');
     Object.entries(raw.classes).forEach(([id, c]) => {
-        if (c.kind === 'mixin') return;
-        const counts = model.ownRows(id).filter((row) => row.min > 0 || row.max !== null)
-            .map((row) => {
+        if (model.kindOf(id) === 'mixin') return;
+        // A required property has at least one value, a list at least its minItems; one with no
+        // cardinality has at most one.
+        const counts = model.ownRows(id).map((row) => ({
+            row,
+            least: row.required ? Math.max(1, row.cardinality?.minItems ?? 1) : 0,
+            most: row.cardinality ? row.cardinality.maxItems : 1,
+        })).filter(({ least, most }) => least > 0 || most !== null)
+            .map(({ row, least, most }) => {
                 const parts = [`sh:path omc:${rdf.propertyName(row.property)}`];
-                if (row.min > 0) parts.push(`sh:minCount ${row.min}`);
-                if (row.max !== null) parts.push(`sh:maxCount ${row.max}`);
+                if (least > 0) parts.push(`sh:minCount ${least}`);
+                if (most !== null) parts.push(`sh:maxCount ${most}`);
                 return `[ ${parts.join(' ; ')} ]`;
             });
         // A closed class with Subclasses is checked by the Subclass table below.

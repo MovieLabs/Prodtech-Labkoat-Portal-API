@@ -320,6 +320,13 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 - **A correction to v3.0 is a decision, recorded in `seed/corrections.js`** with its reason, and
   applied to the read schema before the seed assembles. Never special-case a v3.0 bug in
   `assemble.js`; the parity report counts what each correction explains.
+- **What a class is follows from where it sits, never from a field**: an Entity at or beneath the
+  root Entity the Line names (`line.entity`), a Mixin where its record says `mixin`, and otherwise a
+  Utility class. Entity Properties are the root Entity's own rows, so no Mixin makes an Entity.
+- **A row says `required`, and a list says `cardinality: {minItems, maxItems}`**; with none it holds
+  one value. A required list holds at least one, in JSON as in SHACL.
+- **A record's only status is `deprecated`.** Draft and Published are the term's, owned by the
+  vocabulary; the release cut refuses a Line whose terms are Drafts.
 - **Edge ends are the exception for now**: they still carry `placement`, `path`, `rdfName` and the
   `json`/`rdf` flags, until the Edge Editor's move onto Lines is settled.
 
