@@ -2,11 +2,11 @@
  * A Version's model.json assembled from a read schema and its term matches, with every decision the
  * assembly had to take listed for a person to settle.
  *
- * - **Terms.** A matched term keeps its id; a class, key or value with none gets a Draft term
- *   (`draft:…`), named in words from the schema's title or key (`lastUpdateOn` → `Last Update On`).
- *   A boolean's Draft name starts with Is, as its key does.
+ * - **Terms.** A matched term keeps its id; a class, key or value with none gets a local term
+ *   (`local:…`), named in words from the schema's title or key (`lastUpdateOn` → `Last Update On`).
+ *   A boolean's local name starts with Is, as its key does.
  * - **Properties.** One record per term. A term used with two shapes, or under two keys, is split:
- *   the first use keeps the term, each other gets a Draft term, and the split is listed.
+ *   the first use keeps the term, each other gets a local term, and the split is listed.
  * - **Type fields.** A class with a `<name>Type` key and a `<name>Properties` object beside it gets a
  *   Type field in its `json` block, required as the schema has it, and neither key is a property of
  *   the model. Each value names a Subclass, its dots giving the hierarchy, and each key of the object
@@ -37,19 +37,19 @@ import {
 import { openJson } from '../serializations/json/openJson.js';
 import { MODEL_FORMAT, termIdsIn } from '../store/records.js';
 import {
-    isProposed, proposedId, termEntry,
+    isLocal, localId, termEntry,
 } from '../terms.js';
 
 import { V3_0_DATATYPES } from './datatypes.js';
 
-/** A Draft term id from any text: `digital.visual` → `draft:digitalVisual`. */
-const draftToken = ((text) => {
+/** A local term's token from any text: `digital.visual` → `digitalVisual`. */
+const localToken = ((text) => {
     const words = String(text).split(/[^A-Za-z0-9]+/).filter(Boolean);
     const camel = words.map((word, at) => (at ? upperFirst(word) : lowerFirst(word))).join('');
     return /^[A-Za-z]/.test(camel) ? camel : `v${camel}`;
 });
 
-/** A Draft term's name, in words: the schema's title where it is written so, otherwise made from the title or key. */
+/** A local term's name, in words: the schema's title where it is written so, otherwise made from the title or key. */
 const nameOf = ((title, key) => (title && isWords(title) ? title : wordsOf(title ?? key)));
 
 /**
@@ -71,11 +71,11 @@ export function assemble(read, matched, version, rootEntityId) {
         if (!terms[id]) terms[id] = termEntry(index.byId.get(id));
         return id;
     });
-    /** A new Draft term, its id unique in this model, named in words from the last part of the text unless given a name. */
-    const draft = ((text, label, definition = '') => {
-        let token = draftToken(text);
-        for (let n = 2; terms[proposedId(token)] || usedIds.has(proposedId(token)); n += 1) token = `${draftToken(text)}${n}`;
-        const id = proposedId(token);
+    /** A new local term, its id unique in this model, named in words from the last part of the text unless given a name. */
+    const localTerm = ((text, label, definition = '') => {
+        let token = localToken(text);
+        for (let n = 2; terms[localId(token)] || usedIds.has(localId(token)); n += 1) token = `${localToken(text)}${n}`;
+        const id = localId(token);
         terms[id] = { label: label || wordsOf(text.split('.').pop()), definition };
         return id;
     });
@@ -123,7 +123,7 @@ export function assemble(read, matched, version, rootEntityId) {
     }
 
     read.classes.filter((cls) => cls.kind !== 'base' && !bags.has(cls.name)).forEach((cls) => {
-        const id = claim(matched.classes.get(cls.name), classHolders) ?? draft(lowerFirst(cls.name), nameOf(cls.title, cls.name), cls.description ?? '');
+        const id = claim(matched.classes.get(cls.name), classHolders) ?? localTerm(lowerFirst(cls.name), nameOf(cls.title, cls.name), cls.description ?? '');
         classIdOf.set(cls.name, id);
         classes[id] = {
             abstract: false,
@@ -148,7 +148,7 @@ export function assemble(read, matched, version, rootEntityId) {
         if (datatypeOf.has(key)) return datatypeOf.get(key);
         const known = V3_0_DATATYPES.find((one) => one.pattern === constraint.pattern);
         const label = known?.label ?? propertyLabel;
-        const id = draft(label, label, known?.definition ?? `The values ${propertyLabel} may take.`);
+        const id = localTerm(label, label, known?.definition ?? `The values ${propertyLabel} may take.`);
         datatypes[id] = {
             base,
             ...(constraint.pattern !== undefined ? { pattern: constraint.pattern } : {}),
@@ -168,13 +168,13 @@ export function assemble(read, matched, version, rootEntityId) {
     /** The vocabulary for a row's value list, its values matched under the property's term. */
     const vocabularyFor = ((propertyId, row, where) => {
         const searched = index.byId.has(propertyId) ? index.subtree(propertyId) : [];
-        const valueDraft = ((notation) => draft(`${row.key}.${notation}`, notation.split('.').pop()));
-        const values = row.value.values.map((notation) => ({ notation, term: valueTerm(notation, searched) ?? valueDraft(notation) }));
+        const valueLocal = ((notation) => localTerm(`${row.key}.${notation}`, notation.split('.').pop()));
+        const values = row.value.values.map((notation) => ({ notation, term: valueTerm(notation, searched) ?? valueLocal(notation) }));
         // A value's term could not be given twice in one list.
         values.forEach((value, at) => {
             if (values.findIndex((other) => other.term === value.term) !== at) {
-                value.term = valueDraft(value.notation);
-                decide('value', where, `${value.notation} matched a term another value of this list has; given a Draft term`);
+                value.term = valueLocal(value.notation);
+                decide('value', where, `${value.notation} matched a term another value of this list has; given a local term`);
             }
         });
         const termOf = new Map(values.map((value) => [value.notation, value.term]));
@@ -233,12 +233,12 @@ export function assemble(read, matched, version, rootEntityId) {
         if (known) return known;
         let id = claim(match, propertyHolders);
         if (!id && match?.id) {
-            id = draft(`${lowerFirst(cls.name)}${upperFirst(row.key)}`, nameOf(row.title, row.key), row.description ?? '');
-            decide('split', `${cls.name}.${row.key}`, `${match.id} "${terms[match.id]?.label ?? match.id}" is already the property ${firstUse.get(match.id)}, with another shape or key; given a Draft term`);
+            id = localTerm(`${lowerFirst(cls.name)}${upperFirst(row.key)}`, nameOf(row.title, row.key), row.description ?? '');
+            decide('split', `${cls.name}.${row.key}`, `${match.id} "${terms[match.id]?.label ?? match.id}" is already the property ${firstUse.get(match.id)}, with another shape or key; given a local term`);
         }
-        if (!id) id = bySignature.get(`draft|${signature}`) ?? draft(row.key, nameOf(row.title, row.key), row.description ?? '');
+        if (!id) id = bySignature.get(`local|${signature}`) ?? localTerm(row.key, nameOf(row.title, row.key), row.description ?? '');
         if (properties[id]) return id;
-        bySignature.set(`${match?.id ?? 'draft'}|${signature}`, id);
+        bySignature.set(`${match?.id ?? 'local'}|${signature}`, id);
         firstUse.set(match?.id ?? id, `${cls.name}.${row.key}`);
 
         const types = row.value.types.map((type) => {
@@ -261,8 +261,8 @@ export function assemble(read, matched, version, rootEntityId) {
         }
         properties[id] = record;
         if (row.value.values) record.vocabulary = vocabularyFor(id, row, `${cls.name}.${row.key}`);
-        // A proposed boolean is named as its key is: `isDropFrame` is Is Drop Frame.
-        if (isProposed(id) && record.types.includes('boolean') && /^is[A-Z]/.test(row.key) && !/^Is\b/.test(terms[id].label)) {
+        // A local boolean is named as its key is: `isDropFrame` is Is Drop Frame.
+        if (isLocal(id) && record.types.includes('boolean') && /^is[A-Z]/.test(row.key) && !/^Is\b/.test(terms[id].label)) {
             terms[id].label = wordsOf(row.key);
         }
         return id;
@@ -322,8 +322,8 @@ export function assemble(read, matched, version, rootEntityId) {
             if (id) {
                 useTerm(id);
             } else {
-                id = draft(`${own}.${notation}`);
-                decide('subclass', `${name} ${notation}`, 'no unused class in the Entity Structure matches it; given a Draft term');
+                id = localTerm(`${own}.${notation}`);
+                decide('subclass', `${name} ${notation}`, 'no unused class in the Entity Structure matches it; given a local term');
             }
             const parent = notation.split('.').slice(0, -1).join('.');
             classOfNotation.set(notation, id);
@@ -354,7 +354,7 @@ export function assemble(read, matched, version, rootEntityId) {
     });
 
     const raw = {
-        $comment: `Seeded from ${version.json.schemaVersion}. Ids starting draft: are proposed terms.`,
+        $comment: `Seeded from ${version.json.schemaVersion}. Ids starting local: are local terms.`,
         modelFormat: MODEL_FORMAT,
         version: { ...version, entity: rootEntity },
         terms,
@@ -409,7 +409,7 @@ export function assemble(read, matched, version, rootEntityId) {
             });
     });
 
-    // A value's proposed term is dropped when nothing names it any more.
+    // A value's local term is dropped when nothing names it any more.
     const used = termIdsIn(raw);
     raw.terms = Object.fromEntries(Object.entries(terms).filter(([id]) => used.has(id)));
     return { raw, decisions };

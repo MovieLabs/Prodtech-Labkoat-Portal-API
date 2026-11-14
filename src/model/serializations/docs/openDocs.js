@@ -20,7 +20,7 @@
  * @module model/serializations/docs/openDocs
  */
 
-import { isProposed } from '../../terms.js';
+import { isLocal } from '../../terms.js';
 
 const DATATYPE = {
     string: 'String',
@@ -58,7 +58,7 @@ export function openDocs(model) {
     const { raw } = model;
 
     /** A defined concept in italics, linked to its heading where the vocabulary holds its term. */
-    const linked = ((id) => (isProposed(id) ? `*${model.label(id)}*` : `[*${model.label(id)}*](${id})`));
+    const linked = ((id) => (isLocal(id) ? `*${model.label(id)}*` : `[*${model.label(id)}*](${id})`));
     const many = ((row) => model.isList(row));
 
     /** What a row is: a relationship to an Entity, a defined structure, or a value. */
@@ -77,7 +77,7 @@ export function openDocs(model) {
         let shown = name;
         if (markdown) {
             const text = isTheConcept ? `*${name}*` : name;
-            shown = isProposed(row.property) ? text : `[${text}](${row.property})`;
+            shown = isLocal(row.property) ? text : `[${text}](${row.property})`;
         }
         return `${shown}${kind === 'relationship' ? ' →' : ''}${many(row) ? ' […]' : ''}`;
     });

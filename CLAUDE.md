@@ -302,9 +302,9 @@ attributes tables, and `seed/` makes the v3.0 Version from the published schema.
 - **A property type is made and read by `classType`, `datatypeType`, `classIdOf` and `datatypeIdOf`**
   (`openModel.js`), never by writing or slicing `class:` and `datatype:` by hand. The base datatypes
   are `BASE_DATATYPES` and `NARROWABLE`.
-- **A term or edge the Version proposes is known by its id** (`terms.isProposed`, the format's `draft:`),
+- **A local term or edge is known by its id** (`terms.isLocal`, the format's `local:`),
   and a term's status is the vocabulary's, an edge's the Edge Editor's, each carried exactly as its
-  owner names it. A proposal has no status. `isSettled` is the one test of a status a release may
+  owner names it. A local term has no status. `isSettled` is the one test of a status a release may
   carry; never map one status set onto another.
 
 **The model and its serializations are kept apart, and must stay so.** A model record says what a
@@ -346,8 +346,8 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 - **A row says `required`, and a list says `cardinality: {minItems, maxItems}`**; with none it holds
   one value. A required list holds at least one, in JSON as in SHACL.
 - **A record's only status is `deprecated`.** A term's status belongs to the vocabulary, and the
-  release cut lists every term and edge that is not Published there (or Deprecated), and every one
-  the Version proposes.
+  release cut lists every vocabulary term and Edge Editor edge that is not Published there (or
+  Deprecated). A local term or edge is the Version's own and is not listed.
 - **What a JSON reference holds is a JSON setting**, the Version's `json.referenceProperty`: a row every
   Entity has (in OMC, Identifier). Never find it by what JSON names a class.
 - **A serialization's view of one record reads the parts of its whole-Version output, cached per Version
@@ -374,9 +374,9 @@ kind `version`, `class`, `property`, `vocabulary`, `datatype`, `edge` or `term`.
 request, once for every set of records a request compares (`records.assembleFrom`), with one read of
 the Version's records.
 
-- **Only proposed terms (`draft:…`) are records.** Every other term comes from the vocabulary when
+- **Only local terms (`local:…`) are records.** Every other term comes from the vocabulary when
   model.json is assembled, so a vocabulary edit reaches every Version. `POST /versions/:version/reidentify`
-  swaps a proposal for the vocabulary term made from it, in every record.
+  swaps a local term for a vocabulary term, in every record.
 - **An edge is keyed by its Edge Editor record's id** (`mlv:e-…`).
 - **A save is refused only when it is stale (409), its Version is frozen, or it breaks model.json's
   shape (422)**, and the shape is checked first (`check.checkShape`). A save that breaks a model rule

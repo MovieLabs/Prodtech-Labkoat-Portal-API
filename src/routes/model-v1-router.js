@@ -2,7 +2,7 @@
  * `/api/model/v1` — the meta-model's Versions and their records.
  *
  * A record is addressed `/versions/:version/records/:kind/:key`, its kind one of `version`, `class`,
- * `property`, `vocabulary`, `datatype`, `edge` or `term` (a proposed term). A write names the modified time it
+ * `property`, `vocabulary`, `datatype`, `edge` or `term` (a local term). A write names the modified time it
  * read in `If-Match` (the record's `modified`); a stale one is answered 409 with the record as it stands, a
  * refused one 422 with every reason. A save answers with the model-check findings it introduced and
  * resolved. Readable with a machine token, as the vocabulary is; written only by a person.
@@ -115,7 +115,7 @@ router.delete('/versions/:version/records/:kind/:key', authenticated, async (req
     }
 });
 
-/** Replace a proposed term with the vocabulary term made from it: `{from, to}`. */
+/** Replace a local term with a vocabulary term: `{from, to}`. */
 router.post('/versions/:version/reidentify', authenticated, async (req, res, next) => {
     try {
         const { from, to } = req.body ?? {};

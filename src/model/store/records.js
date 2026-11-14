@@ -1,12 +1,12 @@
 /**
  * A Version as stored: one record per Version setting, class, property, Controlled Vocabulary, edge and
- * proposed term, each keyed by Version and id. model.json is assembled from them.
+ * local term, each keyed by Version and id. model.json is assembled from them.
  *
  * - `version`: the Version's own settings (label, forkedFrom, frozen, its root Entity, and each
  *   serialization's block), keyed by the Version id.
  * - `class`, `property`, `vocabulary`, `datatype`: keyed by term id, the body as model.json holds it.
  * - `edge`: keyed by the edge id, the body without it.
- * - `term`: a proposed term (`draft:…`) the vocabulary does not hold yet. Every other term comes
+ * - `term`: a local term (`local:…`), which the vocabulary does not hold. Every other term comes
  *   from the vocabulary when model.json is assembled, so it is never stored here.
  *
  * Pure: nothing here reads or writes a database.
@@ -15,7 +15,7 @@
  */
 
 import { classIdOf, classType, datatypeIdOf, datatypeType } from '../openModel.js';
-import { TERM_ID, isProposed, termEntry } from '../terms.js';
+import { TERM_ID, isLocal, termEntry } from '../terms.js';
 
 export const KINDS = ['version', 'class', 'property', 'vocabulary', 'datatype', 'edge', 'term'];
 
@@ -46,7 +46,7 @@ export function toRecords(raw) {
         ...['class', 'property', 'vocabulary', 'datatype'].flatMap((kind) => Object.entries(raw[SECTION[kind]] ?? {})
             .map(([key, body]) => record(version, kind, key, body))),
         ...raw.edges.map(({ id, ...body }) => record(version, 'edge', id, body)),
-        ...Object.entries(raw.terms).filter(([key]) => isProposed(key))
+        ...Object.entries(raw.terms).filter(([key]) => isLocal(key))
             .map(([key, body]) => record(version, 'term', key, body)),
     ];
 }
@@ -83,7 +83,7 @@ const byKey = ((a, b) => Number(a.key > b.key) - Number(a.key < b.key));
 /**
  * Assemble a model.json from a Version's records and the vocabulary terms they name.
  *
- * Sections are in id order. A term the vocabulary does not hold and no `term` record proposes is
+ * Sections are in id order. A term the vocabulary does not hold and no `term` record holds is
  * left out and listed, so the model check reports where it is used.
  *
  * @param {Array<object>} records - Every record of one Version
@@ -96,7 +96,7 @@ export function fromRecords(records, vocabTerms) {
     const sorted = [...records].sort(byKey);
     const section = ((kind) => Object.fromEntries(sorted.filter((one) => one.kind === kind).map((one) => [one.key, one.body])));
     const raw = {
-        $comment: `Assembled from the records of Version ${versionRecord.key}. Ids starting draft: are proposed terms.`,
+        $comment: `Assembled from the records of Version ${versionRecord.key}. Ids starting local: are local terms.`,
         modelFormat: MODEL_FORMAT,
         version: { id: versionRecord.key, ...versionRecord.body },
         terms: {},
@@ -107,10 +107,10 @@ export function fromRecords(records, vocabTerms) {
         edges: sorted.filter((one) => one.kind === 'edge').map((one) => ({ id: one.key, ...one.body })),
         rules: [],
     };
-    const proposed = section('term');
+    const local = section('term');
     const missing = [];
     [...termIdsIn(raw)].sort().forEach((id) => {
-        if (proposed[id]) raw.terms[id] = proposed[id];
+        if (local[id]) raw.terms[id] = local[id];
         else if (vocabTerms.has(id)) raw.terms[id] = termEntry(vocabTerms.get(id));
         else missing.push(id);
     });
@@ -125,7 +125,7 @@ export function fromRecords(records, vocabTerms) {
  * @returns {Promise<Array<{raw: object, missing: string[]}>>} One for each list, in order
  */
 export async function assembleFrom(lists, vocabTerms) {
-    const named = new Set(lists.flatMap((list) => [...termIdsIn(fromRecords(list, new Map()).raw)]).filter((id) => !isProposed(id)));
+    const named = new Set(lists.flatMap((list) => [...termIdsIn(fromRecords(list, new Map()).raw)]).filter((id) => !isLocal(id)));
     const terms = await vocabTerms([...named]);
     return lists.map((list) => fromRecords(list, terms));
 }
@@ -232,11 +232,11 @@ export function diffRecords(from, to) {
 
 /**
  * Records with one term id replaced by another everywhere it appears, as a key or a value: for a
- * proposed term once the vocabulary holds it. The proposal's own `term` record goes when the new id
- * is not itself a proposal.
+ * local term once the vocabulary holds it. The local term's own `term` record goes when the new id
+ * is not itself local.
  *
  * @param {Array<object>} records - Every record of one Version
- * @param {string} from - e.g. `draft:assetGroup`
+ * @param {string} from - e.g. `local:assetGroup`
  * @param {string} to - e.g. `mlv:c-0005b0`
  * @returns {{records: Array<object>, changed: Array<object>, removed: Array<object>}} All records after
  *   the change, the ones whose body or key changed, and the ones that went
@@ -253,7 +253,7 @@ export function reidentify(records, from, to) {
     const removed = [];
     const changed = [];
     const after = records.flatMap((one) => {
-        if (one.kind === 'term' && one.key === from && !isProposed(to)) {
+        if (one.kind === 'term' && one.key === from && !isLocal(to)) {
             removed.push(one);
             return [];
         }

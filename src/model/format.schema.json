@@ -108,7 +108,7 @@
           "status": {
             "type": "string",
             "minLength": 1,
-            "description": "The term's status in the vocabulary, as the vocabulary's status set names it. A term this Version proposes (draft:) is not in the vocabulary, and has none."
+            "description": "The term's status in the vocabulary, as the vocabulary's status set names it. A local term (local:) is not in the vocabulary, and has none."
           }
         }
       }
@@ -386,8 +386,8 @@
           },
           "id": {
             "type": "string",
-            "pattern": "^(mlv:e-[0-9A-Fa-f]{6}|draft:e[A-Za-z0-9]+)$",
-            "description": "The Edge Editor record this edge is, or a draft: id until it has one."
+            "pattern": "^(mlv:e-[0-9A-Fa-f]{6}|local:e[A-Za-z0-9]+)$",
+            "description": "The Edge Editor record this edge is, or a local: id for an edge the Version holds itself."
           },
           "domain": {
             "$ref": "#/$defs/termId"
@@ -428,7 +428,7 @@
   "$defs": {
     "termId": {
       "type": "string",
-      "pattern": "^(mlv:c-[0-9A-Fa-f]{6}|draft:[A-Za-z][A-Za-z0-9]*)$"
+      "pattern": "^(mlv:c-[0-9A-Fa-f]{6}|local:[A-Za-z][A-Za-z0-9]*)$"
     },
     "subsetName": {
       "type": "string",

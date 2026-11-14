@@ -12,6 +12,8 @@
  * - `bags-to-root` puts each key a fresh seed has on a Type root, written in its properties object,
  *   on the Version's root once, where it still sits the same on every first-level Subclass. It needs
  *   `--seed`.
+ * - `draft-to-local` writes every term and edge the Version holds itself as `local:` where it is
+ *   written `draft:`, and takes the `status` off a local term's record.
  *
  * `snapshot` rewrites the folder's files. `db` reads the Version from `model_records` and says what it
  * would change; only with `--write` does it write the Version back, as a snapshot load replacing it,

@@ -4,8 +4,8 @@
  *
  * Each finding is `{severity, where, message, layer}`, `layer` being `model` or the serialization
  * that raised it. `error` refuses a Build; `warning` is listed; `release` is refused only at the
- * release cut: a term or an edge the Version proposes, or one its owner (the vocabulary, the Edge
- * Editor) has not Published, since a Version releases only settled terms and edges.
+ * release cut: a vocabulary term or an Edge Editor edge its owner has not Published, since a Version
+ * releases only settled ones. A local term or edge is the Version's own, complete as it is.
  *
  * @module model/check
  */
@@ -16,7 +16,7 @@ import addFormats from 'ajv-formats';
 import { formatSchema } from './format.js';
 import { isWords } from './serializations/casing.js';
 import { SERIALIZATIONS } from './serializations/index.js';
-import { isProposed, isSettled } from './terms.js';
+import { isLocal, isSettled } from './terms.js';
 
 /** The compiled shape of model.json, made on first use. */
 let validateShape = null;
@@ -62,11 +62,10 @@ export function checkModel(model) {
     const needTerm = ((id, where) => {
         if (!raw.terms[id]) add('error', where, `${id} is not a term of this model`);
     });
-    /** A record's term must be the vocabulary's, and Published (or Deprecated) there, before the Version is released. */
+    /** A record's vocabulary term must be Published (or Deprecated) there before the Version is released. */
     const settled = ((id, where) => {
-        if (!raw.terms[id]) return;
-        if (isProposed(id)) add('release', where, `the term for ${model.label(id)} is proposed by this Version and is not in the vocabulary yet`);
-        else if (!isSettled(raw.terms[id].status)) add('release', where, `the term for ${model.label(id)} is ${raw.terms[id].status} in the vocabulary, not published`);
+        if (!raw.terms[id] || isLocal(id)) return;
+        if (!isSettled(raw.terms[id].status)) add('release', where, `the term for ${model.label(id)} is ${raw.terms[id].status} in the vocabulary, not published`);
     });
 
     const root = raw.version.entity;
@@ -175,8 +174,7 @@ export function checkModel(model) {
         [edge.domain, edge.range].forEach((id) => {
             if (!model.isEntity(id)) add('error', where, `${id} is not an Entity`);
         });
-        if (isProposed(edge.id)) add('release', where, 'the edge is proposed by this Version and is not in the Edge Editor yet');
-        else if (!isSettled(edge.status)) add('release', where, `the edge is ${edge.status} in the Edge Editor, not published`);
+        if (!isLocal(edge.id) && !isSettled(edge.status)) add('release', where, `the edge is ${edge.status} in the Edge Editor, not published`);
     });
     const held = new Map();
     model.edgeEnds().forEach(({ edge, end, holder, target }) => {

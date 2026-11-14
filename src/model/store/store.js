@@ -19,7 +19,7 @@ import { ConflictError, ValidationError } from '../../vocabulary/store/concurren
 import { checkModel, checkShape } from '../check.js';
 import { openModel } from '../openModel.js';
 import { serializationNamed } from '../serializations/index.js';
-import { isProposed } from '../terms.js';
+import { isLocal } from '../terms.js';
 
 import {
     KINDS, SECTION, assembleFrom, diffRecords, fromSnapshot, record, recordId, reidentify, toSnapshot,
@@ -85,7 +85,7 @@ export function modelStore({ records, vocabTerms }) {
     const checkKey = ((kind, key) => {
         if (!KINDS.includes(kind)) throw new ValidationError([`${kind} is not a kind of record (${KINDS.join(', ')})`]);
         if (kind === 'version' && !VERSION_ID.test(key)) throw new ValidationError([`${key} is not a Version id`]);
-        if (kind === 'term' && !isProposed(key)) throw new ValidationError(['Only a proposed term (draft:…) is held here; every other term is the vocabulary\'s']);
+        if (kind === 'term' && !isLocal(key)) throw new ValidationError(['Only a local term (local:…) is held here; every other term is the vocabulary\'s']);
     });
 
     return {
@@ -205,19 +205,19 @@ export function modelStore({ records, vocabTerms }) {
         },
 
         /**
-         * Replace a proposed term with the vocabulary term made from it, in every record of a Version.
+         * Replace a local term with a vocabulary term, in every record of a Version.
          *
          * @param {string} version
-         * @param {string} from - A `draft:` id
+         * @param {string} from - A `local:` id
          * @param {string} to - Its vocabulary term
          * @param {string} actor
          * @returns {Promise<{changed: number, introduced: Array<object>, resolved: Array<object>}>}
          */
         async reidentifyTerm(version, from, to, actor) {
-            if (!isProposed(from)) throw new ValidationError([`${from} is not a proposed term`]);
+            if (!isLocal(from)) throw new ValidationError([`${from} is not a local term`]);
             const before = await needRecords(version);
             if (versionOf(before).body.frozen) throw new ValidationError([`Version ${version} is frozen`]);
-            if (!isProposed(to) && !(await vocabTerms([to])).has(to)) throw new ValidationError([`${to} is not in the vocabulary`]);
+            if (!isLocal(to) && !(await vocabTerms([to])).has(to)) throw new ValidationError([`${to} is not in the vocabulary`]);
             const after = reidentify(before, from, to);
             const taken = after.changed.filter(({ was, now }) => was._id !== now._id && before.some((one) => one._id === now._id));
             if (taken.length) throw new ValidationError(taken.map(({ now }) => `${describe(now.kind, now.key)} exists already`));
@@ -242,7 +242,7 @@ export function modelStore({ records, vocabTerms }) {
         },
 
         /**
-         * model.json for a Version, with the terms it names that neither the vocabulary nor a proposal holds.
+         * model.json for a Version, with the terms it names that neither the vocabulary nor a local term holds.
          *
          * @param {string} version
          * @returns {Promise<{raw: object, missing: string[]}>}

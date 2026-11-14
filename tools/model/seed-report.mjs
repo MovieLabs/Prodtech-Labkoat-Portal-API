@@ -69,7 +69,7 @@ read.classes.filter((cls) => !classes.get(cls.name).id).forEach((cls) => {
 say();
 say('## Keys with no term, or several');
 say();
-say('Each would be a term the Version proposes, labelled from the schema\'s title.');
+say('Each would be a local term, labelled from the schema\'s title.');
 read.classes.forEach((cls) => {
     const missing = cls.rows.filter((row) => !rows.get(`${cls.name}.${row.key}`).id);
     if (!missing.length) return;

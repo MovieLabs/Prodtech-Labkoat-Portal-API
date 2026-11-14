@@ -9,8 +9,9 @@
  */
 
 import { fillFromSeed } from '../seed/fill.js';
+import { localId } from '../terms.js';
 
-import { canonical } from './records.js';
+import { canonical, record } from './records.js';
 
 /**
  * @typedef {object} Migrated
@@ -37,6 +38,40 @@ export function dropMixins(records, restamp) {
         const { mixins: _list, mixin: _flag, ...body } = one.body;
         changed.push({ kind: one.kind, key: one.key, fields: ['mixins'] });
         return restamp({ ...one, body });
+    });
+    return { records: after, changed };
+}
+
+/** A term or edge id as a Version wrote one it held itself before they were local, alone or as a type naming it (`class:draft:x`). */
+const DRAFT_ID = /^((?:class|datatype):)?draft:([A-Za-z][A-Za-z0-9]*)$/;
+
+/**
+ * Write every term and edge the Version holds itself as `local:` where it is written `draft:`: a
+ * record's key, a value naming one, a type naming one and a key in a body. Only a whole id is
+ * changed, never text that starts like one. A local term's record also loses the `status` it
+ * may carry, since a local term has none.
+ *
+ * @param {Array<object>} records
+ * @param {function(object): object} restamp
+ * @returns {Migrated}
+ */
+export function draftToLocal(records, restamp) {
+    const swap = ((text) => (typeof text === 'string' ? text.replace(DRAFT_ID, (whole, type = '', token) => `${type}${localId(token)}`) : text));
+    const rewrite = ((value) => {
+        if (typeof value === 'string') return swap(value);
+        if (Array.isArray(value)) return value.map(rewrite);
+        if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, inner]) => [swap(key), rewrite(inner)]));
+        return value;
+    });
+    const changed = [];
+    const after = records.map((one) => {
+        const key = one.kind === 'version' ? one.key : swap(one.key);
+        const { status: _none, ...unstated } = one.kind === 'term' ? one.body : {};
+        const body = rewrite(one.kind === 'term' ? unstated : one.body);
+        const fields = [...(key === one.key ? [] : ['key']), ...(canonical(body) === canonical(one.body) ? [] : ['body'])];
+        if (!fields.length) return one;
+        changed.push({ kind: one.kind, key, fields });
+        return restamp({ ...one, ...record(one.version, one.kind, key, body) });
     });
     return { records: after, changed };
 }
@@ -107,4 +142,5 @@ export const MIGRATIONS = {
     'fill-from-seed': { seed: true, run: ((records, { seeded, restamp }) => fillFromSeed(records, seeded, restamp)) },
     'drop-mixins': { seed: false, run: ((records, { restamp }) => dropMixins(records, restamp)) },
     'bags-to-root': { seed: true, run: ((records, { seeded, restamp }) => bagsToRoot(records, seeded, restamp)) },
+    'draft-to-local': { seed: false, run: ((records, { restamp }) => draftToLocal(records, restamp)) },
 };

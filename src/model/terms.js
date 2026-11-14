@@ -1,7 +1,8 @@
 /**
  * Terms as model.json carries them. A term is the vocabulary's, read from it each time a Version's
- * model.json is assembled, or one the Version proposes (`draft:…`), held as a record until the
- * vocabulary has a term for it. An edge is the Edge Editor's, or one the Version proposes, the same way.
+ * model.json is assembled, or a local term (`local:…`): one the Version holds itself as a record,
+ * complete as it is, which the vocabulary may take in later. An edge is the Edge Editor's, or a local
+ * edge, the same way.
  *
  * @module model/terms
  */
@@ -15,13 +16,13 @@ const FORMAT = JSON.parse(readFileSync(new URL('./format.schema.json', import.me
 /** A term id, as model.json's format defines one. */
 export const TERM_ID = new RegExp(FORMAT.$defs.termId.pattern);
 
-const PROPOSED = 'draft:';
+const LOCAL = 'local:';
 
-/** The id a Version gives a term it proposes, from a token. */
-export const proposedId = ((token) => `${PROPOSED}${token}`);
+/** The id a Version gives a local term, from a token. */
+export const localId = ((token) => `${LOCAL}${token}`);
 
-/** Whether a term or an edge is one the Version proposes, which the vocabulary or the Edge Editor does not hold yet. */
-export const isProposed = ((id) => id.startsWith(PROPOSED));
+/** Whether a term or an edge is local: the Version holds it, and the vocabulary or the Edge Editor does not. */
+export const isLocal = ((id) => id.startsWith(LOCAL));
 
 /** Whether a status, as the vocabulary or the Edge Editor names it, is one a release may carry. */
 export const isSettled = ((status) => status === 'published' || status === 'deprecated');

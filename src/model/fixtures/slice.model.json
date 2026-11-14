@@ -1,5 +1,5 @@
 {
-  "$comment": "A test slice of the v3.0 Version: Entity, Asset, Asset Structure and Asset Function, with their property classes and vocabularies. Term ids are real where the Entity Structure view has the term; ids starting draft: stand for terms the vocabulary does not have yet.",
+  "$comment": "A test slice of the v3.0 Version: Entity, Asset, Asset Structure and Asset Function, with their property classes and vocabularies. Term ids are real where the Entity Structure view has the term; ids starting local: stand for terms the vocabulary does not have yet.",
   "modelFormat": 1,
   "version": {
     "id": "v3.0",
@@ -62,7 +62,7 @@
       "status": "published",
       "definition": "A URL or IRI that can be used for resolving the Identifier Value within the Identifier Scope."
     },
-    "draft:label": {
+    "local:label": {
       "label": "Label",
       "definition": "A label for the entity, primarily for human consumption in things like user interfaces. It should not be considered a canonical name."
     },
@@ -91,7 +91,7 @@
       "status": "published",
       "definition": "A physical or digital object or collection of objects specific to the creation of a Creative Work."
     },
-    "draft:assetName": {
+    "local:assetName": {
       "label": "Asset Name",
       "definition": "The name of the Asset."
     },
@@ -105,7 +105,7 @@
       "status": "published",
       "definition": "A temporally continuous sequence of related samples."
     },
-    "draft:audioTrackName": {
+    "local:audioTrackName": {
       "label": "Audio Track Name",
       "definition": "Further differentiation for the Audio Track."
     },
@@ -114,11 +114,11 @@
       "status": "published",
       "definition": "A generic use for Geometry."
     },
-    "draft:audio": {
+    "local:audio": {
       "label": "Audio",
       "definition": "An Asset used for its sound."
     },
-    "draft:cg": {
+    "local:cg": {
       "label": "CG",
       "definition": "An Asset used in computer graphics."
     },
@@ -127,7 +127,7 @@
       "status": "published",
       "definition": "Describes the form of an Asset along with the attributes specific to that asset's form."
     },
-    "draft:assetStructureName": {
+    "local:assetStructureName": {
       "label": "Asset Structure Name",
       "definition": "The name of the Asset Structure."
     },
@@ -191,19 +191,19 @@
       "status": "published",
       "definition": "Percentage of the screen that an object can reasonably take up."
     },
-    "draft:mesh": {
+    "local:mesh": {
       "label": "Mesh",
       "definition": "A surface made of polygons."
     },
-    "draft:nurbsSurface": {
+    "local:nurbsSurface": {
       "label": "NURBS Surface",
       "definition": "A surface defined by non-uniform rational B-splines."
     },
-    "draft:cube": {
+    "local:cube": {
       "label": "Cube",
       "definition": "A primitive cube."
     },
-    "draft:levelOfDetailRange": {
+    "local:levelOfDetailRange": {
       "label": "Level of Detail Range",
       "definition": "A level of detail, from 1 to 100."
     }
@@ -222,7 +222,7 @@
           }
         },
         {
-          "property": "draft:label",
+          "property": "local:label",
           "required": false
         },
         {
@@ -275,7 +275,7 @@
       "is_a": "mlv:c-000552",
       "properties": [
         {
-          "property": "draft:assetName",
+          "property": "local:assetName",
           "required": false
         },
         {
@@ -302,10 +302,10 @@
     },
     "mlv:c-000448": {
       "abstract": false,
-      "is_a": "draft:audio",
+      "is_a": "local:audio",
       "properties": [
         {
-          "property": "draft:audioTrackName",
+          "property": "local:audioTrackName",
           "required": false
         }
       ],
@@ -316,7 +316,7 @@
     },
     "mlv:c-00043f": {
       "abstract": false,
-      "is_a": "draft:cg",
+      "is_a": "local:cg",
       "properties": [],
       "closed": false
     },
@@ -325,7 +325,7 @@
       "is_a": "mlv:c-000552",
       "properties": [
         {
-          "property": "draft:assetStructureName",
+          "property": "local:assetStructureName",
           "required": false
         }
       ],
@@ -419,13 +419,13 @@
         "name": "physical"
       }
     },
-    "draft:audio": {
+    "local:audio": {
       "abstract": false,
       "is_a": "mlv:c-00004D",
       "properties": [],
       "closed": false
     },
-    "draft:cg": {
+    "local:cg": {
       "abstract": false,
       "is_a": "mlv:c-00004D",
       "properties": [],
@@ -458,7 +458,7 @@
         "string"
       ]
     },
-    "draft:label": {
+    "local:label": {
       "types": [
         "string"
       ]
@@ -478,7 +478,7 @@
         "string"
       ]
     },
-    "draft:assetName": {
+    "local:assetName": {
       "types": [
         "class:mlv:c-000560"
       ]
@@ -493,12 +493,12 @@
         "class:mlv:c-00004D"
       ]
     },
-    "draft:audioTrackName": {
+    "local:audioTrackName": {
       "types": [
         "string"
       ]
     },
-    "draft:assetStructureName": {
+    "local:assetStructureName": {
       "types": [
         "class:mlv:c-000560"
       ]
@@ -531,7 +531,7 @@
     },
     "mlv:c-0003f5": {
       "types": [
-        "datatype:draft:levelOfDetailRange"
+        "datatype:local:levelOfDetailRange"
       ]
     }
   },
@@ -540,22 +540,22 @@
       "strictness": "suggested",
       "values": [
         {
-          "term": "draft:mesh",
+          "term": "local:mesh",
           "broader": null
         },
         {
-          "term": "draft:nurbsSurface",
+          "term": "local:nurbsSurface",
           "broader": null
         },
         {
-          "term": "draft:cube",
+          "term": "local:cube",
           "broader": null
         }
       ]
     }
   },
   "datatypes": {
-    "draft:levelOfDetailRange": {
+    "local:levelOfDetailRange": {
       "base": "integer",
       "minimum_value": 1,
       "maximum_value": 100

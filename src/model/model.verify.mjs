@@ -34,7 +34,7 @@ import { parity } from './serializations/json/parity.js';
 import { checkTurtle } from './serializations/rdf/checkTurtle.js';
 import { jsonToRdf } from './serializations/rdf/fromJson.js';
 import { genOntology, genShapes, openRdf } from './serializations/rdf/index.js';
-import { bagsToRoot, dropMixins } from './store/migrations.js';
+import { bagsToRoot, draftToLocal, dropMixins } from './store/migrations.js';
 import { termEntry } from './terms.js';
 
 let checked = 0;
@@ -114,12 +114,12 @@ ok('names: every class, property and value has one in each serialization', SERIA
 
 const lodSchema = JSON.stringify(sliceSchemaOf(model));
 ok('JSON writes a named datatype where it is used: its base, narrowed', lodSchema.includes('"type":["integer","null"],"minimum":1,"maximum":100'));
-const lodTurtle = SERIALIZATIONS.find((one) => one.name === 'rdf').view(model, 'datatype', 'draft:levelOfDetailRange').snippet.text;
+const lodTurtle = SERIALIZATIONS.find((one) => one.name === 'rdf').view(model, 'datatype', 'local:levelOfDetailRange').snippet.text;
 ok('RDF declares a named datatype as an OWL 2 restriction of its base', /rdf:type rdfs:Datatype/.test(lodTurtle) && /owl:onDatatype xsd:integer/.test(lodTurtle)
 && /xsd:minInclusive 1/.test(lodTurtle));
 ok('the docs name a named datatype in the Type column', SERIALIZATIONS.find((one) => one.name === 'docs').view(model, 'property', 'mlv:c-0003f5').snippet.text.includes('*Level of Detail Range*'));
 ok('a union of datatypes is allowed', !checkModel(openModel({
-    ...raw, properties: { ...raw.properties, 'mlv:c-0003e4': { ...raw.properties['mlv:c-0003e4'], types: ['string', 'datatype:draft:levelOfDetailRange'] } },
+    ...raw, properties: { ...raw.properties, 'mlv:c-0003e4': { ...raw.properties['mlv:c-0003e4'], types: ['string', 'datatype:local:levelOfDetailRange'] } },
 })).some((one) => one.severity === 'error'));
 
 // ---- the documents' attributes tables ----
@@ -149,7 +149,7 @@ const overrides = Object.values(raw.classes).filter((c) => c.json?.name || c.rdf
     + Object.values(raw.properties).filter((p) => p.json?.name || p.rdf?.name).length;
 ok('each name override is listed as a warning by its serialization',
     findings.filter((f) => /name override/.test(f.message) && f.layer === 'json').length === overrides);
-ok('terms this Version proposes are left for the release cut', findings.some((f) => f.severity === 'release' && f.layer === 'model' && /proposed by this Version/.test(f.message)));
+ok('a local term is the Version\'s own: the release cut asks nothing of it', !findings.some((f) => f.severity === 'release' && /local:/.test(f.where)));
 ok('a term keeps the vocabulary\'s own status', termEntry({ prefLabel: [], definition: {}, status: 'review' }).status === 'review');
 const inReview = { ...raw, terms: { ...raw.terms, 'mlv:c-000034': { ...raw.terms['mlv:c-000034'], status: 'review' } } };
 ok('a term the vocabulary has not yet Published is left for the release cut, its status named',
@@ -221,17 +221,17 @@ refuses('a property holding both an Entity and a Property class', (m) => {
     m.properties['mlv:c-000035'].types = ['class:mlv:c-000035', 'class:mlv:c-000020'];
 }, /both Entities and Property classes/);
 refuses('a pattern on a datatype narrowing a number', (m) => {
-    m.datatypes['draft:levelOfDetailRange'].pattern = '^1';
+    m.datatypes['local:levelOfDetailRange'].pattern = '^1';
 }, /a pattern is for a string/);
 refuses('a range on a datatype narrowing a string', (m) => {
-    m.datatypes['draft:levelOfDetailRange'] = { base: 'string', maximum_value: 10 };
+    m.datatypes['local:levelOfDetailRange'] = { base: 'string', maximum_value: 10 };
 }, /needs an integer or a number/);
 refuses('a property naming a datatype the Version does not have', (m) => {
-    m.properties['mlv:c-0003e4'].types = ['datatype:draft:nowhere'];
+    m.properties['mlv:c-0003e4'].types = ['datatype:local:nowhere'];
 }, /not a datatype of this Version/);
 refuses('a vocabulary on a property whose datatype narrows a number', (m) => {
     const withValues = Object.keys(m.properties).find((id) => m.properties[id].vocabulary);
-    m.properties[withValues].types = ['datatype:draft:levelOfDetailRange'];
+    m.properties[withValues].types = ['datatype:local:levelOfDetailRange'];
 }, /a vocabulary value is a string/);
 refuses('a class taking in Mixins, which the model does not have', (m) => {
     m.classes['mlv:c-000034'].mixins = [];
@@ -243,10 +243,10 @@ refuses('a list that holds more at least than at most', (m) => {
     m.classes['mlv:c-000552'].properties[0].cardinality = { minItems: 3, maxItems: 2 };
 }, /at least 3 but at most 2/);
 refuses('a JSON key used twice on one class', (m) => {
-    m.properties['draft:label'].json = { name: 'description' };
+    m.properties['local:label'].json = { name: 'description' };
 }, /names both/, 'json');
 refuses('two properties given one RDF name', (m) => {
-    m.properties['draft:label'].rdf = { name: rdf.propertyName('mlv:c-0003AC') };
+    m.properties['local:label'].rdf = { name: rdf.propertyName('mlv:c-0003AC') };
 }, /names both/, 'rdf');
 refuses('a value broader than itself', (m) => {
     const vocabulary = Object.values(m.vocabularies).find((one) => one.values.length > 1);
@@ -271,7 +271,7 @@ refuses('two edges with one id', (m) => {
 
 // ---- subsets, an Entity's colour, and its merge key ----
 
-const ASSET_NAME_FULL = ['draft:assetName', 'mlv:c-000561'];
+const ASSET_NAME_FULL = ['local:assetName', 'mlv:c-000561'];
 /** The slice with two subsets, Asset filed in one, coloured and given a merge key. */
 const presented = ((from) => {
     const copy = structuredClone(from);
@@ -289,11 +289,11 @@ const presented = ((from) => {
     ok('once the Version declares subsets, a class in none is warned of, and one in a subset is not',
         unfiled.includes('class mlv:c-000035') && !unfiled.includes('class mlv:c-000034'));
     const orphaned = structuredClone(raw);
-    orphaned.terms['draft:orphan'] = { label: 'Orphan', definition: '' };
-    orphaned.classes['draft:orphan'] = { abstract: false, is_a: null, properties: [] };
+    orphaned.terms['local:orphan'] = { label: 'Orphan', definition: '' };
+    orphaned.classes['local:orphan'] = { abstract: false, is_a: null, properties: [] };
     const unheld = checkModel(openModel(orphaned)).filter((f) => f.severity === 'warning' && / is held by no property$/.test(f.message)).map((f) => f.where);
     ok('a Property class no property holds is warned of, and one held through a class beneath it is not',
-        unheld.join() === 'class draft:orphan');
+        unheld.join() === 'class local:orphan');
     ok('generalConfig: an Entity\'s group is its subset\'s title or name, its colour a swatch name, its merge key dotted JSON keys',
         JSON.stringify(genGeneralConfig(shown).Asset) === JSON.stringify({ group: 'Asset', color: 'purple.100', mergeKey: ['assetName.fullName'] })
         && JSON.stringify(genGeneralConfig(shown).AssetStructure) === JSON.stringify({ mergeKey: [] }));
@@ -314,25 +314,25 @@ ok('seed: a header colour is the swatch whose light fill it is, and another colo
         !('mixins' in dropped.records[1].body) && dropped.records[1].modified === 'now' && dropped.changed.length === 1 && dropped.records[0] === stored[0]);
     let refused = null;
     try {
-        dropMixins([{ kind: 'class', key: 'draft:assetVersion', body: { mixin: true, mixins: [], properties: [] } }], (one) => one);
+        dropMixins([{ kind: 'class', key: 'local:assetVersion', body: { mixin: true, mixins: [], properties: [] } }], (one) => one);
     } catch (err) {
         refused = err.message;
     }
-    ok('migration: a Version with a Mixin is refused, not stripped of it', /draft:assetVersion/.test(refused ?? ''));
+    ok('migration: a Version with a Mixin is refused, not stripped of it', /local:assetVersion/.test(refused ?? ''));
 }
 
 // ---- a Type root's own rows written in its properties object (the v3.0 bags) ----
 {
     const bagged = structuredClone(raw);
-    bagged.classes['mlv:c-000035'].json.inPropertiesObject = ['draft:assetStructureName'];
+    bagged.classes['mlv:c-000035'].json.inPropertiesObject = ['local:assetStructureName'];
     const m = openModel(bagged);
     const j = openJson(m);
     const def = genJsonSchema(m).$defs.Asset.properties.AssetStructure;
     ok('JSON: a root\'s row listed in the properties object is written there, not at the top level',
         !('assetStructureName' in def.properties) && 'assetStructureName' in def.properties.assetStructureProperties.properties);
     ok('JSON: a path through it goes through the properties object, and resolves back',
-        j.keysAlong('mlv:c-000035', ['draft:assetStructureName']).join('.') === 'assetStructureProperties.assetStructureName'
-        && j.resolvePath('mlv:c-000035', ['assetStructureProperties', 'assetStructureName']).join() === 'draft:assetStructureName'
+        j.keysAlong('mlv:c-000035', ['local:assetStructureName']).join('.') === 'assetStructureProperties.assetStructureName'
+        && j.resolvePath('mlv:c-000035', ['assetStructureProperties', 'assetStructureName']).join() === 'local:assetStructureName'
         && j.resolvePath('mlv:c-000035', ['assetStructureName']) === null);
     const structureValues = j.subclassTable().find((one) => one.class === 'mlv:c-000035').values;
     ok('JSON: the subclass table says which keys go in the properties object',
@@ -341,10 +341,10 @@ ok('seed: a header colour is the swatch whose light fill it is, and another colo
     ok('a root\'s rows in the properties object pass the check', !checkModel(m).some((f) => f.severity === 'error'));
 }
 refuses('rows in a properties object on a class with no Type field', (m) => {
-    m.classes['mlv:c-000034'].json = { inPropertiesObject: ['draft:assetName'] };
+    m.classes['mlv:c-000034'].json = { inPropertiesObject: ['local:assetName'] };
 }, /shape/);
 refuses('a row in the properties object the class does not have', (m) => {
-    m.classes['mlv:c-000035'].json.inPropertiesObject = ['draft:assetName'];
+    m.classes['mlv:c-000035'].json.inPropertiesObject = ['local:assetName'];
 }, /is not one of its own rows/, 'json');
 {
     const row = ((property, more = {}) => ({ property, required: false, ...more }));
@@ -364,6 +364,28 @@ refuses('a row in the properties object the class does not have', (m) => {
         moved.unmatched.length === 2 && moved.unmatched.every((one) => /not the same on every first-level Subclass/.test(one)));
     ok('migration: run again, it moves nothing', !bagsToRoot(moved.records, seeded, (one) => one).changed.length);
 }
+{
+    const at = ((kind, key, body) => ({
+        _id: `v|${kind}|${key}`, version: 'v', kind, key, body,
+    }));
+    const stored = [
+        at('term', 'draft:frameRate', { label: 'Frame Rate', definition: '', status: 'draft' }),
+        at('class', 'draft:frameRate', { is_a: null, properties: [{ property: 'draft:playbackFPS', required: false }], json: { inPropertiesObject: ['draft:playbackFPS'] } }),
+        at('property', 'mlv:c-000001', { types: ['class:draft:frameRate', 'datatype:draft:rate', 'string'], note: 'draft: not an id' }),
+        at('version', 'v', { entity: 'mlv:c-000552' }),
+    ];
+    const migrated = draftToLocal(stored, (one) => ({ ...one, modified: 'now' }));
+    const found = ((kind, key) => migrated.records.find((one) => one.kind === kind && one.key === key));
+    ok('migration: a draft: id becomes local: as a key, a value, a type and a key in a body, its record id with it',
+        found('class', 'local:frameRate')?._id === 'v|class|local:frameRate'
+        && found('class', 'local:frameRate').body.properties[0].property === 'local:playbackFPS'
+        && found('class', 'local:frameRate').body.json.inPropertiesObject[0] === 'local:playbackFPS'
+        && found('property', 'mlv:c-000001').body.types.join() === 'class:local:frameRate,datatype:local:rate,string');
+    ok('migration: text that only starts like an id is left, and a local term loses its status',
+        found('property', 'mlv:c-000001').body.note === 'draft: not an id' && !('status' in found('term', 'local:frameRate').body));
+    ok('migration: a record with nothing to change is left as it was, and a rerun changes nothing',
+        found('version', 'v') === stored[3] && migrated.changed.length === 3 && !draftToLocal(migrated.records, (one) => one).changed.length);
+}
 refuses('a class in a subset the Version does not declare', (m) => {
     m.classes['mlv:c-000034'].inSubset = ['Nowhere'];
 }, /which the Version does not declare/, 'model');
@@ -375,11 +397,11 @@ refuses('a colour that is not a hue and a step', (m) => {
 }, /shape/);
 refuses('a merge key through a row that is not there', (m) => {
     Object.assign(m, presented(m));
-    m.classes['mlv:c-000034'].json.mergeKey = [['draft:assetName', 'mlv:c-0003AC']];
+    m.classes['mlv:c-000034'].json.mergeKey = [['local:assetName', 'mlv:c-0003AC']];
 }, /Identifier Scope is not a row where the key takes it/, 'json');
 refuses('a merge key ending on a structured value', (m) => {
     Object.assign(m, presented(m));
-    m.classes['mlv:c-000034'].json.mergeKey = [['draft:assetName']];
+    m.classes['mlv:c-000034'].json.mergeKey = [['local:assetName']];
 }, /ends on a structured value/, 'json');
 refuses('a merge key on a value class', (m) => {
     m.classes['mlv:c-000560'].json = { mergeKey: [['mlv:c-000561']] };
@@ -493,7 +515,7 @@ ok('a Subclass-only property used elsewhere is a warning, not a violation',
     /omc:hasAudioSampleRateUsageShape[^.]*sh:severity sh:Warning/s.test(sliceShapes));
 {
     const optional = structuredClone(raw);
-    Object.assign(optional.classes['mlv:c-000034'].properties.find((row) => row.property === 'draft:assetName'), { required: false, cardinality: { minItems: 2, maxItems: null } });
+    Object.assign(optional.classes['mlv:c-000034'].properties.find((row) => row.property === 'local:assetName'), { required: false, cardinality: { minItems: 2, maxItems: null } });
     const shapes = genShapes(openModel(optional));
     ok('an optional list holding at least two when given is, in SHACL, none or at least two',
         shapes.includes('sh:or ( [ sh:property [ sh:path omc:hasAssetName ; sh:maxCount 0 ] ] [ sh:property [ sh:path omc:hasAssetName ; sh:minCount 2 ] ] )')

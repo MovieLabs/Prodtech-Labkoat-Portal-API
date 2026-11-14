@@ -13,7 +13,7 @@ import { checkModel } from '../check.js';
 import { openModel } from '../openModel.js';
 import { genJsonSchema } from '../serializations/json/index.js';
 import { parity } from '../serializations/json/parity.js';
-import { isProposed, vocabTermOf } from '../terms.js';
+import { isLocal, vocabTermOf } from '../terms.js';
 
 import {
     canonical, diffRecords, fromRecords, fromSnapshot, termIdsIn, toRecords, toSnapshot,
@@ -52,8 +52,8 @@ async function refused(what, promise, kind, pattern) {
 
 const raw = JSON.parse(readFileSync(new URL('../fixtures/slice.model.json', import.meta.url), 'utf8'));
 
-// The slice's terms in the vocabulary's own shape; its draft: terms are the proposals.
-const vocab = new Map(Object.entries(raw.terms).filter(([id]) => !isProposed(id)).map(([id, term]) => [id, vocabTermOf(id, term)]));
+// The slice's terms in the vocabulary's own shape; its local: terms are the Version's own.
+const vocab = new Map(Object.entries(raw.terms).filter(([id]) => !isLocal(id)).map(([id, term]) => [id, vocabTermOf(id, term)]));
 
 // ---- records and model.json ----
 
@@ -63,7 +63,7 @@ ok('every term the records name is found', !missing.length, missing.join(' '));
 ok('model.json assembled from the records is the slice', ['version', 'terms', 'classes', 'properties', 'vocabularies', 'edges']
     .every((section) => canonical(back[section]) === canonical(raw[section])));
 ok('and generates the same schema', !parity(genJsonSchema(openModel(raw)), genJsonSchema(openModel(back))).length);
-ok('only proposed terms are records', records.filter((one) => one.kind === 'term').every((one) => one.key.startsWith('draft:')));
+ok('only local terms are records', records.filter((one) => one.kind === 'term').every((one) => one.key.startsWith('local:')));
 
 const files = toSnapshot(records);
 ok('a snapshot holds one record per line, in id order', files['classes.jsonl'].trim().split('\n')
@@ -160,7 +160,7 @@ ok('and carries the record as it now stands', stale.current.body.properties[0].n
 await refused('a body that breaks model.json\'s shape is refused',
     store.saveRecord(version, 'class', assetId, { ...withNote, kind: 'gadget' }, 'a', saved.record.modified), ValidationError, /shape/);
 await refused('a vocabulary term is not held as a record',
-    store.saveRecord(version, 'term', assetId, { label: 'x' }, 'a'), ValidationError, /proposed term/);
+    store.saveRecord(version, 'term', assetId, { label: 'x' }, 'a'), ValidationError, /local term/);
 
 const propertyId = withNote.properties[0].property;
 const property = await store.getRecord(version, 'property', propertyId);
@@ -193,27 +193,27 @@ await refused('a frozen Version refuses a record write', store.saveRecord(versio
 await store.saveRecord(version, 'version', version, { ...versionRecord.body, frozen: false }, 'a', frozen.record.modified);
 ok('and is writable again once unfrozen', !(await store.getRecord(version, 'version', version)).body.frozen);
 
-// ---- a proposed term becomes a vocabulary term ----
+// ---- a local term becomes a vocabulary term ----
 
-const draftId = Object.keys(raw.terms).find((id) => id.startsWith('draft:') && raw.properties[id]);
+const draftId = Object.keys(raw.terms).find((id) => id.startsWith('local:') && raw.properties[id]);
 const madeId = 'mlv:c-0009ff';
 vocab.set(madeId, { ...[...vocab.values()][0], _id: madeId, label: [{ value: raw.terms[draftId].label, language: 'en', labelType: 'pref' }] });
 const renamed = await store.reidentifyTerm(version, draftId, madeId, 'a');
 const afterRename = (await store.modelJson(version)).raw;
-ok('reidentifying a proposed term rewrites every record that names it', renamed.changed > 1
+ok('reidentifying a local term rewrites every record that names it', renamed.changed > 1
 && !JSON.stringify(afterRename).includes(`"${draftId}"`) && Boolean(afterRename.properties[madeId]));
-ok('and its proposal goes', !(await store.getRecord(version, 'term', draftId)));
+ok('and its local term record goes', !(await store.getRecord(version, 'term', draftId)));
 ok('and the schema it generates is unchanged', !parity(genJsonSchema(openModel(raw)), genJsonSchema(openModel(afterRename))).length);
 
-const datatypeDraft = Object.keys(raw.datatypes).find(isProposed);
+const datatypeDraft = Object.keys(raw.datatypes).find(isLocal);
 const datatypeMade = 'mlv:c-0009fe';
 vocab.set(datatypeMade, { ...[...vocab.values()][0], _id: datatypeMade, label: [{ value: raw.terms[datatypeDraft].label, language: 'en', labelType: 'pref' }] });
 await store.reidentifyTerm(version, datatypeDraft, datatypeMade, 'a');
 const afterDatatype = (await store.modelJson(version)).raw;
-ok('reidentifying a proposed datatype rewrites the property types naming it', Boolean(afterDatatype.datatypes[datatypeMade])
+ok('reidentifying a local datatype rewrites the property types naming it', Boolean(afterDatatype.datatypes[datatypeMade])
 && !JSON.stringify(afterDatatype).includes(datatypeDraft)
 && Object.values(afterDatatype.properties).some((p) => p.types.includes(`datatype:${datatypeMade}`)));
 
-ok('an edge the Version proposes is not taken for a term', !termIdsIn({ ...raw, edges: [{ ...raw.edges[0], id: 'draft:eNew' }] }).has('draft:eNew'));
+ok('a local edge is not taken for a term', !termIdsIn({ ...raw, edges: [{ ...raw.edges[0], id: 'local:eNew' }] }).has('local:eNew'));
 
 console.log(`model store: ${checked} checks pass`);
