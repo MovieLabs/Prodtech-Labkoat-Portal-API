@@ -1,5 +1,5 @@
 /**
- * A seeded Line's subsets, each class's place in them, and each Entity's colour and merge key, taken
+ * A seeded Version's subsets, each class's place in them, and each Entity's colour and merge key, taken
  * from where v3.0 already says them: the `$defs` section its JSON Schema writes each class in, and
  * omc-util's `generalConfig` (each Entity's group, header colour and merge key).
  *
@@ -87,7 +87,7 @@ export function seedPresentation(raw, read, generalConfig) {
         ...sections.filter((name) => groupOf.has(name)).sort((a, b) => groups.indexOf(groupOf.get(a)) - groups.indexOf(groupOf.get(b))),
         ...sections.filter((name) => !groupOf.has(name)),
     ];
-    raw.line.subsets = Object.fromEntries(ranked.map((name, rank) => [name, {
+    raw.version.subsets = Object.fromEntries(ranked.map((name, rank) => [name, {
         ...(groupOf.get(name) && groupOf.get(name) !== name ? { title: groupOf.get(name) } : {}),
         rank,
     }]));
@@ -96,7 +96,7 @@ export function seedPresentation(raw, read, generalConfig) {
 
     // ---- each class's subset: its own section, or its nearest ancestor's ----
     const own = new Map(Object.keys(raw.classes).map((id) => {
-        if (id === raw.line.entity) return [id, sectionOf(rootPointer)];
+        if (id === raw.version.entity) return [id, sectionOf(rootPointer)];
         return [id, json.isTyped(id) ? null : sectionOf(pointerOf.get(json.className(id)))];
     }));
     Object.keys(raw.classes).forEach((id) => {
@@ -114,7 +114,7 @@ export function seedPresentation(raw, read, generalConfig) {
             return;
         }
         const section = raw.classes[id].inSubset?.[0];
-        const title = raw.line.subsets[section]?.title ?? section;
+        const title = raw.version.subsets[section]?.title ?? section;
         if (entry.group && entry.group !== title) decide('subset', entityType, `omc-util's group is ${entry.group}, its $defs section ${section ?? 'none'}`);
         if (entry.color) {
             const color = swatchOf(entry.color);

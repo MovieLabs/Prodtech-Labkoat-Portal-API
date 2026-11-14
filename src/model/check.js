@@ -4,8 +4,8 @@
  *
  * Each finding is `{severity, where, message, layer}`, `layer` being `model` or the serialization
  * that raised it. `error` refuses a Build; `warning` is listed; `release` is refused only at the
- * release cut: a term or an edge the Line proposes, or one its owner (the vocabulary, the Edge
- * Editor) has not Published, since a Line releases only settled terms and edges.
+ * release cut: a term or an edge the Version proposes, or one its owner (the vocabulary, the Edge
+ * Editor) has not Published, since a Version releases only settled terms and edges.
  *
  * @module model/check
  */
@@ -62,16 +62,16 @@ export function checkModel(model) {
     const needTerm = ((id, where) => {
         if (!raw.terms[id]) add('error', where, `${id} is not a term of this model`);
     });
-    /** A record's term must be the vocabulary's, and Published (or Deprecated) there, before the Line is released. */
+    /** A record's term must be the vocabulary's, and Published (or Deprecated) there, before the Version is released. */
     const settled = ((id, where) => {
         if (!raw.terms[id]) return;
-        if (isProposed(id)) add('release', where, `the term for ${model.label(id)} is proposed by this Line and is not in the vocabulary yet`);
+        if (isProposed(id)) add('release', where, `the term for ${model.label(id)} is proposed by this Version and is not in the vocabulary yet`);
         else if (!isSettled(raw.terms[id].status)) add('release', where, `the term for ${model.label(id)} is ${raw.terms[id].status} in the vocabulary, not published`);
     });
 
-    const root = raw.line.entity;
-    if (!raw.classes[root]) add('error', 'line', `its root Entity ${root} is not a class`);
-    else if (raw.classes[root].is_a) add('error', 'line', `its root Entity ${model.label(root)} has a parent`);
+    const root = raw.version.entity;
+    if (!raw.classes[root]) add('error', 'version', `its root Entity ${root} is not a class`);
+    else if (raw.classes[root].is_a) add('error', 'version', `its root Entity ${model.label(root)} has a parent`);
     /** A model name every serialization derives from must be written in words. */
     const inWords = ((id, where) => {
         if (raw.terms[id] && !isWords(raw.terms[id].label)) add('warning', where, `its name "${raw.terms[id].label}" is not written in words, so the names derived from it may not be what is meant`);
@@ -79,7 +79,7 @@ export function checkModel(model) {
 
     /** Every class a property's type names. */
     const heldClasses = new Set(Object.values(raw.properties).flatMap((p) => p.types.map(model.classIdOf).filter(Boolean)));
-    const hasSubsets = Object.keys(raw.line.subsets ?? {}).length > 0;
+    const hasSubsets = Object.keys(raw.version.subsets ?? {}).length > 0;
 
     Object.entries(raw.classes).forEach(([id, c]) => {
         needTerm(id, `class ${id}`);
@@ -88,7 +88,7 @@ export function checkModel(model) {
         // A class that only leads into a cycle is not reported: each class in the cycle is.
         if (model.ancestors(id).includes(id)) add('error', `class ${id}`, 'is its own ancestor');
         (c.inSubset ?? []).forEach((name) => {
-            if (!raw.line.subsets?.[name]) add('error', `class ${id}`, `is in the subset ${name}, which the Line does not declare`);
+            if (!raw.version.subsets?.[name]) add('error', `class ${id}`, `is in the subset ${name}, which the Version does not declare`);
         });
         if (hasSubsets && !c.inSubset?.length) add('warning', `class ${id}`, `${model.label(id)} is in no subset`);
         // A Property class is used through a property holding it, or one beneath it a Type chooses.
@@ -116,7 +116,7 @@ export function checkModel(model) {
             const classId = model.classIdOf(type);
             const named = model.datatypeIdOf(type);
             if (classId && !raw.classes[classId]) add('error', `property ${id}`, `type ${type} is not a class`);
-            if (named && !raw.datatypes[named]) add('error', `property ${id}`, `type ${type} is not a datatype of this Line`);
+            if (named && !raw.datatypes[named]) add('error', `property ${id}`, `type ${type} is not a datatype of this Version`);
         });
         if (p.types.includes('boolean') && raw.terms[id] && !/^Is\b/.test(raw.terms[id].label)) {
             add('warning', `property ${id}`, `a boolean's name starts with "Is": "${raw.terms[id].label}"`);
@@ -175,7 +175,7 @@ export function checkModel(model) {
         [edge.domain, edge.range].forEach((id) => {
             if (!model.isEntity(id)) add('error', where, `${id} is not an Entity`);
         });
-        if (isProposed(edge.id)) add('release', where, 'the edge is proposed by this Line and is not in the Edge Editor yet');
+        if (isProposed(edge.id)) add('release', where, 'the edge is proposed by this Version and is not in the Edge Editor yet');
         else if (!isSettled(edge.status)) add('release', where, `the edge is ${edge.status} in the Edge Editor, not published`);
     });
     const held = new Map();

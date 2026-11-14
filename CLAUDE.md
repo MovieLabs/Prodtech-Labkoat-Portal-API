@@ -285,14 +285,14 @@ rather than writing out a row per pairing. A concrete edge the spread already co
 
 **The edges generate no Turtle or SHACL.** Their four formats are `json`, `csv`, `matrix-csv` and
 `markdown`, which is why `generators/owl.js` and `edges/handoff/` were deleted. RDF and SHACL are
-generated from a Line's model.json, by the meta-model below. See the parent `CLAUDE.md` and, for
+generated from a Version's model.json, by the meta-model below. See the parent `CLAUDE.md` and, for
 what the Portal's tab draws, `Labkoat-Portal/src/Components/Vocabulary/CLAUDE.md`.
 
-### The meta-model — Lines of records, model.json assembled from them
+### The meta-model — Versions of records, model.json assembled from them
 
 `src/model/` is the OMC meta-model: `openModel.js` wraps a model.json, `check.js` is the model
 check, `serializations/` write it as JSON Schema, as RDF and SHACL, and as the model documents'
-attributes tables, and `seed/` makes the v3.0 Line from the published schema. `npm run verify:model` and `verify:model-store` check them.
+attributes tables, and `seed/` makes the v3.0 Version from the published schema. `npm run verify:model` and `verify:model-store` check them.
 
 - **Ask `openModel`, never walk model.json yourself.** It answers the hierarchy (`ancestors`,
   `descendants`, `subclasses`), rows (`allRows`, `ownRows`, `holders`, `domains`), and which
@@ -302,7 +302,7 @@ attributes tables, and `seed/` makes the v3.0 Line from the published schema. `n
 - **A property type is made and read by `classType`, `datatypeType`, `classIdOf` and `datatypeIdOf`**
   (`openModel.js`), never by writing or slicing `class:` and `datatype:` by hand. The base datatypes
   are `BASE_DATATYPES` and `NARROWABLE`.
-- **A term or edge the Line proposes is known by its id** (`terms.isProposed`, the format's `draft:`),
+- **A term or edge the Version proposes is known by its id** (`terms.isProposed`, the format's `draft:`),
   and a term's status is the vocabulary's, an edge's the Edge Editor's, each carried exactly as its
   owner names it. A proposal has no status. `isSettled` is the one test of a status a release may
   carry; never map one status set onto another.
@@ -315,7 +315,7 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   its names are made. Never name anything for JSON or RDF elsewhere, and never read the vocabulary's
   `omcToken` for a name. Only the seed reads it, to match v3.0's keys to terms.
 - **What only one serialization needs goes in that serialization's block** on the record (`json`,
-  `rdf`): a name override, a class's Type field, the Line's schemaVersion and layout. Model code
+  `rdf`): a name override, a class's Type field, the Version's schemaVersion and layout. Model code
   never reads a block, and a serialization reads only its own. Each block's shape lives with its
   serialization (`blocks.js`). `format.js` adds the blocks to `format.schema.json`, which is the
   model's part only, and `/api/model/v1/format` serves the result.
@@ -328,8 +328,8 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 - **Each serialization has its own check.** Findings carry `layer` (`model`, `json`, `rdf`), and a
   serialization's error refuses a Build as a model error does.
 - **A serialization shows the editor a record as it writes it** (`view.js`: its names, what each
-  override replaces, and the generated fragment) and every name it gives a Line (`names`), served at
-  `/api/model/v1/lines/:line/serializations/:name[/:kind/:key]`. The Portal draws each block's
+  override replaces, and the generated fragment) and every name it gives a Version (`names`), served at
+  `/api/model/v1/versions/:version/serializations/:name[/:kind/:key]`. The Portal draws each block's
   fields from its shape in `/format`, so it holds no serialization's names or rules.
 - **A new serialization** is a folder under `serializations/` with its blocks, names, check, view
   and generators, listed in `serializations/index.js`. The model's part of the format does not
@@ -338,7 +338,7 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   applied to the read schema before the seed assembles. Never special-case a v3.0 bug in
   `assemble.js`; the parity report counts what each correction explains.
 - **What a class is follows from where it sits, never from a field**: an Entity at or beneath the
-  root Entity the Line names (`line.entity`), and otherwise a Property class (`propertyClass`). v3.0's Entity
+  root Entity the Version names (`version.entity`), and otherwise a Property class (`propertyClass`). v3.0's Entity
   Properties (its `allOf` base, which the seed's reader calls `base`) are the root Entity's own rows.
 - **The model has no Mixins.** v3.0 has none, so the field and its code were taken out (2026-11-13;
   the plan doc says how they worked). Bringing LinkML's `mixins` back means a format change, its
@@ -347,16 +347,16 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   one value. A required list holds at least one, in JSON as in SHACL.
 - **A record's only status is `deprecated`.** A term's status belongs to the vocabulary, and the
   release cut lists every term and edge that is not Published there (or Deprecated), and every one
-  the Line proposes.
-- **What a JSON reference holds is a JSON setting**, the Line's `json.referenceProperty`: a row every
+  the Version proposes.
+- **What a JSON reference holds is a JSON setting**, the Version's `json.referenceProperty`: a row every
   Entity has (in OMC, Identifier). Never find it by what JSON names a class.
-- **A serialization's view of one record reads the parts of its whole-Line output, cached per Line
+- **A serialization's view of one record reads the parts of its whole-Version output, cached per Version
   (`lastMade`)**. RDF's generators build their files as parts, each knowing the records it is about
   (`ontologyParts`, `shapeParts`, `aboutKey`); never read a record's Turtle back out of a file's text.
   A check reports name clashes through `serializations/findings.js`.
 - **Edge ends are the exception for now**: they still carry `placement`, `path`, `rdfName` and the
-  `json`/`rdf` flags, until the Edge Editor's move onto Lines is settled.
-- **Subsets are LinkML's**: the Line declares them (`line.subsets`, by name, each with a `rank` and
+  `json`/`rdf` flags, until the Edge Editor's move onto Versions is settled.
+- **Subsets are LinkML's**: the Version declares them (`version.subsets`, by name, each with a `rank` and
   an optional `title` and `description`), and each class names its own in `inSubset`; a subset does
   not pass down `is_a`. They are for readers, the docs' sections and a UI's accordions, and change
   nothing a serialization writes. They are keyed by name, not term, as LinkML's are.
@@ -368,37 +368,37 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   each Entity's group (its lowest-ranked subset's title) and colour: the facts omc-util's
   `generalConfig` holds.
 
-*The store* (`src/model/store/`, `/api/model/v1`) holds every Line's records in one collection,
-`model_records`, in `app_config`. A record is `{_id: 'line|kind|key', line, kind, key, body}`, its
-kind `line`, `class`, `property`, `vocabulary`, `datatype`, `edge` or `term`. model.json is assembled on
+*The store* (`src/model/store/`, `/api/model/v1`) holds every Version's records in one collection,
+`model_records`, in `app_config`. A record is `{_id: 'version|kind|key', version, kind, key, body}`, its
+kind `version`, `class`, `property`, `vocabulary`, `datatype`, `edge` or `term`. model.json is assembled on
 request, once for every set of records a request compares (`records.assembleFrom`), with one read of
-the Line's records.
+the Version's records.
 
 - **Only proposed terms (`draft:…`) are records.** Every other term comes from the vocabulary when
-  model.json is assembled, so a vocabulary edit reaches every Line. `POST /lines/:line/reidentify`
+  model.json is assembled, so a vocabulary edit reaches every Version. `POST /versions/:version/reidentify`
   swaps a proposal for the vocabulary term made from it, in every record.
 - **An edge is keyed by its Edge Editor record's id** (`mlv:e-…`).
-- **A save is refused only when it is stale (409), its Line is frozen, or it breaks model.json's
+- **A save is refused only when it is stale (409), its Version is frozen, or it breaks model.json's
   shape (422)**, and the shape is checked first (`check.checkShape`). A save that breaks a model rule
   is written, and answers with the findings it introduced and resolved: an edit passes through
   states the check refuses, and a Build refuses them. Replacing or deleting a record needs
   `If-Match` with the `modified` read.
-- **A Line is created as a fork, or empty with its settings whole** (its root Entity and each
-  serialization's line block); settings that break the shape are refused, since nothing could be
-  saved to such a Line.
+- **A Version is created as a fork, or empty with its settings whole** (its root Entity and each
+  serialization's version block); settings that break the shape are refused, since nothing could be
+  saved to such a Version.
 - **The model check must run on any set of records**, since a delete can leave a reference
   dangling. `verify:model-store` deletes each record of the slice in turn to hold it to that.
 - **Snapshots** are one file per kind, one record per line in id order (`records.js`).
-  `tools/model/line-snapshot.mjs` makes them from a model.json, and loads them into the store: a dry
+  `tools/model/version-snapshot.mjs` makes them from a model.json, and loads them into the store: a dry
   run unless `--write`. The seed (`tools/model/seed-parity.mjs`) reads the vocabulary from the files
   `tools/model/dump-vocab.mjs` writes, and each Entity's group, colour and merge key from omc-util
   (`seed/presentation.js`), comparing the generalConfig facts it generates with omc-util's.
-- **A change to the format reaches an existing Line by a migration** (`store/migrations.js`), run
-  on snapshot files or the store by `tools/model/line-migrate.mjs` (a dry run unless `--write`):
+- **A change to the format reaches an existing Version by a migration** (`store/migrations.js`), run
+  on snapshot files or the store by `tools/model/version-migrate.mjs` (a dry run unless `--write`):
   `fill-from-seed` adds what a fresh seed gives to records that do not hold it, `drop-mixins` takes
   the Mixin fields off, `bags-to-root` moves each unplaced v3.0 key from the first-level Subclasses
   onto its root once. A migration refuses or leaves what it cannot change without losing something.
-  Reloading a Line from a fresh seed would replace everything else in it as well.
+  Reloading a Version from a fresh seed would replace everything else in it as well.
 
 ### Ids and labels
 

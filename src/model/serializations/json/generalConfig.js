@@ -15,7 +15,7 @@ import { openJson } from './openJson.js';
  */
 export function genGeneralConfig(model) {
     const json = openJson(model);
-    const subsets = model.raw.line.subsets ?? {};
+    const subsets = model.raw.version.subsets ?? {};
     const byRank = ((a, b) => (subsets[a]?.rank ?? Infinity) - (subsets[b]?.rank ?? Infinity));
     return Object.fromEntries(json.jsonEntities().map((id) => {
         const c = model.cls(id);

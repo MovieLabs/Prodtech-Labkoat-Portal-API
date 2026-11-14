@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2019-09/schema",
   "$id": "https://movielabs.com/omc/model/format.schema.json",
-  "title": "The shape of a Line's model.json: the model's own part. format.js adds each serialization's blocks.",
+  "title": "The shape of a Version's model.json: the model's own part. format.js adds each serialization's blocks.",
   "type": "object",
   "required": [
     "modelFormat",
-    "line",
+    "version",
     "terms",
     "classes",
     "properties",
@@ -22,7 +22,7 @@
     "modelFormat": {
       "const": 1
     },
-    "line": {
+    "version": {
       "type": "object",
       "required": [
         "id",
@@ -77,7 +77,7 @@
               "rank": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Its place among the Line's subsets, lowest first."
+                "description": "Its place among the Version's subsets, lowest first."
               }
             }
           }
@@ -108,7 +108,7 @@
           "status": {
             "type": "string",
             "minLength": 1,
-            "description": "The term's status in the vocabulary, as the vocabulary's status set names it. A term this Line proposes (draft:) is not in the vocabulary, and has none."
+            "description": "The term's status in the vocabulary, as the vocabulary's status set names it. A term this Version proposes (draft:) is not in the vocabulary, and has none."
           }
         }
       }
@@ -200,7 +200,7 @@
             "items": {
               "$ref": "#/$defs/subsetName"
             },
-            "description": "The Line's subsets the class is filed in (LinkML's in_subset). Each class names its own: a subset does not pass down is_a."
+            "description": "The Version's subsets the class is filed in (LinkML's in_subset). Each class names its own: a subset does not pass down is_a."
           },
           "presentation": {
             "type": "object",
@@ -217,7 +217,7 @@
           },
           "deprecated": {
             "type": "boolean",
-            "description": "Deprecated in this Line: still present, not to be used."
+            "description": "Deprecated in this Version: still present, not to be used."
           }
         }
       }
@@ -267,7 +267,7 @@
           },
           "deprecated": {
             "type": "boolean",
-            "description": "Deprecated in this Line: still present, not to be used."
+            "description": "Deprecated in this Version: still present, not to be used."
           }
         }
       }
@@ -319,7 +319,7 @@
           },
           "deprecated": {
             "type": "boolean",
-            "description": "Deprecated in this Line: still present, not to be used."
+            "description": "Deprecated in this Version: still present, not to be used."
           }
         }
       }
@@ -361,7 +361,7 @@
           },
           "deprecated": {
             "type": "boolean",
-            "description": "Deprecated in this Line: still present, not to be used."
+            "description": "Deprecated in this Version: still present, not to be used."
           }
         }
       }

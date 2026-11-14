@@ -1,7 +1,7 @@
 /**
- * Terms as model.json carries them. A term is the vocabulary's, read from it each time a Line's
- * model.json is assembled, or one the Line proposes (`draft:…`), held as a record until the
- * vocabulary has a term for it. An edge is the Edge Editor's, or one the Line proposes, the same way.
+ * Terms as model.json carries them. A term is the vocabulary's, read from it each time a Version's
+ * model.json is assembled, or one the Version proposes (`draft:…`), held as a record until the
+ * vocabulary has a term for it. An edge is the Edge Editor's, or one the Version proposes, the same way.
  *
  * @module model/terms
  */
@@ -17,10 +17,10 @@ export const TERM_ID = new RegExp(FORMAT.$defs.termId.pattern);
 
 const PROPOSED = 'draft:';
 
-/** The id a Line gives a term it proposes, from a token. */
+/** The id a Version gives a term it proposes, from a token. */
 export const proposedId = ((token) => `${PROPOSED}${token}`);
 
-/** Whether a term or an edge is one the Line proposes, which the vocabulary or the Edge Editor does not hold yet. */
+/** Whether a term or an edge is one the Version proposes, which the vocabulary or the Edge Editor does not hold yet. */
 export const isProposed = ((id) => id.startsWith(PROPOSED));
 
 /** Whether a status, as the vocabulary or the Edge Editor names it, is one a release may carry. */

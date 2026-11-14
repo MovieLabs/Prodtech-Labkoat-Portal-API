@@ -1,12 +1,12 @@
 /**
- * A Line's snapshot files: made from a model.json, or loaded into the record store.
+ * A Version's snapshot files: made from a model.json, or loaded into the record store.
  *
- *     node tools/model/line-snapshot.mjs from-model <model.json> <snapshot folder>
- *     node tools/model/line-snapshot.mjs load <snapshot folder> [--replace] [--write]
+ *     node tools/model/version-snapshot.mjs from-model <model.json> <snapshot folder>
+ *     node tools/model/version-snapshot.mjs load <snapshot folder> [--replace] [--write]
  *
  * `from-model` writes the files only, and checks that the records give back the same model.json.
- * `load` reads the database and says what it would do; only with `--write` does it write the Line
- * into `model_records`. A Line that exists is overwritten only with `--replace`.
+ * `load` reads the database and says what it would do; only with `--write` does it write the Version
+ * into `model_records`. A Version that exists is overwritten only with `--replace`.
  */
 
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -33,7 +33,7 @@ if (command === 'from-model' && first && second) {
     // The model's own terms stand in for the vocabulary, to compare the round trip.
     const vocab = new Map(Object.entries(raw.terms).map(([id, term]) => [id, vocabTermOf(id, term)]));
     const { raw: back } = fromRecords(records, vocab);
-    const same = ['line', 'terms', 'classes', 'properties', 'vocabularies'].every((section) => canonical(back[section]) === canonical(raw[section]))
+    const same = ['version', 'terms', 'classes', 'properties', 'vocabularies'].every((section) => canonical(back[section]) === canonical(raw[section]))
         && canonical(back.edges) === canonical([...raw.edges].sort((a, b) => (a.id < b.id ? -1 : 1)));
     mkdirSync(second, { recursive: true });
     Object.entries(toSnapshot(records)).forEach(([name, text]) => writeFileSync(join(second, name), text));
@@ -43,7 +43,7 @@ if (command === 'from-model' && first && second) {
     const names = new Set(Object.values(SNAPSHOT_FILES));
     const files = Object.fromEntries(readdirSync(first).filter((name) => names.has(name)).map((name) => [name, readFileSync(join(first, name), 'utf8')]));
     const records = fromSnapshot(files);
-    const line = records[0].line;
+    const version = records[0].version;
 
     const { awsSecrets } = await import('mlHelpers');
     const { default: config } = await import('../../src/config.js');
@@ -52,25 +52,25 @@ if (command === 'from-model' && first && second) {
     const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
     await initializeVocabMongo({ username: secrets.FMAM.FMAM_MONGO_USER, password: secrets.FMAM.FMAM_MONGO_PASSWORD, mongoUrl: config.VOCAB_MONGO_URL });
     try {
-        const exists = await modelRecords().findOne({ _id: recordId(line, 'line', line) });
+        const exists = await modelRecords().findOne({ _id: recordId(version, 'version', version) });
         const [{ raw, missing }] = await assembleFrom([records], getTerms);
         const errors = checkModel(openModel(raw)).filter((f) => f.severity === 'error');
-        console.log(`Line ${line}: ${tally(records)}`);
+        console.log(`Version ${version}: ${tally(records)}`);
         console.log(`  ${missing.length} terms the vocabulary does not hold${missing.length ? `: ${missing.slice(0, 10).join(' ')}` : ''}`);
         console.log(`  ${errors.length} model-check errors`);
-        console.log(`  the Line ${exists ? 'exists' : 'does not exist'} in model_records`);
+        console.log(`  the Version ${exists ? 'exists' : 'does not exist'} in model_records`);
         if (!flags.has('--write')) {
             console.log(exists && !flags.has('--replace') ? 'would refuse: add --replace to overwrite it' : 'dry run: add --write to write it');
         } else {
             await createModelIndexes();
-            const loaded = await mongoModelStore().loadSnapshot(files, { replace: flags.has('--replace') }, 'line-snapshot');
-            console.log(`wrote ${loaded.records} records${loaded.replaced ? ', replacing the Line' : ''}`);
+            const loaded = await mongoModelStore().loadSnapshot(files, { replace: flags.has('--replace') }, 'version-snapshot');
+            console.log(`wrote ${loaded.records} records${loaded.replaced ? ', replacing the Version' : ''}`);
         }
     } finally {
         await closeVocabMongo();
     }
 } else {
-    console.error('usage: node tools/model/line-snapshot.mjs from-model <model.json> <snapshot folder>\n'
-        + '       node tools/model/line-snapshot.mjs load <snapshot folder> [--replace] [--write]');
+    console.error('usage: node tools/model/version-snapshot.mjs from-model <model.json> <snapshot folder>\n'
+        + '       node tools/model/version-snapshot.mjs load <snapshot folder> [--replace] [--write]');
     process.exit(1);
 }

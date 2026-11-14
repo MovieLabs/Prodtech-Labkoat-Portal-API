@@ -74,7 +74,7 @@ export function declarations(model) {
     const vocabularies = new Map();
     Object.entries(raw.vocabularies).forEach(([id, vocabulary]) => {
         const name = rdf.vocabularyName(id);
-        const base = `${raw.line.rdf.vocabularyBase}${name}`;
+        const base = `${raw.version.rdf.vocabularyBase}${name}`;
         const used = new Set();
         const values = vocabulary.values.map((value) => {
             let local = rdf.valueName(id, value);
@@ -178,7 +178,7 @@ export function declarations(model) {
  * @returns {string}
  */
 export const prefixes = ((model, extra = []) => [
-    `@prefix omc:  <${model.raw.line.rdf.namespace}> .`,
+    `@prefix omc:  <${model.raw.version.rdf.namespace}> .`,
     '@prefix owl:  <http://www.w3.org/2002/07/owl#> .',
     '@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .',
     '@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .',
@@ -204,17 +204,17 @@ export function ontologyParts(model, declared = declarations(model)) {
     const {
         classIri, vocabularies, properties, omc, rdf,
     } = declared;
-    const line = [aboutKey('line', raw.line.id)];
+    const aboutVersion = [aboutKey('version', raw.version.id)];
     const out = [
         textPart('# GENERATED from model.json. Do not edit.'),
-        textPart(prefixes(model), line),
+        textPart(prefixes(model), aboutVersion),
         textPart(''),
-        block(`<${raw.line.rdf.ontology}>`, [
+        block(`<${raw.version.rdf.ontology}>`, [
             ['rdf:type', 'owl:Ontology'],
-            ['rdfs:label', lit(`Ontology for Media Creation ${raw.line.label}`)],
-            ['owl:versionIRI', `<${raw.line.rdf.versionIRI}>`],
-            ['owl:versionInfo', str(raw.line.rdf.versionInfo)],
-        ], line),
+            ['rdfs:label', lit(`Ontology for Media Creation ${raw.version.label}`)],
+            ['owl:versionIRI', `<${raw.version.rdf.versionIRI}>`],
+            ['owl:versionInfo', str(raw.version.rdf.versionInfo)],
+        ], aboutVersion),
         textPart('# --- classes ---'),
     ];
     Object.entries(raw.classes).forEach(([id, c]) => {
@@ -224,7 +224,7 @@ export function ontologyParts(model, declared = declarations(model)) {
             ['rdfs:label', lit(model.label(id))],
             model.term(id).definition && ['skos:definition', lit(model.term(id).definition)],
             c.deprecated && ['owl:deprecated', 'true'],
-            ['rdfs:isDefinedBy', `<${raw.line.rdf.ontology}>`],
+            ['rdfs:isDefinedBy', `<${raw.version.rdf.ontology}>`],
         ], [aboutKey('class', id)]));
     });
     // A named datatype: its base, narrowed by its pattern and range (OWL 2 datatype restrictions).

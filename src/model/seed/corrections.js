@@ -1,5 +1,5 @@
 /**
- * Corrections to v3.0 the seed applies before it assembles the Line: each a decision about a v3.0
+ * Corrections to v3.0 the seed applies before it assembles the Version: each a decision about a v3.0
  * bug, made by a person and recorded here with its reason, so the seeded model is the corrected one
  * and the parity report says which differences they explain.
  *

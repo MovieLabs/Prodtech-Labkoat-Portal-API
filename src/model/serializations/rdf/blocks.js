@@ -17,7 +17,7 @@ const named = ((what) => ({
 }));
 
 export const blocks = {
-    line: {
+    version: {
         required: true,
         schema: {
             type: 'object',

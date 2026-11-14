@@ -8,7 +8,7 @@
 import { openDocs, table } from './openDocs.js';
 
 /**
- * Every name the documents give the Line's records, for a tree drawn in them: a class by its model
+ * Every name the documents give the Version's records, for a tree drawn in them: a class by its model
  * name, an attribute as its table writes it (`Asset Structure →`, `Identifier […]`).
  *
  * @param {object} model - From `openModel`
@@ -33,7 +33,7 @@ export function docsNames(model) {
 
 /**
  * @param {object} model - From `openModel`
- * @param {'line'|'class'|'property'|'vocabulary'|'datatype'} kind
+ * @param {'version'|'class'|'property'|'vocabulary'|'datatype'} kind
  * @param {string} key
  * @returns {{facts: Array<{label: string, value: string}>, derived: object, snippet: {language: string, text: string}|null}}
  */
@@ -94,13 +94,13 @@ export function docsView(model, kind, key) {
         };
     }
 
-    if (kind === 'line') {
+    if (kind === 'version') {
         const tops = Object.keys(raw.classes).filter((id) => model.isEntity(id) && raw.classes[id].is_a && raw.classes[raw.classes[id].is_a]?.abstract)
             .sort((a, b) => model.label(a).localeCompare(model.label(b)));
         return {
             facts: [{ label: 'Entities', value: String(tops.length) }],
             derived: {},
-            snippet: markdown(`*The Entities of ${raw.line.label}*\n\n${table(['Entity', 'Definition'], tops.map((id) => [docs.linked(id), model.term(id)?.definition ?? '']))}`),
+            snippet: markdown(`*The Entities of ${raw.version.label}*\n\n${table(['Entity', 'Definition'], tops.map((id) => [docs.linked(id), model.term(id)?.definition ?? '']))}`),
         };
     }
     return { facts: [], derived: {}, snippet: null };

@@ -34,7 +34,7 @@ export function jsonNames(model) {
 
 /**
  * @param {object} model - From `openModel`
- * @param {'line'|'class'|'property'|'vocabulary'|'datatype'} kind
+ * @param {'version'|'class'|'property'|'vocabulary'|'datatype'} kind
  * @param {string} key
  * @returns {{facts: Array<{label: string, value: string}>, derived: object, values?: Array<object>,
  *   paths?: Array<{path: string[], text: string}>, snippet: {language: string, text: string}|null}} `paths`
@@ -44,11 +44,11 @@ export function jsonView(model, kind, key) {
     const json = openJson(model);
     const { raw } = model;
     const schema = schemaOf(model);
-    const layout = raw.line.json.layout ?? {};
+    const layout = raw.version.json.layout ?? {};
     const text = ((value) => ({ language: 'json', text: JSON.stringify(value, null, 2) }));
     const defOf = ((classId) => pointerAt(schema, layout.classes?.[json.className(classId)] ?? `#/$defs/${json.className(classId)}`));
 
-    if (kind === 'line') {
+    if (kind === 'version') {
         const top = { ...schema, $defs: Object.fromEntries(Object.keys(schema.$defs).map((name) => [name, '…'])) };
         return {
             facts: [

@@ -1,5 +1,5 @@
 /**
- * Dry run of seeding a Line from a published OMC-JSON Schema: reads the schema and the vocabulary,
+ * Dry run of seeding a Version from a published OMC-JSON Schema: reads the schema and the vocabulary,
  * matches each class and key to a term, and writes what a person must settle to a Markdown report.
  * Writes nothing anywhere else.
  *
@@ -50,7 +50,7 @@ say('|---|---|---|---|---|---|---|');
 say(`| Classes | ${read.classes.length} | ${count(classMatches, 'structure')} | ${count(classMatches, 'token')} | ${count(classMatches, 'label')} | ${count(classMatches, 'several')} | ${count(classMatches, 'none')} |`);
 say(`| Keys | ${allRows.length} | ${count(rowMatches, 'structure')} | ${count(rowMatches, 'token')} | ${count(rowMatches, 'label')} | ${count(rowMatches, 'several')} | ${count(rowMatches, 'none')} |`);
 say();
-say('A key matched in the Entity Structure is a term placed under its class there. One matched by token or label was found anywhere in the vocabulary, so it is worth checking. A key with no term becomes a term the Line proposes.');
+say('A key matched in the Entity Structure is a term placed under its class there. One matched by token or label was found anywhere in the vocabulary, so it is worth checking. A key with no term becomes a term the Version proposes.');
 
 say();
 say('## What the reader could not place');
@@ -69,7 +69,7 @@ read.classes.filter((cls) => !classes.get(cls.name).id).forEach((cls) => {
 say();
 say('## Keys with no term, or several');
 say();
-say('Each would be a term the Line proposes, labelled from the schema\'s title.');
+say('Each would be a term the Version proposes, labelled from the schema\'s title.');
 read.classes.forEach((cls) => {
     const missing = cls.rows.filter((row) => !rows.get(`${cls.name}.${row.key}`).id);
     if (!missing.length) return;

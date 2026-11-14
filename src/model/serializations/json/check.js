@@ -1,6 +1,6 @@
 /**
  * The JSON check: what the model must give for OMC-JSON to write it. Its names must not collide
- * where JSON uses them, every class with Subclasses must have a Type to say which, the Line must
+ * where JSON uses them, every class with Subclasses must have a Type to say which, the Version must
  * say what a reference holds, an Entity's merge key must reach values through its rows, and each
  * override is listed.
  *
@@ -23,12 +23,12 @@ export function checkJson(model) {
     const { findings, add, clash } = findingsList();
 
     // A reference to an Entity is written {key: value}, holding a property every Entity JSON writes has.
-    const { referenceProperty } = raw.line.json;
+    const { referenceProperty } = raw.version.json;
     if (!referenceProperty) {
-        add('error', 'line', 'nothing says what a reference to an Entity holds: name the property in the Line\'s JSON settings (Reference property)');
+        add('error', 'version', 'nothing says what a reference to an Entity holds: name the property in the Version\'s JSON settings (Reference property)');
     } else {
         const without = json.jsonEntities().filter((id) => !model.allRows(id).some((row) => row.property === referenceProperty));
-        if (without.length) add('error', 'line', `the reference property ${model.label(referenceProperty)} is not a row of ${without.map(model.label).join(', ')}`);
+        if (without.length) add('error', 'version', `the reference property ${model.label(referenceProperty)} is not a row of ${without.map(model.label).join(', ')}`);
     }
 
     Object.entries(raw.classes).forEach(([id, c]) => {

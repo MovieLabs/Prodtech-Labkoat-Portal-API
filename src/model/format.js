@@ -1,5 +1,5 @@
 /**
- * The shape of a Line's model.json: the model's own part (`format.schema.json`), with each
+ * The shape of a Version's model.json: the model's own part (`format.schema.json`), with each
  * serialization's block added to the records it describes, under the serialization's name. A
  * block is optional unless its serialization requires it.
  *
@@ -12,7 +12,7 @@ import { SERIALIZATIONS } from './serializations/index.js';
 
 /** Where in the model's shape each kind of record's own properties are. */
 const PLACES = {
-    line: ['properties', 'line'],
+    version: ['properties', 'version'],
     class: ['properties', 'classes', 'additionalProperties'],
     property: ['properties', 'properties', 'additionalProperties'],
     vocabulary: ['properties', 'vocabularies', 'additionalProperties'],

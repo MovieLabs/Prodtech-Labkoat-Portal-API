@@ -1,5 +1,5 @@
 /**
- * A Line's model.json, wrapped in the questions asked of the model itself: its classes and their
+ * A Version's model.json, wrapped in the questions asked of the model itself: its classes and their
  * hierarchy, inherited properties, and edges. Nothing here names anything for JSON or RDF: each
  * serialization derives its names in its own module (`serializations/`), and reads only its own
  * block on a record.
@@ -76,7 +76,7 @@ export function openModel(raw) {
     });
 
     /**
-     * What a class is, from where it sits: an Entity when it is the Line's root Entity or beneath it,
+     * What a class is, from where it sits: an Entity when it is the Version's root Entity or beneath it,
      * and otherwise a Property class (a structured value a property holds).
      *
      * @param {string} classId
@@ -84,7 +84,7 @@ export function openModel(raw) {
      */
     const kindOf = ((classId) => {
         if (!cls(classId)) return null;
-        const root = raw.line.entity;
+        const root = raw.version.entity;
         return classId === root || ancestors(classId).includes(root) ? 'entity' : 'propertyClass';
     });
     const isEntity = ((classId) => kindOf(classId) === 'entity');

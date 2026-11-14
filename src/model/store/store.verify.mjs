@@ -1,5 +1,5 @@
 /**
- * Runnable check of the meta-model's record store, on the slice of the v3.0 Line.
+ * Runnable check of the meta-model's record store, on the slice of the v3.0 Version.
  *
  * `node src/model/store/store.verify.mjs`
  *
@@ -60,7 +60,7 @@ const vocab = new Map(Object.entries(raw.terms).filter(([id]) => !isProposed(id)
 const records = toRecords(raw);
 const { raw: back, missing } = fromRecords(records, vocab);
 ok('every term the records name is found', !missing.length, missing.join(' '));
-ok('model.json assembled from the records is the slice', ['line', 'terms', 'classes', 'properties', 'vocabularies', 'edges']
+ok('model.json assembled from the records is the slice', ['version', 'terms', 'classes', 'properties', 'vocabularies', 'edges']
     .every((section) => canonical(back[section]) === canonical(raw[section])));
 ok('and generates the same schema', !parity(genJsonSchema(openModel(raw)), genJsonSchema(openModel(back))).length);
 ok('only proposed terms are records', records.filter((one) => one.kind === 'term').every((one) => one.key.startsWith('draft:')));
@@ -71,7 +71,7 @@ ok('a snapshot holds one record per line, in id order', files['classes.jsonl'].t
 ok('a snapshot reads back as the same records', fromSnapshot(files).length === records.length && !diffRecords(records, fromSnapshot(files)).length);
 
 // A save may leave a reference dangling, so the check must run whichever record is gone.
-const crashes = records.filter((one) => one.kind !== 'line').flatMap((gone) => {
+const crashes = records.filter((one) => one.kind !== 'version').flatMap((gone) => {
     try {
         checkModel(openModel(fromRecords(records.filter((one) => one !== gone), vocab).raw));
         return [];
@@ -125,95 +125,95 @@ const store = modelStore({
     records: () => collection,
     vocabTerms: async (ids) => new Map(ids.filter((id) => vocab.has(id)).map((id) => [id, vocab.get(id)])),
 });
-const line = raw.line.id;
+const version = raw.version.id;
 
 const loaded = await store.loadSnapshot(files, {}, 'tester');
-ok('a snapshot loads as a Line', loaded.line === line && loaded.records === records.length);
+ok('a snapshot loads as a Version', loaded.version === version && loaded.records === records.length);
 ok('its findings are the model check\'s', !loaded.findings.some((f) => f.severity === 'error'));
-await refused('loading over a Line that exists is refused unless asked', store.loadSnapshot(files, {}, 'tester'), ValidationError, /exists/);
-ok('the Line is listed', (await store.listLines()).map((one) => one.id).join() === line);
-ok('model.json from the store is the slice', canonical((await store.modelJson(line)).raw.classes) === canonical(raw.classes));
-const jsonNamesOf = await store.serialization(line, 'json');
-const audioInRdf = await store.serialization(line, 'rdf', 'class', 'mlv:c-000043');
-ok('a serialization names every record of a Line, and shows one as it writes it',
+await refused('loading over a Version that exists is refused unless asked', store.loadSnapshot(files, {}, 'tester'), ValidationError, /exists/);
+ok('the Version is listed', (await store.listVersions()).map((one) => one.id).join() === version);
+ok('model.json from the store is the slice', canonical((await store.modelJson(version)).raw.classes) === canonical(raw.classes));
+const jsonNamesOf = await store.serialization(version, 'json');
+const audioInRdf = await store.serialization(version, 'rdf', 'class', 'mlv:c-000043');
+ok('a serialization names every record of a Version, and shows one as it writes it',
     jsonNamesOf.classes['mlv:c-000043'] === 'digital.audio' && audioInRdf.snippet?.language === 'turtle'
     && audioInRdf.snippet.text.startsWith('omc:DigitalAudio') && audioInRdf.derived.name === 'DigitalAudio');
-await refused('a serialization that does not exist is refused', store.serialization(line, 'linkml', 'class', 'mlv:c-000043'), ValidationError, /not a serialization/);
-await refused('a record the Line does not hold is refused', store.serialization(line, 'json', 'class', 'mlv:c-0000ZZ'), ValidationError, /No class/);
-const stampedSnapshot = await store.snapshot(line);
+await refused('a serialization that does not exist is refused', store.serialization(version, 'linkml', 'class', 'mlv:c-000043'), ValidationError, /not a serialization/);
+await refused('a record the Version does not hold is refused', store.serialization(version, 'json', 'class', 'mlv:c-0000ZZ'), ValidationError, /No class/);
+const stampedSnapshot = await store.snapshot(version);
 ok('the store\'s snapshot holds the records loaded, now stamped', !diffRecords(records, fromSnapshot(stampedSnapshot)).length
 && fromSnapshot(stampedSnapshot).every((one) => one.modifiedBy === 'tester'));
 
 const assetId = 'mlv:c-000034';
-const asset = await store.getRecord(line, 'class', assetId);
+const asset = await store.getRecord(version, 'class', assetId);
 const withNote = { ...asset.body, properties: asset.body.properties.map((row, at) => (at ? row : { ...row, note: 'checked' })) };
 
-await refused('replacing a record without saying which version was read is refused',
-    store.saveRecord(line, 'class', assetId, withNote, 'a'), ValidationError, /send the version you read/);
-const saved = await store.saveRecord(line, 'class', assetId, withNote, 'a', asset.modified);
-ok('a save from the current version is written and stamped', saved.record.modifiedBy === 'a' && saved.record.modified !== asset.modified);
+await refused('replacing a record without the modified time read is refused',
+    store.saveRecord(version, 'class', assetId, withNote, 'a'), ValidationError, /send the modified time you read/);
+const saved = await store.saveRecord(version, 'class', assetId, withNote, 'a', asset.modified);
+ok('a save sending the current modified time is written and stamped', saved.record.modifiedBy === 'a' && saved.record.modified !== asset.modified);
 ok('a save that breaks no rule introduces nothing', !saved.introduced.length && !saved.resolved.length);
 const stale = await refused('a save from a copy someone has since changed is refused',
-    store.saveRecord(line, 'class', assetId, asset.body, 'b', asset.modified), ConflictError, /changed by a/);
+    store.saveRecord(version, 'class', assetId, asset.body, 'b', asset.modified), ConflictError, /changed by a/);
 ok('and carries the record as it now stands', stale.current.body.properties[0].note === 'checked');
 
 await refused('a body that breaks model.json\'s shape is refused',
-    store.saveRecord(line, 'class', assetId, { ...withNote, kind: 'gadget' }, 'a', saved.record.modified), ValidationError, /shape/);
+    store.saveRecord(version, 'class', assetId, { ...withNote, kind: 'gadget' }, 'a', saved.record.modified), ValidationError, /shape/);
 await refused('a vocabulary term is not held as a record',
-    store.saveRecord(line, 'term', assetId, { label: 'x' }, 'a'), ValidationError, /proposed term/);
+    store.saveRecord(version, 'term', assetId, { label: 'x' }, 'a'), ValidationError, /proposed term/);
 
 const propertyId = withNote.properties[0].property;
-const property = await store.getRecord(line, 'property', propertyId);
-const deleted = await store.deleteRecord(line, 'property', propertyId, property.modified);
+const property = await store.getRecord(version, 'property', propertyId);
+const deleted = await store.deleteRecord(version, 'property', propertyId, property.modified);
 ok('deleting a property a class uses is written, and reports what it broke',
     deleted.introduced.some((f) => f.severity === 'error' && f.where.includes(assetId)), JSON.stringify(deleted.introduced));
-const restored = await store.saveRecord(line, 'property', propertyId, property.body, 'a');
+const restored = await store.saveRecord(version, 'property', propertyId, property.body, 'a');
 ok('putting it back resolves the same findings', restored.resolved.length === deleted.introduced.length);
 
-// ---- Lines: fork, diff, freeze ----
+// ---- Versions: fork, diff, freeze ----
 
-const fork = await store.createLine({ id: 'v3.1', label: 'OMC v3.1', forkedFrom: line }, 'a');
-ok('a fork copies every record of its Line', fork.copied === records.length - 1 && fork.line.body.forkedFrom === line);
-ok('a fresh fork differs from its Line in its line record only', (await store.diff(line, 'v3.1')).every((one) => one.kind === 'line'));
-await refused('an empty Line with no settings is refused, since nothing could be saved to it', store.createLine({ id: 'empty', label: 'Empty' }, 'a'), ValidationError, /shape/);
+const fork = await store.createVersion({ id: 'v3.1', label: 'OMC v3.1', forkedFrom: version }, 'a');
+ok('a fork copies every record of its Version', fork.copied === records.length - 1 && fork.version.body.forkedFrom === version);
+ok('a fresh fork differs from its Version in its version record only', (await store.diff(version, 'v3.1')).every((one) => one.kind === 'version'));
+await refused('an empty Version with no settings is refused, since nothing could be saved to it', store.createVersion({ id: 'empty', label: 'Empty' }, 'a'), ValidationError, /shape/);
 const {
     id: _id, label: _label, forkedFrom: _forked, frozen: _frozen, ...settings
-} = raw.line;
-const empty = await store.createLine({ id: 'empty', label: 'Empty', settings }, 'a');
-ok('an empty Line with its settings is made, and can be saved to', empty.copied === 0
+} = raw.version;
+const empty = await store.createVersion({ id: 'empty', label: 'Empty', settings }, 'a');
+ok('an empty Version with its settings is made, and can be saved to', empty.copied === 0
 && Boolean((await store.saveRecord('empty', 'property', propertyId, property.body, 'a')).record));
 const forkAsset = await store.getRecord('v3.1', 'class', assetId);
 await store.saveRecord('v3.1', 'class', assetId, asset.body, 'a', forkAsset.modified);
-const changes = (await store.diff(line, 'v3.1')).filter((one) => one.kind !== 'line');
-ok('an edit in the fork is the one change between the Lines', changes.length === 1 && changes[0].key === assetId && changes[0].change === 'changed');
+const changes = (await store.diff(version, 'v3.1')).filter((one) => one.kind !== 'version');
+ok('an edit in the fork is the one change between the Versions', changes.length === 1 && changes[0].key === assetId && changes[0].change === 'changed');
 
-const lineRecord = await store.getRecord(line, 'line', line);
-const frozen = await store.saveRecord(line, 'line', line, { ...lineRecord.body, frozen: true }, 'a', lineRecord.modified);
-await refused('a frozen Line refuses a record write', store.saveRecord(line, 'class', assetId, asset.body, 'a', (await store.getRecord(line, 'class', assetId)).modified), ValidationError, /frozen/);
-await store.saveRecord(line, 'line', line, { ...lineRecord.body, frozen: false }, 'a', frozen.record.modified);
-ok('and is writable again once unfrozen', !(await store.getRecord(line, 'line', line)).body.frozen);
+const versionRecord = await store.getRecord(version, 'version', version);
+const frozen = await store.saveRecord(version, 'version', version, { ...versionRecord.body, frozen: true }, 'a', versionRecord.modified);
+await refused('a frozen Version refuses a record write', store.saveRecord(version, 'class', assetId, asset.body, 'a', (await store.getRecord(version, 'class', assetId)).modified), ValidationError, /frozen/);
+await store.saveRecord(version, 'version', version, { ...versionRecord.body, frozen: false }, 'a', frozen.record.modified);
+ok('and is writable again once unfrozen', !(await store.getRecord(version, 'version', version)).body.frozen);
 
 // ---- a proposed term becomes a vocabulary term ----
 
 const draftId = Object.keys(raw.terms).find((id) => id.startsWith('draft:') && raw.properties[id]);
 const madeId = 'mlv:c-0009ff';
 vocab.set(madeId, { ...[...vocab.values()][0], _id: madeId, label: [{ value: raw.terms[draftId].label, language: 'en', labelType: 'pref' }] });
-const renamed = await store.reidentifyTerm(line, draftId, madeId, 'a');
-const afterRename = (await store.modelJson(line)).raw;
+const renamed = await store.reidentifyTerm(version, draftId, madeId, 'a');
+const afterRename = (await store.modelJson(version)).raw;
 ok('reidentifying a proposed term rewrites every record that names it', renamed.changed > 1
 && !JSON.stringify(afterRename).includes(`"${draftId}"`) && Boolean(afterRename.properties[madeId]));
-ok('and its proposal goes', !(await store.getRecord(line, 'term', draftId)));
+ok('and its proposal goes', !(await store.getRecord(version, 'term', draftId)));
 ok('and the schema it generates is unchanged', !parity(genJsonSchema(openModel(raw)), genJsonSchema(openModel(afterRename))).length);
 
 const datatypeDraft = Object.keys(raw.datatypes).find(isProposed);
 const datatypeMade = 'mlv:c-0009fe';
 vocab.set(datatypeMade, { ...[...vocab.values()][0], _id: datatypeMade, label: [{ value: raw.terms[datatypeDraft].label, language: 'en', labelType: 'pref' }] });
-await store.reidentifyTerm(line, datatypeDraft, datatypeMade, 'a');
-const afterDatatype = (await store.modelJson(line)).raw;
+await store.reidentifyTerm(version, datatypeDraft, datatypeMade, 'a');
+const afterDatatype = (await store.modelJson(version)).raw;
 ok('reidentifying a proposed datatype rewrites the property types naming it', Boolean(afterDatatype.datatypes[datatypeMade])
 && !JSON.stringify(afterDatatype).includes(datatypeDraft)
 && Object.values(afterDatatype.properties).some((p) => p.types.includes(`datatype:${datatypeMade}`)));
 
-ok('an edge the Line proposes is not taken for a term', !termIdsIn({ ...raw, edges: [{ ...raw.edges[0], id: 'draft:eNew' }] }).has('draft:eNew'));
+ok('an edge the Version proposes is not taken for a term', !termIdsIn({ ...raw, edges: [{ ...raw.edges[0], id: 'draft:eNew' }] }).has('draft:eNew'));
 
 console.log(`model store: ${checked} checks pass`);

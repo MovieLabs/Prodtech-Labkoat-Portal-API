@@ -12,7 +12,7 @@ const POINTER = { type: 'string', pattern: '^#/\\$defs/' };
 const NAME = { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9-]*$' };
 
 export const blocks = {
-    line: {
+    version: {
         required: true,
         schema: {
             type: 'object',
@@ -28,7 +28,7 @@ export const blocks = {
                 },
                 layout: {
                     title: 'Layout',
-                    description: 'Where this Line\'s schema keeps definitions that consumers follow by $ref path. Absent: every class at $defs/<Name>.',
+                    description: 'Where this Version\'s schema keeps definitions that consumers follow by $ref path. Absent: every class at $defs/<Name>.',
                     type: 'object',
                     additionalProperties: false,
                     properties: {

@@ -1,10 +1,10 @@
 /**
- * The meta-model's record store: each Line's records, read and written one at a time, with
+ * The meta-model's record store: each Version's records, read and written one at a time, with
  * model.json assembled from them on request.
  *
  * - **A save is refused** when it was built on a copy someone has since changed (`ConflictError`,
- *   carrying the record as it now stands), when its Line is frozen, or when it breaks the shape of
- *   model.json (`ValidationError`). Updating or deleting a record must say which version it read.
+ *   carrying the record as it now stands), when its Version is frozen, or when it breaks the shape of
+ *   model.json (`ValidationError`). Updating or deleting a record must send the modified time it read.
  * - **A save is not refused for breaking a model rule.** An edit passes through states the model
  *   check would refuse, as a rearrangement of the vocabulary does; a Build refuses them instead. A
  *   save answers with the findings it introduced and the ones it resolved.
@@ -27,7 +27,7 @@ import {
 
 export { ConflictError, ValidationError };
 
-const LINE_ID = /^[A-Za-z0-9][A-Za-z0-9.-]*$/;
+const VERSION_ID = /^[A-Za-z0-9][A-Za-z0-9.-]*$/;
 const findingKey = ((f) => `${f.severity}|${f.where}|${f.message}`);
 
 /**
@@ -40,14 +40,14 @@ const findingKey = ((f) => `${f.severity}|${f.where}|${f.message}`);
 export function modelStore({ records, vocabTerms }) {
     const stamp = ((one, actor) => ({ ...one, modified: new Date().toISOString(), modifiedBy: actor ?? 'unknown' }));
 
-    /** Every record of a Line, in one read, or a refusal naming it. */
-    const needRecords = (async (line) => {
-        const list = await records().find({ line }).toArray();
-        if (!list.some((one) => one.kind === 'line')) throw new ValidationError([`No Line ${line}`]);
+    /** Every record of a Version, in one read, or a refusal naming it. */
+    const needRecords = (async (version) => {
+        const list = await records().find({ version }).toArray();
+        if (!list.some((one) => one.kind === 'version')) throw new ValidationError([`No Version ${version}`]);
         return list;
     });
-    /** The Line's own record among its records. */
-    const lineOf = ((list) => list.find((one) => one.kind === 'line'));
+    /** The Version's own record among its records. */
+    const versionOf = ((list) => list.find((one) => one.kind === 'version'));
 
     /** model.json for each set of records, with the terms each names that nothing holds. */
     const assembled = ((...lists) => assembleFrom(lists, vocabTerms));
@@ -55,7 +55,7 @@ export function modelStore({ records, vocabTerms }) {
     const findingsOf = ((raw) => checkModel(openModel(raw)));
 
     /**
-     * What a change to a Line's records does to its findings; refused if it breaks model.json's
+     * What a change to a Version's records does to its findings; refused if it breaks model.json's
      * shape. With no `before`, every finding is introduced.
      */
     const judge = (async (before, after) => {
@@ -79,69 +79,69 @@ export function modelStore({ records, vocabTerms }) {
         throw new ConflictError(`This ${what} was changed by ${current.modifiedBy ?? 'someone else'} while you were editing it.`, current);
     });
 
-    const describe = ((kind, key) => (kind === 'line' ? `Line ${key}` : `${kind} ${key}`));
+    const describe = ((kind, key) => (kind === 'version' ? `Version ${key}` : `${kind} ${key}`));
 
     /** Refuse a key the kind cannot hold. */
     const checkKey = ((kind, key) => {
         if (!KINDS.includes(kind)) throw new ValidationError([`${kind} is not a kind of record (${KINDS.join(', ')})`]);
-        if (kind === 'line' && !LINE_ID.test(key)) throw new ValidationError([`${key} is not a Line id`]);
+        if (kind === 'version' && !VERSION_ID.test(key)) throw new ValidationError([`${key} is not a Version id`]);
         if (kind === 'term' && !isProposed(key)) throw new ValidationError(['Only a proposed term (draft:…) is held here; every other term is the vocabulary\'s']);
     });
 
     return {
-        /** Every Line, as `{id, ...settings, modified, modifiedBy}`. */
-        async listLines() {
-            const lines = await records().find({ kind: 'line' }).toArray();
-            return lines.map((one) => ({ id: one.key, ...one.body, modified: one.modified, modifiedBy: one.modifiedBy }))
+        /** Every Version, as `{id, ...settings, modified, modifiedBy}`. */
+        async listVersions() {
+            const versions = await records().find({ kind: 'version' }).toArray();
+            return versions.map((one) => ({ id: one.key, ...one.body, modified: one.modified, modifiedBy: one.modifiedBy }))
                 .sort((a, b) => (a.id < b.id ? -1 : 1));
         },
 
         /**
-         * A Line's records, optionally of one kind.
+         * A Version's records, optionally of one kind.
          *
-         * @param {string} line
+         * @param {string} version
          * @param {string} [kind]
          * @returns {Promise<Array<object>>}
          */
-        async listRecords(line, kind) {
-            const list = await needRecords(line);
+        async listRecords(version, kind) {
+            const list = await needRecords(version);
             return kind ? list.filter((one) => one.kind === kind) : list;
         },
 
         /** One record, or null. */
-        getRecord: ((line, kind, key) => records().findOne({ _id: recordId(line, kind, key) })),
+        getRecord: ((version, kind, key) => records().findOne({ _id: recordId(version, kind, key) })),
 
         /**
-         * Create a Line: a copy of another, or an empty one with the settings given. A Line whose
+         * Create a Version: a copy of another, or an empty one with the settings given. A Version whose
          * settings break model.json's shape is refused, since nothing could then be saved to it.
          *
          * @param {{id: string, label?: string, forkedFrom?: string, settings?: object}} input - `settings`
-         *   is the Line record's body for an empty Line: its root Entity and each serialization's block
+         *   is the Version record's body for an empty Version: its root Entity and each serialization's block
          * @param {string} actor
-         * @returns {Promise<{line: object, copied: number}>}
+         * @returns {Promise<{version: object, copied: number}>}
          */
-        async createLine(input, actor) {
-            checkKey('line', input.id ?? '');
-            if (await records().findOne({ _id: recordId(input.id, 'line', input.id) })) throw new ValidationError([`Line ${input.id} exists`]);
+        async createVersion(input, actor) {
+            checkKey('version', input.id ?? '');
+            if (await records().findOne({ _id: recordId(input.id, 'version', input.id) })) throw new ValidationError([`Version ${input.id} exists`]);
             const label = input.label ?? input.id;
             let list;
             if (input.forkedFrom) {
-                list = (await needRecords(input.forkedFrom)).map((one) => (one.kind === 'line'
-                    ? record(input.id, 'line', input.id, { ...one.body, label, forkedFrom: input.forkedFrom, frozen: false })
+                list = (await needRecords(input.forkedFrom)).map((one) => (one.kind === 'version'
+                    ? record(input.id, 'version', input.id, { ...one.body, label, forkedFrom: input.forkedFrom, frozen: false })
                     : record(input.id, one.kind, one.key, one.body)));
             } else {
-                list = [record(input.id, 'line', input.id, { ...input.settings, label, forkedFrom: null, frozen: false })];
+                list = [record(input.id, 'version', input.id, { ...input.settings, label, forkedFrom: null, frozen: false })];
             }
             await judge(null, list);
             const stamped = list.map((one) => stamp(one, actor));
             await records().insertMany(stamped);
-            return { line: stamped.find((one) => one.kind === 'line'), copied: stamped.length - 1 };
+            return { version: stamped.find((one) => one.kind === 'version'), copied: stamped.length - 1 };
         },
 
         /**
          * Create or replace one record.
          *
-         * @param {string} line
+         * @param {string} version
          * @param {string} kind
          * @param {string} key
          * @param {object} body
@@ -150,22 +150,22 @@ export function modelStore({ records, vocabTerms }) {
          * @returns {Promise<{record: object, introduced: Array<object>, resolved: Array<object>}>}
          * @throws {ValidationError|ConflictError}
          */
-        async saveRecord(line, kind, key, body, actor, expected) {
+        async saveRecord(version, kind, key, body, actor, expected) {
             checkKey(kind, key);
             if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ValidationError(['A record\'s body is an object']);
-            if (kind === 'line' && key !== line) throw new ValidationError(['A Line\'s record is keyed by the Line']);
-            const before = await needRecords(line);
-            const lineRecord = lineOf(before);
-            if (lineRecord.body.frozen && kind !== 'line') throw new ValidationError([`Line ${line} is frozen`]);
-            if (kind === 'line' && body.frozen && lineRecord.body.frozen) throw new ValidationError([`Line ${line} is frozen`]);
+            if (kind === 'version' && key !== version) throw new ValidationError(['A Version\'s record is keyed by the Version']);
+            const before = await needRecords(version);
+            const versionRecord = versionOf(before);
+            if (versionRecord.body.frozen && kind !== 'version') throw new ValidationError([`Version ${version} is frozen`]);
+            if (kind === 'version' && body.frozen && versionRecord.body.frozen) throw new ValidationError([`Version ${version} is frozen`]);
 
-            const id = recordId(line, kind, key);
+            const id = recordId(version, kind, key);
             const was = before.find((one) => one._id === id);
-            if (was && !expected) throw new ValidationError([`${describe(kind, key)} exists; send the version you read to replace it`]);
+            if (was && !expected) throw new ValidationError([`${describe(kind, key)} exists; send the modified time you read to replace it`]);
             if (was && was.modified !== expected) await refuseStale(id, describe(kind, key));
             if (!was && expected) throw new ValidationError([`No such ${describe(kind, key)}`]);
 
-            const next = stamp(record(line, kind, key, body), actor);
+            const next = stamp(record(version, kind, key, body), actor);
             const verdict = await judge(before, [...before.filter((one) => one._id !== id), next]);
             if (was) {
                 const written = await records().replaceOne({ _id: id, modified: expected }, next);
@@ -182,22 +182,22 @@ export function modelStore({ records, vocabTerms }) {
         },
 
         /**
-         * Delete one record. A Line's own record is not deleted this way.
+         * Delete one record. A Version's own record is not deleted this way.
          *
-         * @param {string} line
+         * @param {string} version
          * @param {string} kind
          * @param {string} key
          * @param {string} expected - The `modified` of the copy the caller read
          * @returns {Promise<{introduced: Array<object>, resolved: Array<object>}>}
          * @throws {ValidationError|ConflictError}
          */
-        async deleteRecord(line, kind, key, expected) {
+        async deleteRecord(version, kind, key, expected) {
             checkKey(kind, key);
-            if (kind === 'line') throw new ValidationError(['A Line is not deleted record by record']);
-            if (!expected) throw new ValidationError(['Send the version you read to delete it']);
-            const before = await needRecords(line);
-            if (lineOf(before).body.frozen) throw new ValidationError([`Line ${line} is frozen`]);
-            const id = recordId(line, kind, key);
+            if (kind === 'version') throw new ValidationError(['A Version is not deleted record by record']);
+            if (!expected) throw new ValidationError(['Send the modified time you read to delete it']);
+            const before = await needRecords(version);
+            if (versionOf(before).body.frozen) throw new ValidationError([`Version ${version} is frozen`]);
+            const id = recordId(version, kind, key);
             const verdict = await judge(before, before.filter((one) => one._id !== id));
             const gone = await records().deleteOne({ _id: id, modified: expected });
             if (!gone.deletedCount) await refuseStale(id, describe(kind, key));
@@ -205,18 +205,18 @@ export function modelStore({ records, vocabTerms }) {
         },
 
         /**
-         * Replace a proposed term with the vocabulary term made from it, in every record of a Line.
+         * Replace a proposed term with the vocabulary term made from it, in every record of a Version.
          *
-         * @param {string} line
+         * @param {string} version
          * @param {string} from - A `draft:` id
          * @param {string} to - Its vocabulary term
          * @param {string} actor
          * @returns {Promise<{changed: number, introduced: Array<object>, resolved: Array<object>}>}
          */
-        async reidentifyTerm(line, from, to, actor) {
+        async reidentifyTerm(version, from, to, actor) {
             if (!isProposed(from)) throw new ValidationError([`${from} is not a proposed term`]);
-            const before = await needRecords(line);
-            if (lineOf(before).body.frozen) throw new ValidationError([`Line ${line} is frozen`]);
+            const before = await needRecords(version);
+            if (versionOf(before).body.frozen) throw new ValidationError([`Version ${version} is frozen`]);
             if (!isProposed(to) && !(await vocabTerms([to])).has(to)) throw new ValidationError([`${to} is not in the vocabulary`]);
             const after = reidentify(before, from, to);
             const taken = after.changed.filter(({ was, now }) => was._id !== now._id && before.some((one) => one._id === now._id));
@@ -242,54 +242,54 @@ export function modelStore({ records, vocabTerms }) {
         },
 
         /**
-         * model.json for a Line, with the terms it names that neither the vocabulary nor a proposal holds.
+         * model.json for a Version, with the terms it names that neither the vocabulary nor a proposal holds.
          *
-         * @param {string} line
+         * @param {string} version
          * @returns {Promise<{raw: object, missing: string[]}>}
          */
-        async modelJson(line) {
-            const [one] = await assembled(await needRecords(line));
+        async modelJson(version) {
+            const [one] = await assembled(await needRecords(version));
             return one;
         },
 
         /**
-         * One record as a serialization writes it, or, with no kind, every name it gives the Line's records.
+         * One record as a serialization writes it, or, with no kind, every name it gives the Version's records.
          *
-         * @param {string} line
+         * @param {string} version
          * @param {string} name - A serialization's name (`serializations/index.js`)
-         * @param {string} [kind] - `line`, `class`, `property`, `vocabulary` or `datatype`
+         * @param {string} [kind] - `version`, `class`, `property`, `vocabulary` or `datatype`
          * @param {string} [key]
          * @returns {Promise<object>}
          */
-        async serialization(line, name, kind, key) {
+        async serialization(version, name, kind, key) {
             const serialization = serializationNamed(name);
             if (!serialization) throw new ValidationError([`${name} is not a serialization`]);
-            const { raw } = await this.modelJson(line);
+            const { raw } = await this.modelJson(version);
             const model = openModel(raw);
             if (!kind) return serialization.names(model);
-            if (kind !== 'line' && !raw[SECTION[kind]]?.[key]) throw new ValidationError([`No ${kind} ${key} in Line ${line}`]);
+            if (kind !== 'version' && !raw[SECTION[kind]]?.[key]) throw new ValidationError([`No ${kind} ${key} in Version ${version}`]);
             return serialization.view(model, kind, key);
         },
 
-        /** A Line's model check. */
-        async check(line) {
-            const { raw, missing } = await this.modelJson(line);
+        /** A Version's model check. */
+        async check(version) {
+            const { raw, missing } = await this.modelJson(version);
             return { findings: findingsOf(raw), missing };
         },
 
-        /** A Line as snapshot files. */
-        async snapshot(line) {
-            return toSnapshot(await needRecords(line));
+        /** A Version as snapshot files. */
+        async snapshot(version) {
+            return toSnapshot(await needRecords(version));
         },
 
         /**
-         * Load a Line from snapshot files. A Line that exists is replaced only when asked.
+         * Load a Version from snapshot files. A Version that exists is replaced only when asked.
          *
          * @param {Object<string, string>} files
          * @param {{replace?: boolean}} options
          * @param {string} actor - Stamped on records the snapshot carries no stamp for
-         * @returns {Promise<{line: string, records: number, replaced: boolean, findings: Array<object>}>}
-         *   `findings` is the loaded Line's model check
+         * @returns {Promise<{version: string, records: number, replaced: boolean, findings: Array<object>}>}
+         *   `findings` is the loaded Version's model check
          */
         async loadSnapshot(files, { replace = false } = {}, actor) {
             let list;
@@ -298,18 +298,18 @@ export function modelStore({ records, vocabTerms }) {
             } catch (err) {
                 throw new ValidationError([err.message]);
             }
-            const line = list[0].line;
-            checkKey('line', line);
+            const version = list[0].version;
+            checkKey('version', version);
             list.forEach((one) => checkKey(one.kind, one.key));
-            const exists = await records().findOne({ _id: recordId(line, 'line', line) });
-            if (exists && !replace) throw new ValidationError([`Line ${line} exists; load with replace to overwrite it`]);
+            const exists = await records().findOne({ _id: recordId(version, 'version', version) });
+            if (exists && !replace) throw new ValidationError([`Version ${version} exists; load with replace to overwrite it`]);
             const { introduced } = await judge(null, list);
-            if (exists) await records().deleteMany({ line });
+            if (exists) await records().deleteMany({ version });
             await records().insertMany(list.map((one) => (one.modified ? one : stamp(one, actor))));
-            return { line, records: list.length, replaced: Boolean(exists), findings: introduced };
+            return { version, records: list.length, replaced: Boolean(exists), findings: introduced };
         },
 
-        /** What differs from one Line to another. */
+        /** What differs from one Version to another. */
         async diff(from, to) {
             const [was, now] = await Promise.all([needRecords(from), needRecords(to)]);
             return diffRecords(was, now);

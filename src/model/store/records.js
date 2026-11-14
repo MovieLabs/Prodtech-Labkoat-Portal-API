@@ -1,9 +1,9 @@
 /**
- * A Line as stored: one record per Line setting, class, property, Controlled Vocabulary, edge and
- * proposed term, each keyed by Line and id. model.json is assembled from them.
+ * A Version as stored: one record per Version setting, class, property, Controlled Vocabulary, edge and
+ * proposed term, each keyed by Version and id. model.json is assembled from them.
  *
- * - `line`: the Line's own settings (label, forkedFrom, frozen, its root Entity, and each
- *   serialization's block), keyed by the Line id.
+ * - `version`: the Version's own settings (label, forkedFrom, frozen, its root Entity, and each
+ *   serialization's block), keyed by the Version id.
  * - `class`, `property`, `vocabulary`, `datatype`: keyed by term id, the body as model.json holds it.
  * - `edge`: keyed by the edge id, the body without it.
  * - `term`: a proposed term (`draft:…`) the vocabulary does not hold yet. Every other term comes
@@ -17,7 +17,7 @@
 import { classIdOf, classType, datatypeIdOf, datatypeType } from '../openModel.js';
 import { TERM_ID, isProposed, termEntry } from '../terms.js';
 
-export const KINDS = ['line', 'class', 'property', 'vocabulary', 'datatype', 'edge', 'term'];
+export const KINDS = ['version', 'class', 'property', 'vocabulary', 'datatype', 'edge', 'term'];
 
 /** The model.json section each kind fills, for the kinds keyed into one. */
 export const SECTION = {
@@ -26,11 +26,11 @@ export const SECTION = {
 
 export const MODEL_FORMAT = 1;
 
-/** A record's `_id`: unique across Lines. */
-export const recordId = ((line, kind, key) => `${line}|${kind}|${key}`);
+/** A record's `_id`: unique across Versions. */
+export const recordId = ((version, kind, key) => `${version}|${kind}|${key}`);
 
 /** A record, with its `_id`. */
-export const record = ((line, kind, key, body) => ({ _id: recordId(line, kind, key), line, kind, key, body }));
+export const record = ((version, kind, key, body) => ({ _id: recordId(version, kind, key), version, kind, key, body }));
 
 /**
  * Split a model.json into records.
@@ -39,15 +39,15 @@ export const record = ((line, kind, key, body) => ({ _id: recordId(line, kind, k
  * @returns {Array<object>} Records, without stamps
  */
 export function toRecords(raw) {
-    const line = raw.line.id;
-    const { id: _id, ...settings } = raw.line;
+    const version = raw.version.id;
+    const { id: _id, ...settings } = raw.version;
     return [
-        record(line, 'line', line, settings),
+        record(version, 'version', version, settings),
         ...['class', 'property', 'vocabulary', 'datatype'].flatMap((kind) => Object.entries(raw[SECTION[kind]] ?? {})
-            .map(([key, body]) => record(line, kind, key, body))),
-        ...raw.edges.map(({ id, ...body }) => record(line, 'edge', id, body)),
+            .map(([key, body]) => record(version, kind, key, body))),
+        ...raw.edges.map(({ id, ...body }) => record(version, 'edge', id, body)),
         ...Object.entries(raw.terms).filter(([key]) => isProposed(key))
-            .map(([key, body]) => record(line, 'term', key, body)),
+            .map(([key, body]) => record(version, 'term', key, body)),
     ];
 }
 
@@ -81,24 +81,24 @@ export function termIdsIn(raw) {
 const byKey = ((a, b) => Number(a.key > b.key) - Number(a.key < b.key));
 
 /**
- * Assemble a model.json from a Line's records and the vocabulary terms they name.
+ * Assemble a model.json from a Version's records and the vocabulary terms they name.
  *
  * Sections are in id order. A term the vocabulary does not hold and no `term` record proposes is
  * left out and listed, so the model check reports where it is used.
  *
- * @param {Array<object>} records - Every record of one Line
+ * @param {Array<object>} records - Every record of one Version
  * @param {Map<string, object>} vocabTerms - Vocabulary terms by id; may hold more than are used
  * @returns {{raw: object, missing: string[]}}
  */
 export function fromRecords(records, vocabTerms) {
-    const lineRecord = records.find((one) => one.kind === 'line');
-    if (!lineRecord) throw new Error('These records hold no line record');
+    const versionRecord = records.find((one) => one.kind === 'version');
+    if (!versionRecord) throw new Error('These records hold no version record');
     const sorted = [...records].sort(byKey);
     const section = ((kind) => Object.fromEntries(sorted.filter((one) => one.kind === kind).map((one) => [one.key, one.body])));
     const raw = {
-        $comment: `Assembled from the records of Line ${lineRecord.key}. Ids starting draft: are proposed terms.`,
+        $comment: `Assembled from the records of Version ${versionRecord.key}. Ids starting draft: are proposed terms.`,
         modelFormat: MODEL_FORMAT,
-        line: { id: lineRecord.key, ...lineRecord.body },
+        version: { id: versionRecord.key, ...versionRecord.body },
         terms: {},
         classes: section('class'),
         properties: section('property'),
@@ -120,7 +120,7 @@ export function fromRecords(records, vocabTerms) {
 /**
  * model.json for each of several sets of records, the vocabulary terms they name read once.
  *
- * @param {Array<Array<object>>} lists - Each every record of one Line
+ * @param {Array<Array<object>>} lists - Each every record of one Version
  * @param {function(string[]): Promise<Map<string, object>>} vocabTerms - Vocabulary terms by id
  * @returns {Promise<Array<{raw: object, missing: string[]}>>} One for each list, in order
  */
@@ -141,7 +141,7 @@ export const canonical = ((value) => JSON.stringify(value, (_, inner) => (inner 
 
 /** The snapshot file each kind is written to. */
 export const SNAPSHOT_FILES = {
-    line: 'line.json',
+    version: 'version.json',
     class: 'classes.jsonl',
     property: 'properties.jsonl',
     vocabulary: 'vocabularies.jsonl',
@@ -150,23 +150,23 @@ export const SNAPSHOT_FILES = {
     term: 'terms.jsonl',
 };
 
-/** What a record keeps in a snapshot: everything but the parts its file and Line already say. */
+/** What a record keeps in a snapshot: everything but the parts its file and Version already say. */
 const snapshotEntry = ((one) => ({
     key: one.key, body: one.body, ...(one.modified ? { modified: one.modified, modifiedBy: one.modifiedBy } : {}),
 }));
 
 /**
- * A Line's records as snapshot files: `line.json`, and one `.jsonl` per kind with one record per
+ * A Version's records as snapshot files: `version.json`, and one `.jsonl` per kind with one record per
  * line in id order, so a diff shows exactly which records changed.
  *
- * @param {Array<object>} records - Every record of one Line
+ * @param {Array<object>} records - Every record of one Version
  * @returns {Object<string, string>} File name → contents
  */
 export function toSnapshot(records) {
     const sorted = [...records].sort(byKey);
     return Object.fromEntries(Object.entries(SNAPSHOT_FILES).map(([kind, name]) => {
         const entries = sorted.filter((one) => one.kind === kind).map(snapshotEntry);
-        const text = kind === 'line'
+        const text = kind === 'version'
             ? `${JSON.stringify(entries[0] ?? null, null, 2)}\n`
             : entries.map((entry) => `${JSON.stringify(entry)}\n`).join('');
         return [name, text];
@@ -178,19 +178,19 @@ export function toSnapshot(records) {
  *
  * @param {Object<string, string>} files - File name → contents, as `toSnapshot` writes them
  * @returns {Array<object>}
- * @throws {Error} When `line.json` is missing or a line of a file is not JSON
+ * @throws {Error} When `version.json` is missing or a line of a file is not JSON
  */
 export function fromSnapshot(files) {
-    if (!files[SNAPSHOT_FILES.line]) throw new Error(`A snapshot needs ${SNAPSHOT_FILES.line}`);
-    const lineEntry = JSON.parse(files[SNAPSHOT_FILES.line]);
-    const line = lineEntry.key;
+    if (!files[SNAPSHOT_FILES.version]) throw new Error(`A snapshot needs ${SNAPSHOT_FILES.version}`);
+    const versionEntry = JSON.parse(files[SNAPSHOT_FILES.version]);
+    const version = versionEntry.key;
     const withStamps = ((kind, entry) => ({
-        ...record(line, kind, entry.key, entry.body),
+        ...record(version, kind, entry.key, entry.body),
         ...(entry.modified ? { modified: entry.modified, modifiedBy: entry.modifiedBy } : {}),
     }));
     return [
-        withStamps('line', lineEntry),
-        ...Object.entries(SNAPSHOT_FILES).filter(([kind]) => kind !== 'line').flatMap(([kind, name]) => (files[name] ?? '')
+        withStamps('version', versionEntry),
+        ...Object.entries(SNAPSHOT_FILES).filter(([kind]) => kind !== 'version').flatMap(([kind, name]) => (files[name] ?? '')
             .split('\n').filter((text) => text.trim())
             .map((text, at) => {
                 try {
@@ -203,11 +203,11 @@ export function fromSnapshot(files) {
 }
 
 // ---------------------------------------------------------------------------
-// Between Lines, and renaming a term
+// Between Versions, and renaming a term
 // ---------------------------------------------------------------------------
 
 /**
- * What changed from one Line's records to another's, matched by kind and key. The line records
+ * What changed from one Version's records to another's, matched by kind and key. The version records
  * themselves are compared too.
  *
  * @param {Array<object>} from
@@ -215,7 +215,7 @@ export function fromSnapshot(files) {
  * @returns {Array<{kind: string, key: string, change: 'added'|'removed'|'changed', from?: object, to?: object}>}
  */
 export function diffRecords(from, to) {
-    const keyOf = ((one) => (one.kind === 'line' ? 'line' : `${one.kind}|${one.key}`));
+    const keyOf = ((one) => (one.kind === 'version' ? 'version' : `${one.kind}|${one.key}`));
     const before = new Map(from.map((one) => [keyOf(one), one]));
     const after = new Map(to.map((one) => [keyOf(one), one]));
     const changes = [];
@@ -235,7 +235,7 @@ export function diffRecords(from, to) {
  * proposed term once the vocabulary holds it. The proposal's own `term` record goes when the new id
  * is not itself a proposal.
  *
- * @param {Array<object>} records - Every record of one Line
+ * @param {Array<object>} records - Every record of one Version
  * @param {string} from - e.g. `draft:assetGroup`
  * @param {string} to - e.g. `mlv:c-0005b0`
  * @returns {{records: Array<object>, changed: Array<object>, removed: Array<object>}} All records after
@@ -257,10 +257,10 @@ export function reidentify(records, from, to) {
             removed.push(one);
             return [];
         }
-        const key = one.kind === 'edge' || one.kind === 'line' ? one.key : swap(one.key);
+        const key = one.kind === 'edge' || one.kind === 'version' ? one.key : swap(one.key);
         const body = rewrite(one.body);
         if (key === one.key && canonical(body) === canonical(one.body)) return [one];
-        const next = { ...one, ...record(one.line, one.kind, key, body) };
+        const next = { ...one, ...record(one.version, one.kind, key, body) };
         changed.push({ was: one, now: next });
         return [next];
     });

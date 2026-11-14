@@ -1,9 +1,9 @@
 /**
- * Changes to a Line's records that a change to the model's format needs, each by name, for
- * `tools/model/line-migrate.mjs` to run on snapshot files or the store. A migration changes only
+ * Changes to a Version's records that a change to the model's format needs, each by name, for
+ * `tools/model/version-migrate.mjs` to run on snapshot files or the store. A migration changes only
  * what its format change needs, and refuses records it cannot change without losing something.
  *
- * Pure: each takes a Line's records and gives them back changed, with what changed.
+ * Pure: each takes a Version's records and gives them back changed, with what changed.
  *
  * @module model/store/migrations
  */
@@ -48,7 +48,7 @@ const rowFacts = ((row) => {
 });
 
 /**
- * Put each key a fresh seed has on a Type root, written in its properties object, on the Line's root
+ * Put each key a fresh seed has on a Type root, written in its properties object, on the Version's root
  * once, taking it off the first-level Subclasses an earlier seed copied it onto. A key moves only
  * where it still sits, the same, on every first-level Subclass and not on the root; any other is left
  * as it is and listed, since someone has placed or changed it.
@@ -65,7 +65,7 @@ export function bagsToRoot(records, seeded, restamp) {
     const unmatched = [];
     Object.entries(seeded.classes).filter(([, c]) => c.json?.inPropertiesObject?.length).forEach(([rootId, c]) => {
         if (!bodies.has(rootId)) {
-            unmatched.push(`${rootId} is not a class of this Line`);
+            unmatched.push(`${rootId} is not a class of this Version`);
             return;
         }
         const firstLevel = [...bodies].filter(([, body]) => body.is_a === rootId).map(([key]) => key);

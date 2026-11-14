@@ -1,6 +1,6 @@
 /**
  * Runnable check of the model check, the serializations' names, and the JSON Schema and RDF
- * generators, on a slice of the v3.0 Line.
+ * generators, on a slice of the v3.0 Version.
  *
  * `node src/model/model.verify.mjs`
  *
@@ -63,14 +63,14 @@ const rdf = openRdf(model);
 
 const own = readJson('./format.schema.json');
 const format = formatSchema();
-const recordShapes = [own.properties.line, own.properties.classes.additionalProperties, own.properties.properties.additionalProperties,
+const recordShapes = [own.properties.version, own.properties.classes.additionalProperties, own.properties.properties.additionalProperties,
     own.properties.vocabularies.additionalProperties, own.properties.vocabularies.additionalProperties.properties.values.items];
 ok('the model\'s own format gives no record a serialization\'s block',
     recordShapes.every((shape) => !shape.properties.json && !shape.properties.rdf && shape.additionalProperties === false));
 ok('each serialization\'s block is added to the records it describes',
     Boolean(format.properties.classes.additionalProperties.properties.json?.properties.typeField)
     && Boolean(format.properties.properties.additionalProperties.properties.rdf?.properties.name)
-    && format.properties.line.required.includes('json') && format.properties.line.required.includes('rdf'));
+    && format.properties.version.required.includes('json') && format.properties.version.required.includes('rdf'));
 
 // ---- names are derived from the model name, by each serialization ----
 
@@ -149,7 +149,7 @@ const overrides = Object.values(raw.classes).filter((c) => c.json?.name || c.rdf
     + Object.values(raw.properties).filter((p) => p.json?.name || p.rdf?.name).length;
 ok('each name override is listed as a warning by its serialization',
     findings.filter((f) => /name override/.test(f.message) && f.layer === 'json').length === overrides);
-ok('terms this Line proposes are left for the release cut', findings.some((f) => f.severity === 'release' && f.layer === 'model' && /proposed by this Line/.test(f.message)));
+ok('terms this Version proposes are left for the release cut', findings.some((f) => f.severity === 'release' && f.layer === 'model' && /proposed by this Version/.test(f.message)));
 ok('a term keeps the vocabulary\'s own status', termEntry({ prefLabel: [], definition: {}, status: 'review' }).status === 'review');
 const inReview = { ...raw, terms: { ...raw.terms, 'mlv:c-000034': { ...raw.terms['mlv:c-000034'], status: 'review' } } };
 ok('a term the vocabulary has not yet Published is left for the release cut, its status named',
@@ -157,7 +157,7 @@ ok('a term the vocabulary has not yet Published is left for the release cut, its
 const edgeReleases = ((edge) => checkModel(openModel({ ...raw, edges: [{ ...raw.edges[0], ...edge }] })).filter((f) => f.severity === 'release' && f.where.startsWith('edge')));
 ok('an edge the Edge Editor has not yet Published is left for the release cut, its status named, and a deprecated one is not',
     edgeReleases({ status: 'review' })[0]?.message === 'the edge is review in the Edge Editor, not published' && !edgeReleases({ status: 'deprecated' }).length);
-ok('a class is an Entity beneath the Line\'s root Entity, and otherwise a Property class',
+ok('a class is an Entity beneath the Version\'s root Entity, and otherwise a Property class',
     model.kindOf('mlv:c-000552') === 'entity' && model.kindOf('mlv:c-000043') === 'entity' && model.kindOf('mlv:c-000020') === 'propertyClass');
 
 // ---- and refuses each broken copy ----
@@ -193,14 +193,14 @@ refuses('a Type field under another', (m) => {
 refuses('two Subclasses given one Type value', (m) => {
     m.classes['mlv:c-00003D'].json.name = 'audio';
 }, /names both/, 'json');
-refuses('a Line that does not say what a reference holds', (m) => {
-    delete m.line.json.referenceProperty;
+refuses('a Version that does not say what a reference holds', (m) => {
+    delete m.version.json.referenceProperty;
 }, /what a reference to an Entity holds/, 'json');
 {
     const renamed = structuredClone(raw);
     renamed.classes['mlv:c-000020'].json = { name: 'Id' };
     const reference = genJsonSchema(openModel(renamed)).$defs.core?.properties?.reference ?? genJsonSchema(openModel(renamed)).$defs.reference;
-    ok('a reference holds the property the Line names, whatever JSON calls the class it holds', Boolean(reference?.properties?.identifier));
+    ok('a reference holds the property the Version names, whatever JSON calls the class it holds', Boolean(reference?.properties?.identifier));
 }
 {
     const clashing = structuredClone(raw);
@@ -226,9 +226,9 @@ refuses('a pattern on a datatype narrowing a number', (m) => {
 refuses('a range on a datatype narrowing a string', (m) => {
     m.datatypes['draft:levelOfDetailRange'] = { base: 'string', maximum_value: 10 };
 }, /needs an integer or a number/);
-refuses('a property naming a datatype the Line does not have', (m) => {
+refuses('a property naming a datatype the Version does not have', (m) => {
     m.properties['mlv:c-0003e4'].types = ['datatype:draft:nowhere'];
-}, /not a datatype of this Line/);
+}, /not a datatype of this Version/);
 refuses('a vocabulary on a property whose datatype narrows a number', (m) => {
     const withValues = Object.keys(m.properties).find((id) => m.properties[id].vocabulary);
     m.properties[withValues].types = ['datatype:draft:levelOfDetailRange'];
@@ -236,7 +236,7 @@ refuses('a vocabulary on a property whose datatype narrows a number', (m) => {
 refuses('a class taking in Mixins, which the model does not have', (m) => {
     m.classes['mlv:c-000034'].mixins = [];
 }, /shape/);
-refuses('a Line whose root Entity has a parent', (m) => {
+refuses('a Version whose root Entity has a parent', (m) => {
     m.classes['mlv:c-000552'].is_a = 'mlv:c-000034';
 }, /root Entity/);
 refuses('a list that holds more at least than at most', (m) => {
@@ -275,7 +275,7 @@ const ASSET_NAME_FULL = ['draft:assetName', 'mlv:c-000561'];
 /** The slice with two subsets, Asset filed in one, coloured and given a merge key. */
 const presented = ((from) => {
     const copy = structuredClone(from);
-    copy.line.subsets = { Asset: { rank: 0 }, MediaCreationContext: { title: 'Media Creation Context', rank: 1 } };
+    copy.version.subsets = { Asset: { rank: 0 }, MediaCreationContext: { title: 'Media Creation Context', rank: 1 } };
     copy.classes['mlv:c-000034'].inSubset = ['Asset'];
     copy.classes['mlv:c-000034'].presentation = { color: 'purple.100' };
     copy.classes['mlv:c-000034'].json = { ...copy.classes['mlv:c-000034'].json, mergeKey: [ASSET_NAME_FULL] };
@@ -286,7 +286,7 @@ const presented = ((from) => {
     const problems = checkModel(shown).filter((f) => f.severity === 'error');
     ok('a subset, a colour and a merge key on an Entity pass the check', !problems.length, problems.map((f) => f.message).join('; '));
     const unfiled = checkModel(shown).filter((f) => f.severity === 'warning' && / is in no subset$/.test(f.message)).map((f) => f.where);
-    ok('once the Line declares subsets, a class in none is warned of, and one in a subset is not',
+    ok('once the Version declares subsets, a class in none is warned of, and one in a subset is not',
         unfiled.includes('class mlv:c-000035') && !unfiled.includes('class mlv:c-000034'));
     const orphaned = structuredClone(raw);
     orphaned.terms['draft:orphan'] = { label: 'Orphan', definition: '' };
@@ -308,7 +308,7 @@ const presented = ((from) => {
 ok('seed: a header colour is the swatch whose light fill it is, and another colour is none',
     swatchOf('#EBDEF0') === 'purple.100' && swatchOf('#2980B9') === 'blue.500' && swatchOf('#123456') === null);
 {
-    const stored = [{ kind: 'line', key: 'x', body: {} }, { kind: 'class', key: 'mlv:c-000034', body: { abstract: false, is_a: null, mixins: [], properties: [] } }];
+    const stored = [{ kind: 'version', key: 'x', body: {} }, { kind: 'class', key: 'mlv:c-000034', body: { abstract: false, is_a: null, mixins: [], properties: [] } }];
     const dropped = dropMixins(stored, (one) => ({ ...one, modified: 'now' }));
     ok('migration: an empty Mixins list is dropped from a class, and the class restamped',
         !('mixins' in dropped.records[1].body) && dropped.records[1].modified === 'now' && dropped.changed.length === 1 && dropped.records[0] === stored[0]);
@@ -318,7 +318,7 @@ ok('seed: a header colour is the swatch whose light fill it is, and another colo
     } catch (err) {
         refused = err.message;
     }
-    ok('migration: a Line with a Mixin is refused, not stripped of it', /draft:assetVersion/.test(refused ?? ''));
+    ok('migration: a Version with a Mixin is refused, not stripped of it', /draft:assetVersion/.test(refused ?? ''));
 }
 
 // ---- a Type root's own rows written in its properties object (the v3.0 bags) ----
@@ -364,9 +364,9 @@ refuses('a row in the properties object the class does not have', (m) => {
         moved.unmatched.length === 2 && moved.unmatched.every((one) => /not the same on every first-level Subclass/.test(one)));
     ok('migration: run again, it moves nothing', !bagsToRoot(moved.records, seeded, (one) => one).changed.length);
 }
-refuses('a class in a subset the Line does not declare', (m) => {
+refuses('a class in a subset the Version does not declare', (m) => {
     m.classes['mlv:c-000034'].inSubset = ['Nowhere'];
-}, /which the Line does not declare/, 'model');
+}, /which the Version does not declare/, 'model');
 refuses('a presentation on a value class', (m) => {
     m.classes['mlv:c-000020'].presentation = { color: 'grey.300' };
 }, /only an Entity has/, 'model');
@@ -400,7 +400,7 @@ ok('a symmetric edge holding one verb at both ends is one edge, not two',
 const sliceSchema = genJsonSchema(model);
 ok('an edge written in the edges object is under its verb, on the Entity holding it',
     Boolean(sliceSchema.$defs.Asset.properties.AssetStructure.properties.edges.properties.for?.properties.Asset));
-const shared = genJsonSchema(openModel({ ...raw, line: { ...raw.line, json: { ...raw.line.json, layout: { ...raw.line.json.layout, edges: '#/$defs/core/properties/edges' } } } }));
+const shared = genJsonSchema(openModel({ ...raw, version: { ...raw.version, json: { ...raw.version.json, layout: { ...raw.version.json.layout, edges: '#/$defs/core/properties/edges' } } } }));
 ok('with the layout naming one, every Entity shares one edges object',
     shared.$defs.Asset.properties.Asset.properties.edges.$ref === '#/$defs/core/properties/edges'
     && Boolean(shared.$defs.core.properties.edges.properties.for.properties.Asset));
@@ -472,7 +472,7 @@ const nodeOf = ((id) => ({
     ],
 }));
 const testStructure = { view: { id: 'view:test' }, tree: Object.keys(raw.classes).filter((id) => !raw.classes[id].is_a).map(nodeOf) };
-const { raw: seeded } = assemble(read, matchTerms(read, vocabTerms, testStructure), raw.line, 'mlv:c-000552');
+const { raw: seeded } = assemble(read, matchTerms(read, vocabTerms, testStructure), raw.version, 'mlv:c-000552');
 const seededModel = openModel(seeded);
 const seededErrors = checkModel(seededModel).filter((f) => f.severity === 'error');
 ok('the seeded model passes the model check', !seededErrors.length, seededErrors.map((f) => `${f.where}: ${f.message}`).join('\n  '));
@@ -485,7 +485,7 @@ ok('the schema generated from the seed matches the first, key by key', !roundTri
 
 const sliceOntology = genOntology(model);
 const sliceShapes = genShapes(model);
-const parsed = checkTurtle(sliceOntology, sliceShapes, raw.line.rdf.namespace);
+const parsed = checkTurtle(sliceOntology, sliceShapes, raw.version.rdf.namespace);
 ok('the ontology and shapes parse, and nothing in them dangles', parsed.problems.length === 0, parsed.problems.join('\n  '));
 ok('a Subclass is a class, and RDF declares no Type property',
     sliceOntology.includes('omc:DigitalAudio\n') && !/assetStructureType/i.test(sliceOntology));
@@ -497,14 +497,14 @@ ok('a Subclass-only property used elsewhere is a warning, not a violation',
     const shapes = genShapes(openModel(optional));
     ok('an optional list holding at least two when given is, in SHACL, none or at least two',
         shapes.includes('sh:or ( [ sh:property [ sh:path omc:hasAssetName ; sh:maxCount 0 ] ] [ sh:property [ sh:path omc:hasAssetName ; sh:minCount 2 ] ] )')
-        && !checkTurtle(genOntology(openModel(optional)), shapes, raw.line.rdf.namespace).problems.length);
+        && !checkTurtle(genOntology(openModel(optional)), shapes, raw.version.rdf.namespace).problems.length);
 }
 {
     const rdfModel = openModel(raw);
     const viewOf = ((kind, key) => SERIALIZATIONS.find((one) => one.name === 'rdf').view(rdfModel, kind, key).snippet?.text ?? '');
     ok('a class\'s RDF view is its declaration and its own shapes, picked by the record they are about',
         viewOf('class', 'mlv:c-000034').startsWith('omc:Asset\n') && viewOf('class', 'mlv:c-000034').includes('omc:AssetShape\n'));
-    ok('the Line\'s RDF view opens with the prefixes', viewOf('line', raw.line.id).startsWith('@prefix omc:'));
+    ok('the Version\'s RDF view opens with the prefixes', viewOf('version', raw.version.id).startsWith('@prefix omc:'));
 }
 ok('an edge verb is a property beneath the generic verb, inverse of the intrinsic end',
     /omc:forAsset\n[^.]*rdfs:subPropertyOf omc:for[^.]*owl:inverseOf omc:hasAssetStructure/s.test(sliceOntology));

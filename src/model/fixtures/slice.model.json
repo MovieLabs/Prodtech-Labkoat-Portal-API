@@ -1,7 +1,7 @@
 {
-  "$comment": "A test slice of the v3.0 Line: Entity, Asset, Asset Structure and Asset Function, with their property classes and vocabularies. Term ids are real where the Entity Structure view has the term; ids starting draft: stand for terms the vocabulary does not have yet.",
+  "$comment": "A test slice of the v3.0 Version: Entity, Asset, Asset Structure and Asset Function, with their property classes and vocabularies. Term ids are real where the Entity Structure view has the term; ids starting draft: stand for terms the vocabulary does not have yet.",
   "modelFormat": 1,
-  "line": {
+  "version": {
     "id": "v3.0",
     "label": "OMC v3.0",
     "forkedFrom": null,

@@ -1,5 +1,5 @@
 /**
- * A published OMC-JSON Schema read as classes and rows, the first step in seeding a Line from it.
+ * A published OMC-JSON Schema read as classes and rows, the first step in seeding a Version from it.
  *
  * Nothing here knows about terms. Each class is named as the schema names it: a definition carrying
  * an `entityType` const is an Entity of that name; any other object is a Property class, named after
@@ -187,7 +187,7 @@ export function readSchema(schema) {
      */
     function shapeOf(pointer, key, sub) {
         // A $ref to a definition that is not a class is a shared property: read the definition, and
-        // remember where it is so the Line's layout can put it back.
+        // remember where it is so the Version's layout can put it back.
         if (sub.$ref && !generated.has(sub.$ref)) {
             const target = at(sub.$ref);
             if (!target) {
@@ -301,7 +301,7 @@ export function readSchema(schema) {
         if (isObject(def)) classAt(pointer, def, name, false);
     });
 
-    // Where each class and shared property sits, for the Line's layout map.
+    // Where each class and shared property sits, for the Version's layout map.
     const layout = {
         reference,
         classes: Object.fromEntries([...classes.values()].filter((c) => !c.inline && c.kind !== 'base').map((c) => [c.name, c.pointer])),

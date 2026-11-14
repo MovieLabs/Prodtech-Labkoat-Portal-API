@@ -7,7 +7,7 @@
  * class with a Type field (its `json` block says so)
  * gets `<name>Type`, listing itself and its Subclasses, and an open `<name>Properties` holding the
  * properties only some Subclasses have; no if/then. A class is closed when its record says so. The
- * Line's layout map puts definitions at the $ref paths consumers follow.
+ * Version's layout map puts definitions at the $ref paths consumers follow.
  *
  * @module model/serializations/json/schema
  */
@@ -68,7 +68,7 @@ const place = ((root, pointer, value) => {
  */
 export function genJsonSchema(model) {
     const json = openJson(model);
-    const layout = model.raw.line.json.layout ?? {};
+    const layout = model.raw.version.json.layout ?? {};
     const classPath = ((classId) => layout.classes?.[json.className(classId)] ?? `#/$defs/${json.className(classId)}`);
     const ref = ((classId) => ({ $ref: classPath(classId) }));
     const REFERENCE = { $ref: layout.reference ?? '#/$defs/reference' };
@@ -202,7 +202,7 @@ export function genJsonSchema(model) {
             properties: entity
                 ? {
                     entityType: { title: 'Entity Type', const: json.className(classId) },
-                    schemaVersion: { title: 'Schema Version', enum: [model.raw.line.json.schemaVersion] },
+                    schemaVersion: { title: 'Schema Version', enum: [model.raw.version.json.schemaVersion] },
                     ...properties,
                     edges: layout.edges ? { $ref: layout.edges } : edgesSchema(classId),
                 }
@@ -216,13 +216,13 @@ export function genJsonSchema(model) {
 
     const schema = {
         $schema: 'https://json-schema.org/draft/2019-09/schema',
-        $id: model.raw.line.json.schemaVersion,
-        title: `OMC-JSON ${model.raw.line.label} (generated from the meta-model)`,
+        $id: model.raw.version.json.schemaVersion,
+        title: `OMC-JSON ${model.raw.version.label} (generated from the meta-model)`,
         $comment: 'GENERATED from model.json. Do not edit.',
         $defs: {},
     };
-    // A reference holds the row every Entity has that the Line's JSON settings name: in OMC, the identifier.
-    const referenceRow = json.jsonEntities().map((id) => model.allRows(id).find((row) => row.property === model.raw.line.json.referenceProperty))
+    // A reference holds the row every Entity has that the Version's JSON settings name: in OMC, the identifier.
+    const referenceRow = json.jsonEntities().map((id) => model.allRows(id).find((row) => row.property === model.raw.version.json.referenceProperty))
         .find(Boolean);
     const referenceKey = referenceRow && json.jsonKey(referenceRow.property);
     // Each definition with its path. A class the model holds at the reference's path replaces this one.
@@ -279,7 +279,7 @@ export function genJsonSchema(model) {
 export function genSubclassTable(model) {
     return {
         $comment: 'GENERATED from model.json. Do not edit.',
-        schemaVersion: model.raw.line.json.schemaVersion,
+        schemaVersion: model.raw.version.json.schemaVersion,
         roots: openJson(model).subclassTable(),
     };
 }

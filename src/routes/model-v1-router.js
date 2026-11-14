@@ -1,9 +1,9 @@
 /**
- * `/api/model/v1` — the meta-model's Lines and their records.
+ * `/api/model/v1` — the meta-model's Versions and their records.
  *
- * A record is addressed `/lines/:line/records/:kind/:key`, its kind one of `line`, `class`,
- * `property`, `vocabulary`, `datatype`, `edge` or `term` (a proposed term). A write names the version it read in
- * `If-Match` (the record's `modified`); a stale one is answered 409 with the record as it stands, a
+ * A record is addressed `/versions/:version/records/:kind/:key`, its kind one of `version`, `class`,
+ * `property`, `vocabulary`, `datatype`, `edge` or `term` (a proposed term). A write names the modified time it
+ * read in `If-Match` (the record's `modified`); a stale one is answered 409 with the record as it stands, a
  * refused one 422 with every reason. A save answers with the model-check findings it introduced and
  * resolved. Readable with a machine token, as the vocabulary is; written only by a person.
  *
@@ -28,65 +28,65 @@ router.get('/format', authenticated, (req, res) => {
     res.json(formatSchema());
 });
 
-/** The serializations a Line is written in: `[{name, label}]`. */
+/** The serializations a Version is written in: `[{name, label}]`. */
 router.get('/serializations', authenticated, (req, res) => {
     res.json(SERIALIZATIONS.map(({ name, label }) => ({ name, label })));
 });
 
-/** Every name a serialization gives a Line's classes, properties, vocabularies and values. */
-router.get('/lines/:line/serializations/:name', authenticated, async (req, res, next) => {
+/** Every name a serialization gives a Version's classes, properties, vocabularies and values. */
+router.get('/versions/:version/serializations/:name', authenticated, async (req, res, next) => {
     try {
-        res.json(await store.serialization(req.params.line, req.params.name));
+        res.json(await store.serialization(req.params.version, req.params.name));
     } catch (err) {
         writeFailed(err, res, next);
     }
 });
 
 /** One record as a serialization writes it: `{facts, derived, values?, snippet}`. */
-router.get('/lines/:line/serializations/:name/:kind/:key', authenticated, async (req, res, next) => {
+router.get('/versions/:version/serializations/:name/:kind/:key', authenticated, async (req, res, next) => {
     try {
-        res.json(await store.serialization(req.params.line, req.params.name, req.params.kind, req.params.key));
+        res.json(await store.serialization(req.params.version, req.params.name, req.params.kind, req.params.key));
     } catch (err) {
         writeFailed(err, res, next);
     }
 });
 
-/** Every Line. */
-router.get('/lines', authenticated, async (req, res, next) => {
+/** Every Version. */
+router.get('/versions', authenticated, async (req, res, next) => {
     try {
-        res.json(await store.listLines());
+        res.json(await store.listVersions());
     } catch (err) {
         next(err);
     }
 });
 
 /**
- * Create a Line: `{id, label, forkedFrom}` copies every record of a Line; `{id, label, settings}` is an
- * empty Line, `settings` being its Line record's body (its root Entity and each serialization's block).
+ * Create a Version: `{id, label, forkedFrom}` copies every record of a Version; `{id, label, settings}` is an
+ * empty Version, `settings` being its Version record's body (its root Entity and each serialization's block).
  */
-router.post('/lines', authenticated, async (req, res, next) => {
+router.post('/versions', authenticated, async (req, res, next) => {
     try {
-        res.status(201).json(await store.createLine(req.body ?? {}, await actorOf(req)));
+        res.status(201).json(await store.createVersion(req.body ?? {}, await actorOf(req)));
     } catch (err) {
         writeFailed(err, res, next);
     }
 });
 
-/** A Line's records; `?kind=class` for one kind. */
-router.get('/lines/:line/records', authenticated, async (req, res, next) => {
+/** A Version's records; `?kind=class` for one kind. */
+router.get('/versions/:version/records', authenticated, async (req, res, next) => {
     try {
-        res.json(await store.listRecords(req.params.line, typeof req.query.kind === 'string' ? req.query.kind : undefined));
+        res.json(await store.listRecords(req.params.version, typeof req.query.kind === 'string' ? req.query.kind : undefined));
     } catch (err) {
         writeFailed(err, res, next);
     }
 });
 
-/** One record, with its version as the ETag. */
-router.get('/lines/:line/records/:kind/:key', authenticated, async (req, res, next) => {
+/** One record, with its modified time as the ETag. */
+router.get('/versions/:version/records/:kind/:key', authenticated, async (req, res, next) => {
     try {
-        const found = await store.getRecord(req.params.line, req.params.kind, req.params.key);
+        const found = await store.getRecord(req.params.version, req.params.kind, req.params.key);
         if (!found) {
-            res.status(404).json({ message: `No ${req.params.kind} ${req.params.key} in Line ${req.params.line}` });
+            res.status(404).json({ message: `No ${req.params.kind} ${req.params.key} in Version ${req.params.version}` });
             return;
         }
         res.set('ETag', `"${found.modified}"`).json(found);
@@ -96,63 +96,63 @@ router.get('/lines/:line/records/:kind/:key', authenticated, async (req, res, ne
 });
 
 /** Create or replace a record; the body is the record's body. */
-router.put('/lines/:line/records/:kind/:key', authenticated, async (req, res, next) => {
+router.put('/versions/:version/records/:kind/:key', authenticated, async (req, res, next) => {
     try {
-        const { line, kind, key } = req.params;
-        res.json(await store.saveRecord(line, kind, key, req.body, await actorOf(req), basedOnOf(req)));
+        const { version, kind, key } = req.params;
+        res.json(await store.saveRecord(version, kind, key, req.body, await actorOf(req), basedOnOf(req)));
     } catch (err) {
         writeFailed(err, res, next);
     }
 });
 
-/** Delete a record; `If-Match` names the version read. A Line's own record is not deleted this way. */
-router.delete('/lines/:line/records/:kind/:key', authenticated, async (req, res, next) => {
+/** Delete a record; `If-Match` names the modified time read. A Version's own record is not deleted this way. */
+router.delete('/versions/:version/records/:kind/:key', authenticated, async (req, res, next) => {
     try {
-        const { line, kind, key } = req.params;
-        res.json(await store.deleteRecord(line, kind, key, basedOnOf(req)));
+        const { version, kind, key } = req.params;
+        res.json(await store.deleteRecord(version, kind, key, basedOnOf(req)));
     } catch (err) {
         writeFailed(err, res, next);
     }
 });
 
 /** Replace a proposed term with the vocabulary term made from it: `{from, to}`. */
-router.post('/lines/:line/reidentify', authenticated, async (req, res, next) => {
+router.post('/versions/:version/reidentify', authenticated, async (req, res, next) => {
     try {
         const { from, to } = req.body ?? {};
-        res.json(await store.reidentifyTerm(req.params.line, String(from ?? ''), String(to ?? ''), await actorOf(req)));
+        res.json(await store.reidentifyTerm(req.params.version, String(from ?? ''), String(to ?? ''), await actorOf(req)));
     } catch (err) {
         writeFailed(err, res, next);
     }
 });
 
 /** model.json, assembled now; terms the records name that nothing holds come back as `missing`. */
-router.get('/lines/:line/model', authenticated, async (req, res, next) => {
+router.get('/versions/:version/model', authenticated, async (req, res, next) => {
     try {
-        res.json(await store.modelJson(req.params.line));
+        res.json(await store.modelJson(req.params.version));
     } catch (err) {
         writeFailed(err, res, next);
     }
 });
 
-/** The Line's model check: `{findings, missing}`. */
-router.get('/lines/:line/check', authenticated, async (req, res, next) => {
+/** The Version's model check: `{findings, missing}`. */
+router.get('/versions/:version/check', authenticated, async (req, res, next) => {
     try {
-        res.json(await store.check(req.params.line));
+        res.json(await store.check(req.params.version));
     } catch (err) {
         writeFailed(err, res, next);
     }
 });
 
-/** The Line as snapshot files: `{files: {name: contents}}`, for the Portal to write into the repo. */
-router.get('/lines/:line/snapshot', authenticated, async (req, res, next) => {
+/** The Version as snapshot files: `{files: {name: contents}}`, for the Portal to write into the repo. */
+router.get('/versions/:version/snapshot', authenticated, async (req, res, next) => {
     try {
-        res.json({ files: await store.snapshot(req.params.line) });
+        res.json({ files: await store.snapshot(req.params.version) });
     } catch (err) {
         writeFailed(err, res, next);
     }
 });
 
-/** Load a Line from snapshot files: `{files}`; `?replace=true` to overwrite a Line that exists. */
+/** Load a Version from snapshot files: `{files}`; `?replace=true` to overwrite a Version that exists. */
 router.post('/snapshot', authenticated, async (req, res, next) => {
     try {
         res.json(await store.loadSnapshot(req.body?.files ?? {}, { replace: req.query.replace === 'true' }, await actorOf(req)));
@@ -161,7 +161,7 @@ router.post('/snapshot', authenticated, async (req, res, next) => {
     }
 });
 
-/** What differs from one Line to another, record by record. */
+/** What differs from one Version to another, record by record. */
 router.get('/diff/:from/:to', authenticated, async (req, res, next) => {
     try {
         res.json(await store.diff(req.params.from, req.params.to));

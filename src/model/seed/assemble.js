@@ -1,5 +1,5 @@
 /**
- * A Line's model.json assembled from a read schema and its term matches, with every decision the
+ * A Version's model.json assembled from a read schema and its term matches, with every decision the
  * assembly had to take listed for a person to settle.
  *
  * - **Terms.** A matched term keeps its id; a class, key or value with none gets a Draft term
@@ -16,7 +16,7 @@
  * - **Names.** The JSON name the schema uses for each class, key and value is compared with the one
  *   the JSON serialization derives from the model name, and the record's `json` block overrides it
  *   where they differ, which the JSON check lists.
- * - **Entities** are Subclasses of the root Entity, which the Line names. The definition every v3.0
+ * - **Entities** are Subclasses of the root Entity, which the Version names. The definition every v3.0
  *   Entity takes in by `allOf` (`baseEntity`) is the root Entity's own rows, so being an Entity is
  *   being beneath it.
  * - **Rows** say whether they are required and, for a list, its minItems and maxItems; a list of at
@@ -55,11 +55,11 @@ const nameOf = ((title, key) => (title && isWords(title) ? title : wordsOf(title
 /**
  * @param {object} read - From `readSchema`
  * @param {object} matched - From `matchTerms`
- * @param {object} line - The Line record: id, label, json.schemaVersion, rdf
+ * @param {object} version - The Version record: id, label, json.schemaVersion, rdf
  * @param {string} rootEntityId - The term of the root Entity class
  * @returns {{raw: object, decisions: Array<{kind: string, where: string, message: string}>}}
  */
-export function assemble(read, matched, line, rootEntityId) {
+export function assemble(read, matched, version, rootEntityId) {
     const { index } = matched;
     const decisions = [];
     const decide = ((kind, where, message) => decisions.push({ kind, where, message }));
@@ -354,9 +354,9 @@ export function assemble(read, matched, line, rootEntityId) {
     });
 
     const raw = {
-        $comment: `Seeded from ${line.json.schemaVersion}. Ids starting draft: are proposed terms.`,
+        $comment: `Seeded from ${version.json.schemaVersion}. Ids starting draft: are proposed terms.`,
         modelFormat: MODEL_FORMAT,
-        line: { ...line, entity: rootEntity },
+        version: { ...version, entity: rootEntity },
         terms,
         classes,
         properties,

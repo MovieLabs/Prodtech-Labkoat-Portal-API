@@ -11,7 +11,7 @@ import {
     aboutKey, declarations, ontologyParts, shapeParts,
 } from './ontology.js';
 
-/** A Line's declarations, and the Turtle of both files by the record each part is about, in file order. */
+/** A Version's declarations, and the Turtle of both files by the record each part is about, in file order. */
 const madeFor = lastMade((model) => {
     const declared = declarations(model);
     const byRecord = new Map();
@@ -43,7 +43,7 @@ export function rdfNames(model) {
 
 /**
  * @param {object} model - From `openModel`
- * @param {'line'|'class'|'property'|'vocabulary'|'datatype'} kind
+ * @param {'version'|'class'|'property'|'vocabulary'|'datatype'} kind
  * @param {string} key
  * @returns {{facts: Array<{label: string, value: string}>, derived: object, snippet: {language: string, text: string}|null}}
  */
@@ -53,8 +53,8 @@ export function rdfView(model, kind, key) {
     const found = byRecord.get(aboutKey(kind, key)) ?? [];
     const snippet = found.length ? { language: 'turtle', text: found.join('\n\n') } : null;
 
-    if (kind === 'line') {
-        return { facts: [{ label: 'Namespace', value: `omc: ${raw.line.rdf.namespace}` }], derived: {}, snippet };
+    if (kind === 'version') {
+        return { facts: [{ label: 'Namespace', value: `omc: ${raw.version.rdf.namespace}` }], derived: {}, snippet };
     }
     if (kind === 'class') {
         const c = model.cls(key);

@@ -163,7 +163,7 @@ export function jsonToRdf(model, document) {
         }
     });
     const turtle = [
-        `@prefix omc: <${raw.line.rdf.namespace}> .`,
+        `@prefix omc: <${raw.version.rdf.namespace}> .`,
         '@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .',
         '@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .',
         '',
