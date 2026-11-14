@@ -283,15 +283,14 @@ export function modelStore({ records, vocabTerms }) {
         },
 
         /**
-         * Load a Version from snapshot files. A Version that exists is replaced only when asked.
+         * What loading snapshot files would load, refused as `loadSnapshot` refuses them, with nothing
+         * written: its keys, and the shape of the model.json they make.
          *
          * @param {Object<string, string>} files
-         * @param {{replace?: boolean}} options
-         * @param {string} actor - Stamped on records the snapshot carries no stamp for
-         * @returns {Promise<{version: string, records: number, replaced: boolean, findings: Array<object>}>}
-         *   `findings` is the loaded Version's model check
+         * @returns {Promise<{version: string, list: Array<object>, findings: Array<object>}>} `findings`
+         *   is the Version's model check
          */
-        async loadSnapshot(files, { replace = false } = {}, actor) {
+        async checkSnapshot(files) {
             let list;
             try {
                 list = fromSnapshot(files);
@@ -301,9 +300,23 @@ export function modelStore({ records, vocabTerms }) {
             const version = list[0].version;
             checkKey('version', version);
             list.forEach((one) => checkKey(one.kind, one.key));
+            const { introduced } = await judge(null, list);
+            return { version, list, findings: introduced };
+        },
+
+        /**
+         * Load a Version from snapshot files. A Version that exists is replaced only when asked.
+         *
+         * @param {Object<string, string>} files
+         * @param {{replace?: boolean}} options
+         * @param {string} actor - Stamped on records the snapshot carries no stamp for
+         * @returns {Promise<{version: string, records: number, replaced: boolean, findings: Array<object>}>}
+         *   `findings` is the loaded Version's model check
+         */
+        async loadSnapshot(files, { replace = false } = {}, actor) {
+            const { version, list, findings: introduced } = await this.checkSnapshot(files);
             const exists = await records().findOne({ _id: recordId(version, 'version', version) });
             if (exists && !replace) throw new ValidationError([`Version ${version} exists; load with replace to overwrite it`]);
-            const { introduced } = await judge(null, list);
             if (exists) await records().deleteMany({ version });
             await records().insertMany(list.map((one) => (one.modified ? one : stamp(one, actor))));
             return { version, records: list.length, replaced: Boolean(exists), findings: introduced };
