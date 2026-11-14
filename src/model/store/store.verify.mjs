@@ -19,6 +19,7 @@ import {
     canonical, diffRecords, fromRecords, fromSnapshot, termIdsIn, toRecords, toSnapshot,
 } from './records.js';
 import { ConflictError, ValidationError, modelStore } from './store.js';
+import { vocabulariesIn } from './viewVocabularies.js';
 
 let checked = 0;
 
@@ -120,10 +121,22 @@ function memoryCollection() {
     };
 }
 
+// A view holding Geometry Type, as the vocabulary arranges it, and a vocabulary the slice has none of.
+const VIEW = 'omc-cv';
+const viewHolds = {
+    'mlv:c-0003f0': [{ term: 'mlv:c-0009a1', broader: null }, { term: 'mlv:c-0009a2', broader: 'mlv:c-0009a1' }],
+    'mlv:c-0009a0': [{ term: 'mlv:c-0009a3', broader: null }],
+};
+['mlv:c-0009a0', 'mlv:c-0009a1', 'mlv:c-0009a2', 'mlv:c-0009a3'].forEach((id, at) => vocab.set(id, vocabTermOf(id, { label: `View Term ${at}`, definition: '', status: 'published' })));
+
 const collection = memoryCollection();
 const store = modelStore({
     records: () => collection,
     vocabTerms: async (ids) => new Map(ids.filter((id) => vocab.has(id)).map((id) => [id, vocab.get(id)])),
+    viewVocabularies: (async (viewId) => {
+        if (viewId !== VIEW) throw new Error(`No such view: ${viewId}`);
+        return structuredClone(viewHolds);
+    }),
 });
 const version = raw.version.id;
 
@@ -215,5 +228,59 @@ ok('reidentifying a local datatype rewrites the property types naming it', Boole
 && Object.values(afterDatatype.properties).some((p) => p.types.includes(`datatype:${datatypeMade}`)));
 
 ok('a local edge is not taken for a term', !termIdsIn({ ...raw, edges: [{ ...raw.edges[0], id: 'local:eNew' }] }).has('local:eNew'));
+
+// ---- Controlled Vocabularies imported from a view ----
+
+const scheme = { id: 'mlv:c-0009b0', scheme: true, schemeId: 'S' };
+const placed = ((termId, path) => ({ termId, path }));
+const inView = vocabulariesIn({
+    view: { _id: 'v' },
+    terms: new Map(),
+    placements: [
+        placed('mlv:c-0009b1', [{ id: 'mlv:c-0009bf' }, scheme]),
+        placed('mlv:c-0009b2', [{ id: 'mlv:c-0009bf' }, scheme, { id: 'mlv:c-0009b1' }]),
+        placed('mlv:c-0009b1', [{ id: 'mlv:c-0009be' }, scheme]),
+    ],
+});
+ok('a view\'s vocabulary takes the terms under it, each broader only by a term inside it, each once',
+    JSON.stringify(inView) === '{"mlv:c-0009b0":[{"term":"mlv:c-0009b1","broader":null},{"term":"mlv:c-0009b2","broader":"mlv:c-0009b1"}]}');
+
+await store.createVersion({ id: 'cv', label: 'Imports', forkedFrom: version }, 'a');
+const viewNamed = (async (viewId) => {
+    const current = await store.getRecord('cv', 'version', 'cv');
+    return store.saveRecord('cv', 'version', 'cv', { ...current.body, vocabularyView: viewId }, 'a', current.modified);
+});
+const problemsNow = (async () => (await store.check('cv')).findings.filter((f) => f.severity === 'error' && f.layer === 'model').map((f) => `${f.where}: ${f.message}`));
+await viewNamed(VIEW);
+let imported = (await store.modelJson('cv')).raw.vocabularies;
+ok('each vocabulary the Version\'s view holds is imported, its values the view\'s', imported['mlv:c-0003f0'].imported === true
+&& imported['mlv:c-0003f0'].values.map((one) => one.term).join() === 'mlv:c-0009a1,mlv:c-0009a2' && imported['mlv:c-0003f0'].values[1].broader === 'mlv:c-0009a1'
+&& imported['mlv:c-0009a0'].imported === true && imported['mlv:c-0009a0'].strictness === 'suggested');
+ok('a vocabulary of the Version\'s own that the view holds too is listed, the view\'s values used', (await problemsNow()).some((one) => /^vocabulary mlv:c-0003f0: holds values of its own/.test(one)));
+const ownGeometry = await store.getRecord('cv', 'vocabulary', 'mlv:c-0003f0');
+await refused('a save giving an imported vocabulary values is refused', store.saveRecord('cv', 'vocabulary', 'mlv:c-0003f0', ownGeometry.body, 'a', ownGeometry.modified), ValidationError, /imported from the view omc-cv/);
+await refused('imported is never stored', store.saveRecord('cv', 'vocabulary', 'mlv:c-0009a0', { strictness: 'closed', imported: true }, 'a'), ValidationError, /never stored/);
+await store.saveRecord('cv', 'vocabulary', 'mlv:c-0003f0', { strictness: 'closed' }, 'a', ownGeometry.modified);
+imported = (await store.modelJson('cv')).raw.vocabularies;
+ok('an imported vocabulary\'s record holds its settings, and the clash goes', imported['mlv:c-0003f0'].strictness === 'closed' && imported['mlv:c-0003f0'].values.length === 2
+&& !(await problemsNow()).length);
+await store.saveRecord('cv', 'vocabulary', 'mlv:c-0009a4', { strictness: 'closed' }, 'a');
+ok('a record of settings the view does not hold is listed, and given no values', (await problemsNow()).some((one) => /^vocabulary mlv:c-0009a4: holds settings and no values, and the view omc-cv does not hold it/.test(one))
+&& (await store.modelJson('cv')).raw.vocabularies['mlv:c-0009a4'].values.length === 0);
+await store.deleteRecord('cv', 'vocabulary', 'mlv:c-0009a4', (await store.getRecord('cv', 'vocabulary', 'mlv:c-0009a4')).modified);
+await viewNamed('nowhere');
+ok('a view that cannot be read is listed', (await problemsNow()).some((one) => /^version: its vocabulary view nowhere could not be read/.test(one)));
+await viewNamed(VIEW);
+const beforeFreezing = (await store.modelJson('cv')).raw.vocabularies;
+const cvRecord = await store.getRecord('cv', 'version', 'cv');
+await store.saveRecord('cv', 'version', 'cv', { ...cvRecord.body, frozen: true }, 'a', cvRecord.modified);
+const frozenCv = await store.getRecord('cv', 'version', 'cv');
+const afterFreezing = (await store.modelJson('cv')).raw.vocabularies;
+ok('freezing a Version copies each imported vocabulary\'s values into its record and stops it naming the view',
+    frozenCv.body.frozen && !('vocabularyView' in frozenCv.body)
+    && (await store.getRecord('cv', 'vocabulary', 'mlv:c-0009a0')).body.values.length === 1
+    && (await store.getRecord('cv', 'vocabulary', 'mlv:c-0003f0')).body.strictness === 'closed');
+ok('so it holds the same values, none of them imported any more', Object.values(afterFreezing).every((one) => !one.imported)
+&& canonical(Object.fromEntries(Object.entries(beforeFreezing).map(([id, { imported: _gone, ...one }]) => [id, one]))) === canonical(afterFreezing));
 
 console.log(`model store: ${checked} checks pass`);

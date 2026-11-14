@@ -48,6 +48,11 @@
         "frozen": {
           "type": "boolean"
         },
+        "vocabularyView": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The Vocabulary Editor view this Version imports Controlled Vocabularies from: each term it places that carries an arrangement, its values that arrangement's terms. Read while the Version is edited; freezing it copies the values into its records."
+        },
         "entity": {
           "$ref": "#/$defs/termId",
           "description": "The root Entity class: every class beneath it is an Entity, with an identity of its own; every other class is a Property class, a structured value a property holds."
@@ -280,8 +285,7 @@
       "additionalProperties": {
         "type": "object",
         "required": [
-          "strictness",
-          "values"
+          "strictness"
         ],
         "additionalProperties": false,
         "properties": {
@@ -293,6 +297,7 @@
           },
           "values": {
             "type": "array",
+            "description": "Its values, in order. Assembled model.json always has them; the record of an imported vocabulary holds none, its values being the view's.",
             "items": {
               "type": "object",
               "required": [
@@ -320,6 +325,10 @@
           "deprecated": {
             "type": "boolean",
             "description": "Deprecated in this Version: still present, not to be used."
+          },
+          "imported": {
+            "const": true,
+            "description": "Set when model.json is assembled, never stored: the vocabulary is imported from the Version's view, its values read from the vocabulary and edited there."
           }
         }
       }

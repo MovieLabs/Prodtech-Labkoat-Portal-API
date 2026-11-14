@@ -86,11 +86,18 @@ const byKey = ((a, b) => Number(a.key > b.key) - Number(a.key < b.key));
  * Sections are in id order. A term the vocabulary does not hold and no `term` record holds is
  * left out and listed, so the model check reports where it is used.
  *
+ * A vocabulary the Version's view holds is imported: its values are the view's, beside whatever
+ * settings its record holds, and it is marked `imported`. What cannot be assembled as the records
+ * say is listed in `problems`: a view that could not be read, a vocabulary record holding values the
+ * view's replace, and one holding only settings that the view does not hold (given no values).
+ *
  * @param {Array<object>} records - Every record of one Version
  * @param {Map<string, object>} vocabTerms - Vocabulary terms by id; may hold more than are used
- * @returns {{raw: object, missing: string[]}}
+ * @param {{viewId?: string, vocabularies?: Object<string, Array<object>>, failed?: string}} [imported] - What the
+ *   Version's view holds, by vocabulary id, or why it could not be read
+ * @returns {{raw: object, missing: string[], problems: Array<{where: string, message: string}>}}
  */
-export function fromRecords(records, vocabTerms) {
+export function fromRecords(records, vocabTerms, imported = {}) {
     const versionRecord = records.find((one) => one.kind === 'version');
     if (!versionRecord) throw new Error('These records hold no version record');
     const sorted = [...records].sort(byKey);
@@ -107,6 +114,21 @@ export function fromRecords(records, vocabTerms) {
         edges: sorted.filter((one) => one.kind === 'edge').map((one) => ({ id: one.key, ...one.body })),
         rules: [],
     };
+    const problems = [];
+    const { viewId, vocabularies: fromView = {}, failed } = imported;
+    if (failed) problems.push({ where: 'version', message: `its vocabulary view ${viewId} could not be read: ${failed}` });
+    Object.entries(fromView).forEach(([id, values]) => {
+        const { values: own, ...settings } = raw.vocabularies[id] ?? {};
+        if (own) problems.push({ where: `vocabulary ${id}`, message: `holds values of its own, but the view ${viewId} holds it too, and the view's are used: take them out, or take it out of the view` });
+        raw.vocabularies[id] = {
+            strictness: 'suggested', ...settings, values, imported: true,
+        };
+    });
+    Object.entries(raw.vocabularies).filter(([, one]) => !one.values).forEach(([id, one]) => {
+        problems.push({ where: `vocabulary ${id}`, message: `holds settings and no values, and ${viewId ? `the view ${viewId} does not hold it` : 'the Version imports from no view'}` });
+        raw.vocabularies[id] = { ...one, values: [] };
+    });
+    raw.vocabularies = Object.fromEntries(Object.entries(raw.vocabularies).sort(([a], [b]) => (a < b ? -1 : 1)));
     const local = section('term');
     const missing = [];
     [...termIdsIn(raw)].sort().forEach((id) => {
@@ -114,20 +136,31 @@ export function fromRecords(records, vocabTerms) {
         else if (vocabTerms.has(id)) raw.terms[id] = termEntry(vocabTerms.get(id));
         else missing.push(id);
     });
-    return { raw, missing };
+    return { raw, missing, problems };
 }
 
 /**
- * model.json for each of several sets of records, the vocabulary terms they name read once.
+ * model.json for each of several sets of records, the vocabulary terms they name read once, and the
+ * Controlled Vocabularies each Version's view holds read for a Version that is not frozen.
  *
  * @param {Array<Array<object>>} lists - Each every record of one Version
  * @param {function(string[]): Promise<Map<string, object>>} vocabTerms - Vocabulary terms by id
- * @returns {Promise<Array<{raw: object, missing: string[]}>>} One for each list, in order
+ * @param {function(string): Promise<Object<string, Array<object>>>} viewVocabularies - A view's vocabularies by id
+ * @returns {Promise<Array<{raw: object, missing: string[], problems: Array<object>}>>} One for each list, in order
  */
-export async function assembleFrom(lists, vocabTerms) {
-    const named = new Set(lists.flatMap((list) => [...termIdsIn(fromRecords(list, new Map()).raw)]).filter((id) => !isLocal(id)));
+export async function assembleFrom(lists, vocabTerms, viewVocabularies) {
+    const imports = await Promise.all(lists.map(async (list) => {
+        const { frozen, vocabularyView: viewId } = list.find((one) => one.kind === 'version')?.body ?? {};
+        if (frozen || !viewId) return {};
+        try {
+            return { viewId, vocabularies: await viewVocabularies(viewId) };
+        } catch (err) {
+            return { viewId, failed: err.message };
+        }
+    }));
+    const named = new Set(lists.flatMap((list, at) => [...termIdsIn(fromRecords(list, new Map(), imports[at]).raw)]).filter((id) => !isLocal(id)));
     const terms = await vocabTerms([...named]);
-    return lists.map((list) => fromRecords(list, terms));
+    return lists.map((list, at) => fromRecords(list, terms, imports[at]));
 }
 
 /** JSON with object keys sorted, so two equal bodies give one string whatever order they were written in. */

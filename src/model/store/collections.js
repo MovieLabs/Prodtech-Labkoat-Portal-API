@@ -9,6 +9,7 @@ import { vocabDatabase } from '../../vocabulary/store/mongoConnection.js';
 import { getTerms } from '../../vocabulary/store/read.js';
 
 import { modelStore } from './store.js';
+import { viewVocabularies } from './viewVocabularies.js';
 
 const MODEL_RECORDS = 'model_records';
 
@@ -18,5 +19,5 @@ export const modelRecords = (() => vocabDatabase().collection(MODEL_RECORDS));
 /** Create the index a Version's records are read by. Idempotent, so it runs at every boot. */
 export const createModelIndexes = (() => modelRecords().createIndex({ version: 1, kind: 1 }));
 
-/** The store over Mongo and the vocabulary. */
-export const mongoModelStore = (() => modelStore({ records: modelRecords, vocabTerms: getTerms }));
+/** The store over Mongo, the vocabulary and its views. */
+export const mongoModelStore = (() => modelStore({ records: modelRecords, vocabTerms: getTerms, viewVocabularies }));

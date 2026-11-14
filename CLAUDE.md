@@ -377,6 +377,12 @@ the Version's records.
 - **Only local terms (`local:…`) are records.** Every other term comes from the vocabulary when
   model.json is assembled, so a vocabulary edit reaches every Version. `POST /versions/:version/reidentify`
   swaps a local term for a vocabulary term, in every record.
+- **A Version imports Controlled Vocabularies from the view it names** (`vocabularyView`,
+  `store/viewVocabularies.js`): each scheme the view places is one, assembled into model.json with
+  `imported: true` and its values read from the vocabulary; its record, if any, holds only settings, and
+  a save giving it values is refused. Freezing a Version copies the values into its records and drops
+  the view. A clash with a vocabulary of its own, a settings-only record the view no longer holds, and a
+  view that cannot be read come back from `store.check` as model errors.
 - **An edge is keyed by its Edge Editor record's id** (`mlv:e-…`).
 - **A save is refused only when it is stale (409), its Version is frozen, or it breaks model.json's
   shape (422)**, and the shape is checked first (`check.checkShape`). A save that breaks a model rule

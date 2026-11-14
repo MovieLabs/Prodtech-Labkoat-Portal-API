@@ -9,8 +9,13 @@
  *   check would refuse, as a rearrangement of the vocabulary does; a Build refuses them instead. A
  *   save answers with the findings it introduced and the ones it resolved.
  *
- * The collection and the vocabulary are passed in, so the store can be run against an in-memory
- * collection.
+ * - **A Version imports Controlled Vocabularies** from the view it names (`vocabularyView`), read
+ *   each time model.json is assembled while it is edited. An imported vocabulary's record holds only
+ *   its settings, so a save giving it values is refused; freezing the Version copies the view's
+ *   values into its records and stops it naming the view.
+ *
+ * The collection, the vocabulary and the views are passed in, so the store can be run against an
+ * in-memory collection.
  *
  * @module model/store/store
  */
@@ -35,9 +40,13 @@ const findingKey = ((f) => `${f.severity}|${f.where}|${f.message}`);
  * @param {function(): object} deps.records - The records collection (Mongo's interface: find,
  *   findOne, insertOne, insertMany, replaceOne, deleteOne, deleteMany)
  * @param {function(string[]): Promise<Map<string, object>>} deps.vocabTerms - Vocabulary terms by id
+ * @param {function(string): Promise<Object<string, Array<object>>>} [deps.viewVocabularies] - The Controlled
+ *   Vocabularies a view holds, by id (`viewVocabularies.js`); without it a view cannot be read
  * @returns {object} The store
  */
-export function modelStore({ records, vocabTerms }) {
+export function modelStore({
+    records, vocabTerms, viewVocabularies = (async () => { throw new Error('views are not read here'); }),
+}) {
     const stamp = ((one, actor) => ({ ...one, modified: new Date().toISOString(), modifiedBy: actor ?? 'unknown' }));
 
     /** Every record of a Version, in one read, or a refusal naming it. */
@@ -49,8 +58,8 @@ export function modelStore({ records, vocabTerms }) {
     /** The Version's own record among its records. */
     const versionOf = ((list) => list.find((one) => one.kind === 'version'));
 
-    /** model.json for each set of records, with the terms each names that nothing holds. */
-    const assembled = ((...lists) => assembleFrom(lists, vocabTerms));
+    /** model.json for each set of records, with the terms each names that nothing holds and what could not be assembled. */
+    const assembled = ((...lists) => assembleFrom(lists, vocabTerms, viewVocabularies));
 
     const findingsOf = ((raw) => checkModel(openModel(raw)));
 
@@ -80,6 +89,40 @@ export function modelStore({ records, vocabTerms }) {
     });
 
     const describe = ((kind, key) => (kind === 'version' ? `Version ${key}` : `${kind} ${key}`));
+
+    /** Write records as a change produced them, each only as it was read; one changed since is refused as stale. */
+    const writeChanged = (async (changed) => {
+        for (const { was, now } of changed) {
+            if (was) {
+                const written = await records().replaceOne({ _id: was._id, modified: was.modified }, now);
+                if (!written.matchedCount) await refuseStale(was._id, describe(was.kind, was.key));
+            } else {
+                await records().insertOne(now);
+            }
+        }
+    });
+
+    /**
+     * Freeze a Version that imports from a view: each imported vocabulary's values, as the view now
+     * gives them, go into its record beside its settings, and the Version stops naming the view, so
+     * nothing it holds changes when the vocabulary does.
+     */
+    const freeze = (async (before, raw, body, actor, expected) => {
+        const versionRecord = versionOf(before);
+        if (versionRecord.modified !== expected) await refuseStale(versionRecord._id, describe('version', versionRecord.key));
+        const { vocabularyView: _view, ...frozen } = body;
+        const version = versionRecord.key;
+        const copies = Object.entries(raw.vocabularies).filter(([, one]) => one.imported).map(([id, { imported: _imported, ...one }]) => ({
+            was: before.find((rec) => rec._id === recordId(version, 'vocabulary', id)) ?? null,
+            now: stamp(record(version, 'vocabulary', id, one), actor),
+        }));
+        const next = stamp(record(version, 'version', version, frozen), actor);
+        const changed = [{ was: versionRecord, now: next }, ...copies];
+        const replaced = new Set(changed.map(({ now }) => now._id));
+        const verdict = await judge(before, [...before.filter((one) => !replaced.has(one._id)), ...changed.map(({ now }) => now)]);
+        await writeChanged(changed);
+        return { record: next, ...verdict };
+    });
 
     /** Refuse a key the kind cannot hold. */
     const checkKey = ((kind, key) => {
@@ -165,6 +208,14 @@ export function modelStore({ records, vocabTerms }) {
             if (was && was.modified !== expected) await refuseStale(id, describe(kind, key));
             if (!was && expected) throw new ValidationError([`No such ${describe(kind, key)}`]);
 
+            if (kind === 'vocabulary' && 'imported' in body) throw new ValidationError(['imported is set when model.json is assembled, never stored']);
+            const freezing = kind === 'version' && body.frozen && !versionRecord.body.frozen;
+            const [current] = (kind === 'vocabulary' && body.values) || freezing ? await assembled(before) : [];
+            if (kind === 'vocabulary' && body.values && current.raw.vocabularies[key]?.imported) {
+                throw new ValidationError([`${describe(kind, key)} is imported from the view ${versionRecord.body.vocabularyView}: its values are edited in the Vocabulary Editor`]);
+            }
+            if (freezing && versionRecord.body.vocabularyView) return freeze(before, current.raw, body, actor, expected);
+
             const next = stamp(record(version, kind, key, body), actor);
             const verdict = await judge(before, [...before.filter((one) => one._id !== id), next]);
             if (was) {
@@ -245,7 +296,7 @@ export function modelStore({ records, vocabTerms }) {
          * model.json for a Version, with the terms it names that neither the vocabulary nor a local term holds.
          *
          * @param {string} version
-         * @returns {Promise<{raw: object, missing: string[]}>}
+         * @returns {Promise<{raw: object, missing: string[], problems: Array<{where: string, message: string}>}>}
          */
         async modelJson(version) {
             const [one] = await assembled(await needRecords(version));
@@ -273,8 +324,8 @@ export function modelStore({ records, vocabTerms }) {
 
         /** A Version's model check. */
         async check(version) {
-            const { raw, missing } = await this.modelJson(version);
-            return { findings: findingsOf(raw), missing };
+            const { raw, missing, problems } = await this.modelJson(version);
+            return { findings: [...problems.map((one) => ({ severity: 'error', layer: 'model', ...one })), ...findingsOf(raw)], missing };
         },
 
         /** A Version as snapshot files. */
