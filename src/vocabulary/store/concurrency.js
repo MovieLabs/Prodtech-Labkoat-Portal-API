@@ -9,6 +9,7 @@
  */
 
 import { vocabCollection } from './collections.js';
+import { recordHistory } from './history.js';
 
 /**
  * Raised when a write is refused. Carries the reasons so a caller can show all of them at once
@@ -102,6 +103,8 @@ export async function refuseAsStale(store, id, what) {
  * A document carrying no `modified` — a seed nobody has edited — writes unconditionally rather than
  * never, so this cannot brick anything the stamp has not reached yet.
  *
+ * A term, view or controlled set replaced here has the change kept in term history.
+ *
  * @param {string} store
  * @param {object} was - The document as read, for its `_id` and `modified`
  * @param {object} next
@@ -111,4 +114,5 @@ export async function refuseAsStale(store, id, what) {
 export async function replaceUnchanged(store, was, next, what) {
     const written = await vocabCollection(store).replaceOne(basedOn(was._id, was.modified), next);
     if (!written.matchedCount) await refuseAsStale(store, was._id, what);
+    await recordHistory(store, was, next);
 }

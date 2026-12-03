@@ -23,6 +23,7 @@ import { generate, generatorDescriptors, isGenerator } from '../vocabulary/gener
 import { describeProblems } from '../vocabulary/problems.js';
 import { childrenByPlacement, placementKey, resolveView } from '../vocabulary/resolve.js';
 import { hasDefinition, termSnippet } from '../vocabulary/snippet.js';
+import { historyOf } from '../vocabulary/store/history.js';
 import {
     allTerms,
     getTerm,
@@ -269,6 +270,18 @@ router.get('/collections/:id', authenticated, async (req, res, next) => {
 router.get('/terms/:id/usage', authenticated, async (req, res, next) => {
     try {
         res.json(await termUsage(req.params.id));
+    } catch (err) {
+        next(err);
+    }
+});
+
+/**
+ * A term, view or controlled set's history, newest first: each entry has when, who, the fields that
+ * changed, and the record before and after. Read-only.
+ */
+router.get('/history/:id', authenticated, async (req, res, next) => {
+    try {
+        res.json(await historyOf(req.params.id));
     } catch (err) {
         next(err);
     }
@@ -610,7 +623,7 @@ router.delete('/views/:id/export/:format', authenticated, async (req, res, next)
 /** Delete a view. The collection it publishes, and everything in it, are untouched. */
 router.delete('/views/:id', authenticated, async (req, res, next) => {
     try {
-        res.json(await deleteView(req.params.id));
+        res.json(await deleteView(req.params.id, await actorOf(req)));
     } catch (err) {
         writeFailed(err, res, next);
     }

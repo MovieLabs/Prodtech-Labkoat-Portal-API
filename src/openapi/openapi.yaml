@@ -791,6 +791,34 @@ paths:
                 '401':
                     $ref: '#/components/responses/Unauthorized'
 
+    /api/vocab/v1/history/{id}:
+        get:
+            tags: [Terms]
+            summary: A record's history
+            description: |
+                Every earlier state of a term, view or controlled set, newest first, up to 200
+                entries. Each entry says when, who, which top-level fields changed, and holds the
+                record before and after the change. Writes made by one action share a `batch` id.
+            parameters:
+                - name: id
+                  in: path
+                  required: true
+                  description: The term, view or controlled set identifier
+                  schema:
+                      type: string
+                  example: mlv:c-000034
+            responses:
+                '200':
+                    description: The history, newest first
+                    content:
+                        application/json:
+                            schema:
+                                type: array
+                                items:
+                                    $ref: '#/components/schemas/HistoryEntry'
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+
     # ============================================================
     # Arrangements
     # ============================================================
@@ -2069,6 +2097,40 @@ components:
                     enum: [Structure, Labels, Notes, Examples, Tags]
                 multi:
                     type: boolean
+
+        HistoryEntry:
+            type: object
+            required: [recordId, kind, op, at, actor, changed]
+            properties:
+                recordId:
+                    type: string
+                kind:
+                    type: string
+                    enum: [term, view, facet]
+                op:
+                    type: string
+                    enum: [create, update, delete]
+                at:
+                    type: string
+                    format: date-time
+                actor:
+                    type: string
+                changed:
+                    type: array
+                    description: Top-level fields that differ, ignoring `modified` and `modifiedBy`
+                    items:
+                        type: string
+                before:
+                    type: object
+                    nullable: true
+                    description: The record before the change; null when it was created
+                after:
+                    type: object
+                    nullable: true
+                    description: The record after the change; null when it was deleted
+                batch:
+                    type: string
+                    description: Shared by every entry one action wrote
 
         Usage:
             type: object

@@ -49,6 +49,12 @@ export const VOCAB_EDGE_PREDICATES = 'vocab_edge_predicates';
 /** Settings a tool keeps about how it reads the vocabulary, one document per tool. */
 export const VOCAB_SETTINGS = 'vocab_settings';
 
+/**
+ * Term history: each earlier state of a term, view or controlled set, one document per change.
+ * Written only by `history.js`.
+ */
+export const VOCAB_HISTORY = 'vocab_history';
+
 /** Every collection this subsystem owns, for setup and for teardown in tests. */
 export const ALL_VOCAB_COLLECTIONS = [
     VOCAB_TERMS,
@@ -58,6 +64,7 @@ export const ALL_VOCAB_COLLECTIONS = [
     VOCAB_EDGES,
     VOCAB_EDGE_PREDICATES,
     VOCAB_SETTINGS,
+    VOCAB_HISTORY,
 ];
 
 /** A handle for one of our collections. */
@@ -89,6 +96,10 @@ export async function createVocabIndexes() {
         vocabCollection(VOCAB_VIEWS).createIndex({ 'member.term': 1 }),
 
         vocabCollection(VOCAB_FACETS).createIndex({ appliesTo: 1 }),
+
+        // A record's history, newest first, read whenever a term is opened in the editor.
+        vocabCollection(VOCAB_HISTORY).createIndex({ recordId: 1, at: -1 }),
+        vocabCollection(VOCAB_HISTORY).createIndex({ batch: 1 }, { sparse: true }),
 
         // "Which edges touch this class" is asked for every class placed on the canvas, and before a
         // term is deleted in the vocabulary editor.

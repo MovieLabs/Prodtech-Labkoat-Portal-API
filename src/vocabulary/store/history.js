@@ -1,0 +1,146 @@
+/**
+ * Term history: every earlier state of a term, view or controlled set, with who changed it and when.
+ *
+ * Every write in `write.js` that changes one of those records passes the record as it was and as it
+ * now is to `recordHistory`, which keeps both in `vocab_history`. The database otherwise overwrites
+ * in place, so this is the only copy of a definition once it has been replaced. It covers the time
+ * between Snapshots (ADR-0001); it is not a replacement for them.
+ *
+ * Entries are written after the main write has succeeded, so a refused write leaves none. A failure
+ * to write an entry is logged and does not undo the change, which has already happened.
+ *
+ * Writes made by one action (a delete that also clears placements, a move across two containers, a
+ * bulk change) share a `batch` id, set by running the action inside `inBatch`.
+ *
+ * @module vocabulary/store/history
+ */
+
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
+
+import {
+    VOCAB_FACETS, VOCAB_HISTORY, VOCAB_TERMS, VOCAB_VIEWS, vocabCollection,
+} from './collections.js';
+
+/** What a history entry calls each kind of record. */
+const KIND_OF = new Map([
+    [VOCAB_TERMS, 'term'],
+    [VOCAB_VIEWS, 'view'],
+    [VOCAB_FACETS, 'facet'],
+]);
+
+/** Fields every write changes, which say nothing about what was edited. */
+const STAMPS = new Set(['_id', 'modified', 'modifiedBy']);
+
+const batches = new AsyncLocalStorage();
+
+/**
+ * Run an action so every history entry its writes make shares one batch id.
+ *
+ * A nested call joins the batch already open rather than starting another.
+ *
+ * @template T
+ * @param {function(): Promise<T>} action
+ * @returns {Promise<T>}
+ */
+export function inBatch(action) {
+    if (batches.getStore()) return action();
+    return batches.run(randomUUID(), action);
+}
+
+/**
+ * The top-level fields that differ between two states of a record, stamps aside.
+ *
+ * @param {object|null} before
+ * @param {object|null} after
+ * @returns {string[]}
+ */
+export function changedFields(before, after) {
+    const keys = new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]);
+    return [...keys]
+        .filter((key) => !STAMPS.has(key))
+        .filter((key) => JSON.stringify(before?.[key]) !== JSON.stringify(after?.[key]))
+        .sort();
+}
+
+/**
+ * Keep one change to a record.
+ *
+ * A write that changed nothing but its stamps leaves no entry.
+ *
+ * @param {string} store - The collection the record lives in
+ * @param {object|null} before - Null for a record just created
+ * @param {object|null} after - Null for a record just deleted
+ * @param {string} [actor]
+ * @returns {Promise<void>}
+ */
+export async function recordHistory(store, before, after, actor) {
+    const kind = KIND_OF.get(store);
+    if (!kind) return;
+
+    const changed = changedFields(before, after);
+    if (!changed.length) return;
+
+    const entry = {
+        recordId: (after ?? before)._id,
+        kind,
+        op: (!before && 'create') || (!after && 'delete') || 'update',
+        at: after?.modified ?? new Date().toISOString(),
+        actor: after?.modifiedBy ?? actor ?? 'unknown',
+        changed,
+        before,
+        after,
+    };
+    const batch = batches.getStore();
+    if (batch) entry.batch = batch;
+
+    try {
+        await vocabCollection(VOCAB_HISTORY).insertOne(entry);
+    } catch (err) {
+        console.error(`History not kept for ${entry.recordId}:`, err);
+    }
+}
+
+/**
+ * Run a write that may change several records, keeping each one's change.
+ *
+ * Reads what `filter` matches before the write and the same records, by id, after it, so it suits
+ * an `updateMany` whose filter no longer matches once applied.
+ *
+ * @template T
+ * @param {string} store
+ * @param {object} filter - Selects every record the write may change
+ * @param {string} [actor]
+ * @param {function(): Promise<T>} write
+ * @returns {Promise<T>}
+ */
+export async function withHistory(store, filter, actor, write) {
+    const before = await vocabCollection(store).find(filter).toArray();
+    const result = await write();
+    if (!before.length) return result;
+
+    const after = await vocabCollection(store)
+        .find({ _id: { $in: before.map((doc) => doc._id) } })
+        .toArray();
+    const now = new Map(after.map((doc) => [doc._id, doc]));
+    for (const was of before) {
+        await recordHistory(store, was, now.get(was._id) ?? null, actor);
+    }
+    return result;
+}
+
+/**
+ * A record's history, newest first.
+ *
+ * @param {string} recordId
+ * @param {object} [options]
+ * @param {number} [options.limit=200]
+ * @returns {Promise<Array<object>>}
+ */
+export async function historyOf(recordId, { limit = 200 } = {}) {
+    return vocabCollection(VOCAB_HISTORY)
+        .find({ recordId })
+        .sort({ at: -1, _id: -1 })
+        .limit(limit)
+        .toArray();
+}

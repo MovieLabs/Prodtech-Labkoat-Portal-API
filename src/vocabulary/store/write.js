@@ -36,6 +36,7 @@ import {
     stampFields,
     stamped,
 } from './concurrency.js';
+import { inBatch, recordHistory, withHistory } from './history.js';
 import {
     ARRANGEMENT_NONE, arrangementContainer, mintTermIds, nextForkId, readArrangementContainer, viewId as viewId_,
 } from './ids.js';
@@ -95,6 +96,9 @@ export async function createTerms(terms, actor) {
     const warnings = await duplicateLabelWarnings(prepared);
 
     await vocabCollection(VOCAB_TERMS).insertMany(prepared);
+    await inBatch(async () => {
+        for (const term of prepared) await recordHistory(VOCAB_TERMS, null, term, actor);
+    });
     return { terms: prepared, warnings };
 }
 
@@ -176,11 +180,12 @@ export async function replaceTerm(id, term, actor, expected) {
     // next run; once a person has changed it, it is theirs.
     // Filtered again once merged, for a caller that sent no `tag` and so keeps the stored one.
     const { migrated: _migrated, ...keep } = existing;
-    const written = await vocabCollection(VOCAB_TERMS)
-        .replaceOne(basedOn(id, expected), withKnownTags({ ...keep, ...prepared }, 'tag', knownTags));
+    const stored = withKnownTags({ ...keep, ...prepared }, 'tag', knownTags);
+    const written = await vocabCollection(VOCAB_TERMS).replaceOne(basedOn(id, expected), stored);
     // Nothing matched, and the `findOne` above proved it exists — so it exists with a different
     // `modified`, which is somebody else's write landing between that read and this one.
     if (!written.matchedCount) await refuseAsStale(VOCAB_TERMS, id, 'term');
+    await recordHistory(VOCAB_TERMS, existing, stored, actor);
     return { term: prepared, warnings };
 }
 
@@ -196,7 +201,11 @@ export async function replaceTerm(id, term, actor, expected) {
  * @returns {Promise<{deleted: boolean, warnings: string[], removedFrom: string[]}>}
  * @throws {ValidationError} When the term is in use and `force` is not set
  */
-export async function deleteTerm(id, force = false, actor) {
+export function deleteTerm(id, force = false, actor) {
+    return inBatch(() => deleteTermWrites(id, force, actor));
+}
+
+async function deleteTermWrites(id, force, actor) {
     const usage = await termUsage(id);
     const check = checkTermDeletion(usage);
 
@@ -214,20 +223,21 @@ export async function deleteTerm(id, force = false, actor) {
         if (!ids.length) return;
         // Stamped as well as pulled: these are somebody else's containers, and a container that
         // lost a row has changed, whoever asked for it.
-        await vocabCollection(store).updateMany(
+        await withHistory(store, { _id: { $in: ids } }, actor, () => vocabCollection(store).updateMany(
             { _id: { $in: ids } },
             { $pull: { member: { term: id } }, $set: stampFields(actor) },
-        );
+        ));
         // **Both places a row can sit.** A term's forks hold members too, and a row left inside one
         // names a term that no longer exists — the same hole this whole step exists to prevent, in
         // the one container a `member` pull does not reach. A separate update, and only on
         // documents carrying `fork`: `$[]` is refused outright on a document without the array,
         // which is most terms.
         if (store === VOCAB_TERMS) {
-            await vocabCollection(store).updateMany(
-                { _id: { $in: ids }, fork: { $type: 'array' } },
+            const withForks = { _id: { $in: ids }, fork: { $type: 'array' } };
+            await withHistory(store, withForks, actor, () => vocabCollection(store).updateMany(
+                withForks,
                 { $pull: { 'fork.$[].member': { term: id } } },
-            );
+            ));
         }
         // A member whose parent was one of the removed rows is now orphaned. Re-parenting them is
         // the same promotion the resolver does for a filtered term, and keeps the document valid
@@ -237,7 +247,9 @@ export async function deleteTerm(id, force = false, actor) {
 
     const removedFrom = [...fromTerms, ...fromViews];
 
+    const was = await vocabCollection(VOCAB_TERMS).findOne({ _id: id });
     const outcome = await vocabCollection(VOCAB_TERMS).deleteOne({ _id: id });
+    if (outcome.deletedCount && was) await recordHistory(VOCAB_TERMS, was, null, actor);
     return { deleted: outcome.deletedCount > 0, warnings: check.warnings, removedFrom };
 }
 
@@ -276,6 +288,7 @@ async function repairParents(store, id, actor) {
     if (member) set.member = member;
     if (forkChanged) set.fork = forks;
     await vocabCollection(store).updateOne({ _id: id }, { $set: { ...set, ...stampFields(actor) } });
+    await recordHistory(store, container, { ...container, ...set, ...stampFields(actor) }, actor);
 }
 
 // ---------------------------------------------------------------------------
@@ -451,7 +464,11 @@ function insertUnder(members, rows, parentMid) {
  *   fork: object|null}>}
  * @throws {ValidationError}
  */
-export async function arrangeSubtree(containerId, mid, actor, { name = null } = {}) {
+export function arrangeSubtree(containerId, mid, actor, options = {}) {
+    return inBatch(() => arrangeSubtreeWrites(containerId, mid, actor, options));
+}
+
+async function arrangeSubtreeWrites(containerId, mid, actor, { name = null }) {
     const container = await containerOf(containerId);
     if (!container) throw new ValidationError([`No such container: ${containerId}`]);
 
@@ -540,7 +557,11 @@ export async function arrangeSubtree(containerId, mid, actor, { name = null } = 
  *   warnings: string[]}>}
  * @throws {ValidationError}
  */
-export async function unarrangeSubtree(containerId, mid, actor, force = false) {
+export function unarrangeSubtree(containerId, mid, actor, force = false) {
+    return inBatch(() => unarrangeSubtreeWrites(containerId, mid, actor, force));
+}
+
+async function unarrangeSubtreeWrites(containerId, mid, actor, force) {
     const container = await containerOf(containerId);
     if (!container) throw new ValidationError([`No such container: ${containerId}`]);
 
@@ -628,7 +649,11 @@ export async function unarrangeSubtree(containerId, mid, actor, force = false) {
  * @returns {Promise<{moved: number, repointed: number, mid: string}>}
  * @throws {ValidationError}
  */
-export async function movePlacement({ fromId, mid, toId, toParent = null }, actor) {
+export function movePlacement(params, actor) {
+    return inBatch(() => movePlacementWrites(params, actor));
+}
+
+async function movePlacementWrites({ fromId, mid, toId, toParent = null }, actor) {
     const from = await containerOf(fromId);
     if (!from) throw new ValidationError([`No such container: ${fromId}`]);
     const to = fromId === toId ? from : await containerOf(toId);
@@ -750,8 +775,10 @@ async function repointArrange(fromId, toId, mids, rename = new Map(), actor) {
         if (view.arrange.hide) arrange.hide = view.arrange.hide.map(swap);
         if (view.arrange.dotFrom) arrange.dotFrom = view.arrange.dotFrom.map(swap);
         if (JSON.stringify(arrange) === JSON.stringify(view.arrange)) return 0;
+        const stamps = stampFields(actor);
         await vocabCollection(VOCAB_VIEWS)
-            .updateOne({ _id: view._id }, { $set: { arrange, ...stampFields(actor) } });
+            .updateOne({ _id: view._id }, { $set: { arrange, ...stamps } });
+        await recordHistory(VOCAB_VIEWS, view, { ...view, arrange, ...stamps }, actor);
         return 1;
     }));
 
@@ -886,7 +913,11 @@ export async function renameArrangement(termId, forkId, name, actor) {
  * @returns {Promise<{term: object, placements: number}>}
  * @throws {ValidationError}
  */
-export async function deleteFork(termId, forkId, force = false, actor) {
+export function deleteFork(termId, forkId, force = false, actor) {
+    return inBatch(() => deleteForkWrites(termId, forkId, force, actor));
+}
+
+async function deleteForkWrites(termId, forkId, force, actor) {
     const term = await vocabCollection(VOCAB_TERMS).findOne({ _id: termId });
     if (!term) throw new ValidationError([`No such term: ${termId}`]);
     if (!(term.fork ?? []).some((fork) => fork.id === forkId)) {
@@ -920,21 +951,20 @@ export async function deleteFork(termId, forkId, force = false, actor) {
             ? { $set: { [`${path}.arrangement`]: ARRANGEMENT_NONE, ...stampFields(actor) } }
             : { $unset: { [`${path}.arrangement`]: '' }, $set: stampFields(actor) }));
         const rowFilter = { 'row.term': termId, 'row.arrangement': forkId };
-        await Promise.all([
-            vocabCollection(VOCAB_VIEWS).updateMany(
-                { member: brings }, repoint('member.$[row]'), { arrayFilters: [rowFilter] },
-            ),
-            vocabCollection(VOCAB_TERMS).updateMany(
-                { member: brings }, repoint('member.$[row]'), { arrayFilters: [rowFilter] },
-            ),
-            // Only the forks holding such a row are addressed, so a fork with no `member` array is
-            // never walked into.
-            vocabCollection(VOCAB_TERMS).updateMany(
-                { fork: { $elemMatch: { member: brings } } },
-                repoint('fork.$[holder].member.$[row]'),
-                { arrayFilters: [{ 'holder.member': { $elemMatch: row } }, rowFilter] },
-            ),
-        ]);
+        // In turn rather than together: the two term updates can reach the same document, and each
+        // keeps history from what it read before writing.
+        await withHistory(VOCAB_VIEWS, { member: brings }, actor, () => vocabCollection(VOCAB_VIEWS)
+            .updateMany({ member: brings }, repoint('member.$[row]'), { arrayFilters: [rowFilter] }));
+        await withHistory(VOCAB_TERMS, { member: brings }, actor, () => vocabCollection(VOCAB_TERMS)
+            .updateMany({ member: brings }, repoint('member.$[row]'), { arrayFilters: [rowFilter] }));
+        // Only the forks holding such a row are addressed, so a fork with no `member` array is
+        // never walked into.
+        const inForks = { fork: { $elemMatch: { member: brings } } };
+        await withHistory(VOCAB_TERMS, inForks, actor, () => vocabCollection(VOCAB_TERMS).updateMany(
+            inForks,
+            repoint('fork.$[holder].member.$[row]'),
+            { arrayFilters: [{ 'holder.member': { $elemMatch: row } }, rowFilter] },
+        ));
     }
     return { term: next, placements };
 }
@@ -1003,10 +1033,12 @@ export async function saveView(id, view, actor, expected) {
     // **Upsert only where there is no expectation.** A conditional filter *plus* upsert inserts a
     // second document when the filter misses, which is the one outcome worse than the overwrite this
     // is here to prevent. With an expectation the write must match an existing document or fail.
+    const was = await vocabCollection(VOCAB_VIEWS).findOne({ _id: id });
     const written = expected
         ? await vocabCollection(VOCAB_VIEWS).replaceOne(basedOn(id, expected), prepared)
         : await vocabCollection(VOCAB_VIEWS).replaceOne({ _id: id }, prepared, { upsert: true });
     if (expected && !written.matchedCount) await refuseAsStale(VOCAB_VIEWS, id, 'view');
+    await recordHistory(VOCAB_VIEWS, was, prepared, actor);
     return prepared;
 }
 
@@ -1025,10 +1057,11 @@ export async function saveView(id, view, actor, expected) {
  * @param {string} id
  * @returns {Promise<{deleted: boolean, root: string|null}>}
  */
-export async function deleteView(id) {
+export async function deleteView(id, actor) {
     const view = await vocabCollection(VOCAB_VIEWS).findOne({ _id: id });
     if (!view) return { deleted: false, root: null };
     const outcome = await vocabCollection(VOCAB_VIEWS).deleteOne({ _id: id });
+    if (outcome.deletedCount) await recordHistory(VOCAB_VIEWS, view, null, actor);
     return { deleted: outcome.deletedCount > 0, attached: (view.member ?? []).length };
 }
 
@@ -1108,6 +1141,7 @@ export async function saveFacet(id, facet, actor, force = false, expected) {
         ? await vocabCollection(VOCAB_FACETS).replaceOne(basedOn(id, expected), prepared)
         : await vocabCollection(VOCAB_FACETS).replaceOne({ _id: id }, prepared, { upsert: true });
     if (expected && !written.matchedCount) await refuseAsStale(VOCAB_FACETS, id, 'controlled set');
+    await recordHistory(VOCAB_FACETS, previous, prepared, actor);
     return { facet: prepared, warnings };
 }
 
@@ -1146,7 +1180,7 @@ export async function saveExportProfile(id, format, profile, actor) {
         },
     );
 
-    return vocabCollection(VOCAB_VIEWS).findOne({ _id: id });
+    return storedWithHistory(view, actor);
 }
 
 /**
@@ -1191,7 +1225,7 @@ export async function saveTableConfig(id, config, actor) {
         },
     );
 
-    return vocabCollection(VOCAB_VIEWS).findOne({ _id: id });
+    return storedWithHistory(view, actor);
 }
 
 /**
@@ -1215,7 +1249,7 @@ export async function deleteTableConfig(id, actor) {
         },
     );
 
-    return vocabCollection(VOCAB_VIEWS).findOne({ _id: id });
+    return storedWithHistory(view, actor);
 }
 
 export async function deleteExportProfile(id, format, actor) {
@@ -1237,5 +1271,18 @@ export async function deleteExportProfile(id, format, actor) {
         },
     );
 
-    return vocabCollection(VOCAB_VIEWS).findOne({ _id: id });
+    return storedWithHistory(view, actor);
+}
+
+/**
+ * A view as stored after a partial update, with the change kept in term history.
+ *
+ * @param {object} was - The view as read before the update
+ * @param {string} [actor]
+ * @returns {Promise<object>}
+ */
+async function storedWithHistory(was, actor) {
+    const now = await vocabCollection(VOCAB_VIEWS).findOne({ _id: was._id });
+    await recordHistory(VOCAB_VIEWS, was, now, actor);
+    return now;
 }
