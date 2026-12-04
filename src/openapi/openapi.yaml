@@ -819,6 +819,133 @@ paths:
                 '401':
                     $ref: '#/components/responses/Unauthorized'
 
+    /api/vocab/v1/similar:
+        get:
+            tags: [Terms]
+            summary: Terms whose names are close to these
+            description: |
+                Compared across every term's preferred and alternate labels: case-insensitive, camelCase
+                read as words, a trailing "Entity" and plural endings ignored, and names of 6 or more
+                characters matching within 2 edits. Closest kind of match first.
+            parameters:
+                - name: label
+                  in: query
+                  required: true
+                  description: A name to compare; repeat for several
+                  schema:
+                      type: array
+                      items:
+                          type: string
+                  style: form
+                  explode: true
+                - name: self
+                  in: query
+                  required: false
+                  description: The term being named, left out along with any term it is recorded as distinctFrom
+                  schema:
+                      type: string
+            responses:
+                '200':
+                    description: The matching terms
+                    content:
+                        application/json:
+                            schema:
+                                type: array
+                                items:
+                                    type: object
+                                    properties:
+                                        id:
+                                            type: string
+                                        label:
+                                            type: string
+                                            description: The other term's name that matched
+                                        name:
+                                            type: string
+                                            description: The name it was compared with
+                                        how:
+                                            type: string
+                                            enum: [same, variant, close]
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+
+    /api/vocab/v1/duplicates:
+        get:
+            tags: [Terms]
+            summary: Every pair of terms whose names match
+            description: Matched as `/similar` matches, leaving out pairs recorded as distinctFrom.
+            responses:
+                '200':
+                    description: The pairs, closest kind of match first
+                    content:
+                        application/json:
+                            schema:
+                                type: array
+                                items:
+                                    type: object
+                                    properties:
+                                        a:
+                                            type: string
+                                        b:
+                                            type: string
+                                        aLabel:
+                                            type: string
+                                        bLabel:
+                                            type: string
+                                        how:
+                                            type: string
+                                            enum: [same, variant, close]
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+
+    /api/vocab/v1/terms/{id}/merge:
+        post:
+            tags: [Terms]
+            summary: Merge this term into another
+            description: |
+                This term is deprecated and links `replacedBy` to `into`. With `copyLabels` (the
+                default) its names become alternate labels of `into`. Both writes share one history
+                batch; each is refused if that term changed since it was read. Placements are left as
+                they are.
+            parameters:
+                - name: id
+                  in: path
+                  required: true
+                  description: The term that goes
+                  schema:
+                      type: string
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [into]
+                            properties:
+                                into:
+                                    type: string
+                                    description: The term that stays
+                                copyLabels:
+                                    type: boolean
+                                    default: true
+            responses:
+                '200':
+                    description: Both terms as written
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    from:
+                                        $ref: '#/components/schemas/Term'
+                                    into:
+                                        $ref: '#/components/schemas/Term'
+                '400':
+                    description: Refused
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '409':
+                    description: One of the terms changed since it was read
+
     /api/vocab/v1/dictionaries/missing:
         get:
             tags: [Terms]

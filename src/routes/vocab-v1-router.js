@@ -22,6 +22,7 @@ import { fieldCatalogue } from '../vocabulary/fields.js';
 import { generate, generatorDescriptors, isGenerator } from '../vocabulary/generators/index.js';
 import { describeProblems } from '../vocabulary/problems.js';
 import { childrenByPlacement, placementKey, resolveView } from '../vocabulary/resolve.js';
+import { duplicatePairs, similarTo } from '../vocabulary/similar.js';
 import { hasDefinition, termSnippet } from '../vocabulary/snippet.js';
 import { bulkUpdate } from '../vocabulary/store/bulk.js';
 import { historyOf } from '../vocabulary/store/history.js';
@@ -47,6 +48,7 @@ import {
     createTerms,
     movePlacement,
     deleteTerm,
+    mergeTerms,
     replaceTerm,
     renameArrangement,
     unarrangeSubtree,
@@ -286,6 +288,47 @@ router.get('/history/:id', authenticated, async (req, res, next) => {
         res.json(await historyOf(req.params.id));
     } catch (err) {
         next(err);
+    }
+});
+
+/**
+ * Terms whose names are close to these: `?label=` once per name, and `?self=` for the term being
+ * named, left out along with any it is recorded as distinct from. Compared across every term.
+ */
+router.get('/similar', authenticated, async (req, res, next) => {
+    try {
+        const names = [req.query.label ?? []].flat().map(String).filter((name) => name.trim());
+        if (!names.length) {
+            res.json([]);
+            return;
+        }
+        const terms = await allTerms();
+        const self = req.query.self ? terms.find((term) => term._id === req.query.self) ?? null : null;
+        res.json(similarTo(names, terms, { self }));
+    } catch (err) {
+        next(err);
+    }
+});
+
+/** Every pair of terms whose names match, leaving out pairs recorded as distinct. */
+router.get('/duplicates', authenticated, async (req, res, next) => {
+    try {
+        res.json(duplicatePairs(await allTerms()));
+    } catch (err) {
+        next(err);
+    }
+});
+
+/**
+ * Merge this term into `into`: this one is deprecated with `replacedBy`, and with `copyLabels` its
+ * names become alternate labels of the other. One history batch.
+ */
+router.post('/terms/:id/merge', authenticated, async (req, res, next) => {
+    try {
+        const { into, copyLabels = true } = req.body ?? {};
+        res.json(await mergeTerms(req.params.id, into, await actorOf(req), { copyLabels }));
+    } catch (err) {
+        writeFailed(err, res, next);
     }
 });
 

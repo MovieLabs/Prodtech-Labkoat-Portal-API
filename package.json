@@ -20,6 +20,7 @@
     "verify:conflict": "node src/vocabulary/conflict.verify.mjs",
     "verify:edges": "node src/vocabulary/edges/edges.verify.mjs",
     "verify:dictionaries": "node src/vocabulary/dictionaries.verify.mjs",
+    "verify:similar": "node src/vocabulary/similar.verify.mjs",
     "verify:model": "node src/model/model.verify.mjs",
     "verify:model-store": "node src/model/store/store.verify.mjs",
     "verify:greenlight": "node src/greenlight/greenlight.verify.mjs",
