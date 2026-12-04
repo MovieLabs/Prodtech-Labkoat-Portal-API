@@ -10,7 +10,8 @@
  *   insertions, deletions or substitutions ("Colour Space" and "Color Space").
  *
  * Preferred and alternate labels are both compared. A pair of terms linked `distinctFrom`, either
- * way round, is never reported.
+ * way round, is never reported; the duplicates report also leaves out a pair where one replaced the
+ * other or either is deprecated.
  *
  * @module vocabulary/similar
  */
@@ -118,6 +119,19 @@ export const markedDistinct = ((a, b) => [[a, b], [b, a]].some(([one, other]) =>
     .some((link) => link.linkType === 'distinctFrom' && link.term === other?._id)));
 
 /**
+ * Whether a pair is already settled: recorded as distinct, one replaced by the other, or either one
+ * deprecated.
+ *
+ * @param {object} a
+ * @param {object} b
+ * @returns {boolean}
+ */
+export const settled = ((a, b) => markedDistinct(a, b)
+    || a?.status === 'deprecated' || b?.status === 'deprecated'
+    || [[a, b], [b, a]].some(([one, other]) => (one?.link ?? [])
+        .some((link) => link.linkType === 'replacedBy' && link.term === other?._id)));
+
+/**
  * @typedef {object} Similar
  * @property {string} id - The other term
  * @property {string} label - Its name that matched
@@ -150,7 +164,7 @@ export function similarTo(names, terms, { self = null } = {}) {
 }
 
 /**
- * Every pair of terms whose names match, for the duplicates report.
+ * Every pair of terms whose names match and is not yet settled, for the duplicates report.
  *
  * Names are bucketed by length so edit distance is computed only where it can succeed.
  *
@@ -176,7 +190,7 @@ export function duplicatePairs(terms) {
     const rank = { same: 0, variant: 1, close: 2 };
     const pairs = new Map();
     const note = ((x, y, how) => {
-        if (x.term._id === y.term._id || markedDistinct(x.term, y.term)) return;
+        if (x.term._id === y.term._id || settled(x.term, y.term)) return;
         const [first, second] = x.term._id < y.term._id ? [x, y] : [y, x];
         const key = `${first.term._id}|${second.term._id}`;
         const held = pairs.get(key);

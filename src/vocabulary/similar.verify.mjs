@@ -45,6 +45,10 @@ const terms = [
     term('d', 'Costume', { link: [{ linkType: 'distinctFrom', term: 'e' }] }),
     term('e', 'Costume'),
     { _id: 'f', label: [{ value: 'Figure', labelType: 'pref' }, { value: 'Characters', labelType: 'alternate' }] },
+    term('g', 'Analog Image', { status: 'deprecated', link: [{ linkType: 'replacedBy', term: 'h' }] }),
+    term('h', 'Analog Images'),
+    term('i', 'Props', { link: [{ linkType: 'replacedBy', term: 'j' }] }),
+    term('j', 'Prop'),
 ];
 
 same(
@@ -58,7 +62,7 @@ same(
     [],
 );
 same(
-    'the report pairs each match once, leaving out distinct pairs',
+    'the report pairs each match once, leaving out distinct, replaced and deprecated pairs',
     duplicatePairs(terms).map((pair) => [pair.a, pair.b, pair.how]),
     [['a', 'b', 'same'], ['c', 'f', 'variant']],
 );

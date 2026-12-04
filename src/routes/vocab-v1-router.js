@@ -26,7 +26,7 @@ import { duplicatePairs, similarTo } from '../vocabulary/similar.js';
 import { hasDefinition, termSnippet } from '../vocabulary/snippet.js';
 import { bulkUpdate } from '../vocabulary/store/bulk.js';
 import { historyOf } from '../vocabulary/store/history.js';
-import { missingMembership } from '../vocabulary/store/membership.js';
+import { missingMembership, viewsByTerm } from '../vocabulary/store/membership.js';
 import {
     allTerms,
     getTerm,
@@ -40,6 +40,7 @@ import {
     termUsage,
     unplacedTerms,
 } from '../vocabulary/store/read.js';
+import { replaceWith } from '../vocabulary/store/replaceWith.js';
 import { SKOS_PREDICATES } from '../vocabulary/store/validate.js';
 import {
     arrangeSubtree,
@@ -48,7 +49,6 @@ import {
     createTerms,
     movePlacement,
     deleteTerm,
-    mergeTerms,
     replaceTerm,
     renameArrangement,
     unarrangeSubtree,
@@ -313,20 +313,43 @@ router.get('/similar', authenticated, async (req, res, next) => {
 /** Every pair of terms whose names match, leaving out pairs recorded as distinct. */
 router.get('/duplicates', authenticated, async (req, res, next) => {
     try {
-        res.json(duplicatePairs(await allTerms()));
+        const terms = await allTerms();
+        const pairs = duplicatePairs(terms);
+        if (req.query.usage !== 'true') {
+            res.json(pairs);
+            return;
+        }
+        // How each term is used, so a reader can see which of a pair to keep.
+        const byId = new Map(terms.map((term) => [term._id, term]));
+        const shown = await viewsByTerm();
+        const ids = [...new Set(pairs.flatMap((pair) => [pair.a, pair.b]))];
+        const usage = new Map(await Promise.all(ids.map(async (id) => {
+            const { collections, views } = await termUsage(id);
+            const term = byId.get(id);
+            return [id, {
+                status: term?.status ?? null,
+                placements: collections.length + views.length,
+                views: shown.get(id) ?? [],
+                dictionaries: term?.dictionary ?? [],
+            }];
+        })));
+        res.json(pairs.map((pair) => ({ ...pair, aUsage: usage.get(pair.a), bUsage: usage.get(pair.b) })));
     } catch (err) {
         next(err);
     }
 });
 
 /**
- * Merge this term into `into`: this one is deprecated with `replacedBy`, and with `copyLabels` its
- * names become alternate labels of the other. One history batch.
+ * Replace this term with `into` everywhere: its placements and the links to it move to `into`,
+ * its names can be copied across, and it is then deleted or kept deprecated. `dryRun` says what
+ * would move. One history batch.
  */
-router.post('/terms/:id/merge', authenticated, async (req, res, next) => {
+router.post('/terms/:id/replace', authenticated, async (req, res, next) => {
     try {
-        const { into, copyLabels = true } = req.body ?? {};
-        res.json(await mergeTerms(req.params.id, into, await actorOf(req), { copyLabels }));
+        const {
+            into, copyLabels = true, remove = 'delete', dryRun = false,
+        } = req.body ?? {};
+        res.json(await replaceWith(req.params.id, into, await actorOf(req), { copyLabels, remove, dryRun }));
     } catch (err) {
         writeFailed(err, res, next);
     }

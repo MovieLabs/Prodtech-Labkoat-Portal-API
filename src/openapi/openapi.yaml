@@ -872,7 +872,17 @@ paths:
         get:
             tags: [Terms]
             summary: Every pair of terms whose names match
-            description: Matched as `/similar` matches, leaving out pairs recorded as distinctFrom.
+            description: |
+                Matched as `/similar` matches, leaving out pairs already settled: recorded as
+                distinctFrom, one replacedBy the other, or either deprecated. With `usage=true` each
+                pair also says, for each term, its status, how many collections and views place it,
+                which views show it and which Dictionaries it is in.
+            parameters:
+                - name: usage
+                  in: query
+                  required: false
+                  schema:
+                      type: boolean
             responses:
                 '200':
                     description: The pairs, closest kind of match first
@@ -897,15 +907,17 @@ paths:
                 '401':
                     $ref: '#/components/responses/Unauthorized'
 
-    /api/vocab/v1/terms/{id}/merge:
+    /api/vocab/v1/terms/{id}/replace:
         post:
             tags: [Terms]
-            summary: Merge this term into another
+            summary: Replace this term with another everywhere
             description: |
-                This term is deprecated and links `replacedBy` to `into`. With `copyLabels` (the
-                default) its names become alternate labels of `into`. Both writes share one history
-                batch; each is refused if that term changed since it was read. Placements are left as
-                they are.
+                Every row placing this term — in a term's arrangement or fork, or in a view — is
+                pointed at `into`, keeping its place, and links to this term move to `into`. With
+                `copyLabels` its names become alternate labels of `into`, and `into` joins its
+                Dictionaries. Then it is deleted, or with `remove: deprecate` kept, deprecated, with
+                `replacedBy`. Refused where this term carries an arrangement of its own, or where
+                `into` places it. `dryRun` says what would move. One history batch.
             parameters:
                 - name: id
                   in: path
@@ -927,24 +939,62 @@ paths:
                                 copyLabels:
                                     type: boolean
                                     default: true
+                                remove:
+                                    type: string
+                                    enum: [delete, deprecate]
+                                    default: delete
+                                dryRun:
+                                    type: boolean
             responses:
                 '200':
-                    description: Both terms as written
+                    description: What moves, or moved
                     content:
                         application/json:
                             schema:
                                 type: object
                                 properties:
-                                    from:
-                                        $ref: '#/components/schemas/Term'
-                                    into:
-                                        $ref: '#/components/schemas/Term'
+                                    placements:
+                                        type: integer
+                                    containers:
+                                        type: array
+                                        items:
+                                            type: object
+                                            properties:
+                                                id:
+                                                    type: string
+                                                kind:
+                                                    type: string
+                                                    enum: [term, view]
+                                                label:
+                                                    type: string
+                                    views:
+                                        type: array
+                                        items:
+                                            type: string
+                                    doubled:
+                                        type: array
+                                        items:
+                                            type: string
+                                    links:
+                                        type: integer
+                                    linkedBy:
+                                        type: array
+                                        items:
+                                            type: string
+                                    labels:
+                                        type: array
+                                        items:
+                                            type: string
+                                    remove:
+                                        type: string
+                                    applied:
+                                        type: boolean
                 '400':
                     description: Refused
                 '401':
                     $ref: '#/components/responses/Unauthorized'
                 '409':
-                    description: One of the terms changed since it was read
+                    description: A document changed since it was read
 
     /api/vocab/v1/dictionaries/missing:
         get:

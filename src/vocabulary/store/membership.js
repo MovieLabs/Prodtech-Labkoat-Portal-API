@@ -26,6 +26,19 @@ export async function termsShownBy(viewId) {
 }
 
 /**
+ * The views that show each term, by term id. Resolves every view once.
+ *
+ * @returns {Promise<Map<string, string[]>>}
+ */
+export async function viewsByTerm() {
+    const found = new Map();
+    for (const view of await listViews()) {
+        (await termsShownBy(view._id)).forEach((id) => found.set(id, [...(found.get(id) ?? []), view._id]));
+    }
+    return found;
+}
+
+/**
  * The terms each Dictionary's views show, by Dictionary.
  *
  * @param {Array<object>} [views] - Defaults to every view

@@ -125,56 +125,6 @@ async function missingLinkTargets(terms) {
 }
 
 /**
- * Merge one term into another: the other is deprecated, pointing at the survivor with `replacedBy`,
- * and its names can be copied onto the survivor as alternate labels. Both writes share one history
- * batch, and each is refused if the term changed since it was read.
- *
- * Placements are left as they are; the deprecated term keeps them until somebody moves them.
- *
- * @param {string} fromId - The term that goes
- * @param {string} intoId - The term that stays
- * @param {string} [actor]
- * @param {object} [options]
- * @param {boolean} [options.copyLabels=true]
- * @returns {Promise<{from: object, into: object}>}
- * @throws {ValidationError|ConflictError}
- */
-export function mergeTerms(fromId, intoId, actor, { copyLabels = true } = {}) {
-    return inBatch(async () => {
-        if (fromId === intoId) throw new ValidationError(['A term cannot be merged into itself']);
-        const [from, into] = await Promise.all([
-            vocabCollection(VOCAB_TERMS).findOne({ _id: fromId }),
-            vocabCollection(VOCAB_TERMS).findOne({ _id: intoId }),
-        ]);
-        if (!from || !into) throw new ValidationError([`No such term: ${!from ? fromId : intoId}`]);
-
-        const held = new Set((into.label ?? []).map((label) => label.value.toLowerCase()));
-        const copied = copyLabels
-            ? (from.label ?? [])
-                .filter((label) => label.labelType !== 'omcToken' && !held.has(label.value.toLowerCase()))
-                .map((label) => ({ value: label.value, language: label.language ?? 'en', labelType: 'alternate' }))
-            : [];
-        const nextInto = stamped({ ...into, label: [...(into.label ?? []), ...copied] }, actor);
-        const nextFrom = stamped({
-            ...from,
-            status: 'deprecated',
-            link: [
-                ...(from.link ?? []).filter((link) => link.term !== intoId),
-                { linkType: 'replacedBy', term: intoId },
-            ],
-        }, actor);
-
-        const allowed = await allowedFacetValues();
-        const errors = [nextInto, nextFrom].flatMap((term) => validateTerm(term, allowed).errors);
-        if (errors.length) throw new ValidationError(errors);
-
-        if (copied.length) await replaceUnchanged(VOCAB_TERMS, into, nextInto, 'term');
-        await replaceUnchanged(VOCAB_TERMS, from, nextFrom, 'term');
-        return { from: nextFrom, into: copied.length ? nextInto : into };
-    });
-}
-
-/**
  * Labels in these terms that already name something else.
  *
  * **The message says "duplicate term" in those words.** It used to read `"X" already names
@@ -330,6 +280,14 @@ async function deleteTermWrites(id, force, actor) {
     }));
 
     const removedFrom = [...fromTerms, ...fromViews];
+
+    // Links other terms make to this one go with it: a link to a term that does not exist would
+    // have each of those terms refused on its next save.
+    const linking = { 'link.term': id, '_id': { $ne: id } };
+    await withHistory(VOCAB_TERMS, linking, actor, () => vocabCollection(VOCAB_TERMS).updateMany(
+        linking,
+        { $pull: { link: { term: id } }, $set: stampFields(actor) },
+    ));
 
     const was = await vocabCollection(VOCAB_TERMS).findOne({ _id: id });
     const outcome = await vocabCollection(VOCAB_TERMS).deleteOne({ _id: id });
