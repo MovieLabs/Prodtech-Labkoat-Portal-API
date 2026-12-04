@@ -27,8 +27,11 @@ ES modules (`"type": "module"`), plain `.js` throughout.
 npm install
 npm start                # === node app.js — port 8080
 node app.js
-npm run lint             # eslint src pipelines app.js
+npm run lint             # eslint src pipelines tools app.js
 npm test                 # the pipeline tests — PIPELINE_FIXTURES=.. to include the fixture ones
+npm run verify           # every *.verify.mjs under src, pipelines and tools, offline
+npm run check            # lint, test and verify, as CI runs them
+npm run check:conflict   # stale-write refusal against the live database, by hand only
 npm run pipeline -- <cmd>  # the pipeline CLI (pipelines/cli.js)
 npm run greenlight -- post <file.json> | list | publish <id>  # SRP login, then the submission routes
 npm run greenlight -- post <file.json> --client  # post as a machine: the client_credentials grant
@@ -38,8 +41,9 @@ npm run link:local       # links omc-util
 npm run unlink:local
 ```
 
-`npm test` covers `pipelines/` only; the service code has no tests, beyond the `verify:*` scripts
-that check single subsystems. See `pipelines/CLAUDE.md` for the fixtures.
+`npm test` covers `pipelines/`; the service code is checked by the `*.verify.mjs` scripts, which
+`npm run verify` runs together (`verify:<name>` runs one). A check script runs offline; one that
+needs the live database is a `*.live-check.mjs`, outside the runner. See `pipelines/CLAUDE.md` for the fixtures.
 
 `app.js` is the entry point; it imports `src/api-server.js`.
 
@@ -231,10 +235,13 @@ node src/vocabulary/drift.js --schema ../omcUtil/src/omc/validation/schema/OMC-J
 node src/vocabulary/skosCheck.js --view view:media-creation
 ```
 
-**Seeding a fresh store has no entry point.** `store/facetSeeds.js` still holds `FACET_SEEDS` and
-`seedFacets`, but their only callers were those CLIs, so a new database cannot currently be seeded
-without writing one. The data is kept for that reason; `skosProjectionIndex` in the same file is
-live and used by the generators.
+**The facets seed themselves at boot.** `ensureFacetSeeds()` in `store/facetSeeds.js` adds any
+missing `FACET_SEEDS` facet or value on startup and never changes one that exists. Terms and views
+have no seed.
+
+**A one-off script against the store** wraps its work in `withVocabDb` from
+`tools/vocab/withVocabDb.mjs`, which connects with the server's credentials and closes after. The
+database is the live shared one.
 
 ### The edges — one stored edge, two projections
 
@@ -517,7 +524,7 @@ Push to `main` triggers `.github/workflows/node-app.yml`: Docker build → push 
 (`event-type: new-image`) to `MovieLabs/Prodtech-ServiceMesh` for Kubernetes deployment.
 
 **The workflow lints and tests before it builds**: `npm install` (not `npm ci`, because omc-util is
-locked as `git+ssh` and the runner has no key), `npm run lint`, `npm test`. `PIPELINE_FIXTURES` is
+locked as `git+ssh` and the runner has no key), `npm run lint`, `npm test`, `npm run verify`. `PIPELINE_FIXTURES` is
 unset there, so the fixture tests skip: a green run does not cover the golden comparison.
 
 **`.dockerignore` shapes the image**: no `node_modules` (so a local `npm link` cannot leak in), no

@@ -1,7 +1,7 @@
 /**
  * Runnable check that a write built on a stale copy is refused rather than landing.
  *
- * `node src/vocabulary/conflict.verify.mjs`
+ * `npm run check:conflict` — not part of `npm run verify`, since it writes to the live database.
  *
  * Talks to the real database, because that is where the behaviour lives: the precondition is a Mongo
  * filter, and a mock of Mongo would be a mock of the thing under test. Everything it writes it
@@ -29,7 +29,7 @@ import {
     saveView,
 } from './store/write.js';
 
-const ACTOR = 'conflict.verify';
+const ACTOR = 'conflict.live-check';
 
 let checked = 0;
 const is = ((what, got, wanted) => {
@@ -67,7 +67,7 @@ try {
 
     const { terms } = await createTerms([{
         label: labelled('Conflict Verify Term'),
-        definition: { en: 'Created by conflict.verify.mjs. Safe to delete.' },
+        definition: { en: 'Created by conflict.live-check.mjs. Safe to delete.' },
     }], ACTOR);
     termId = terms[0]._id;
 
@@ -112,7 +112,7 @@ try {
 
     const created = await createView({
         label: labelled('Conflict Verify View'),
-        definition: { en: 'Created by conflict.verify.mjs. Safe to delete.' },
+        definition: { en: 'Created by conflict.live-check.mjs. Safe to delete.' },
         member: [],
     }, ACTOR);
     viewId = created._id;
@@ -153,6 +153,6 @@ try {
     if (strays.length) console.error(`  ! ${strays.length} stray test term(s) left behind`);
 }
 
-console.log(`conflict.verify: ${checked} checks passed`);
+console.log(`conflict.live-check: ${checked} checks passed`);
 
 await closeVocabMongo();
