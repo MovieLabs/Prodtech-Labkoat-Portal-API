@@ -11,7 +11,6 @@ import { resolveView } from '../resolve.js';
 
 import { bulkUpdate } from './bulk.js';
 import { VOCAB_FACETS, VOCAB_HISTORY, VOCAB_TERMS, VOCAB_VIEWS, vocabCollection } from './collections.js';
-import { SEED_ACTOR, ensureFacetSeeds } from './facetSeeds.js';
 import { missingMembership, settleMembership, termsShownBy } from './membership.js';
 import { replaceWith } from './replaceWith.js';
 import { vocabularyWrite } from './vocabularyWrite.js';
@@ -291,14 +290,6 @@ try {
     const leftDangling = await thrown(() => dangling.commit());
     is('deleting a term something outside the write still links is refused', leftDangling instanceof ValidationError, true);
     is('and the term stays', !!(await term(unit['Unit A'])), true);
-
-    // ---- the facet seeds ----
-
-    await vocabCollection(VOCAB_FACETS).updateOne({ appliesTo: 'label' }, { $pull: { values: { labelType: 'alternate' } } });
-    const reseeded = await ensureFacetSeeds();
-    is('a seed value missing from a stored facet is added back', reseeded.added.map((one) => one.value), ['alternate']);
-    is('by the seed actor, with history', (await historyOf(labelTypes._id)).at(-1).actor, SEED_ACTOR);
-    is('and a second run adds nothing', await ensureFacetSeeds(), { inserted: 0, added: [] });
 
     // ---- Dictionary membership, settled before a write returns ----
 

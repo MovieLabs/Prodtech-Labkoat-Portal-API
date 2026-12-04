@@ -31,6 +31,7 @@ npm run lint             # eslint src pipelines tools app.js
 npm test                 # the pipeline tests — PIPELINE_FIXTURES=.. to include the fixture ones
 npm run verify           # every *.verify.mjs under src, pipelines and tools, offline
 npm run check:db         # every *.db-check.mjs, against an in-memory Mongo
+npm run migrate -- status | rehearse | apply --write  # the vocabulary's migrations (see below)
 npm run check            # lint, test, verify and check:db, as CI runs them
 npm run pipeline -- <cmd>  # the pipeline CLI (pipelines/cli.js)
 npm run greenlight -- post <file.json> | list | publish <id>  # SRP login, then the submission routes
@@ -271,16 +272,41 @@ status-filtered terms included. Every "which views show X" asks `reach`, over on
 term's arrangement (`store/arrangements.js`), never a resolution per view: `membership.js`, the
 duplicates usage, `replaceWith`'s preview, `listCollections`' `inViews` and the commit itself.
 
-- **Reach does not depend on status, and the resolver's `reached` does when a status filter
-  applies**: `resolveView` does not walk the arrangement of a term its filter leaves out. On
-  `view:media-creation` (published only) that is 16 terms beneath one proposed term. Membership
-  follows reach.
+- **A Dictionary holds a term whatever its status; an export does not.** Membership follows reach,
+  which ignores status. `resolveView` with a status filter does not walk the arrangement of a term
+  the filter leaves out, so a term arranged beneath an unapproved term is not exported until that
+  term is approved, even though it is in the Dictionary. Both are deliberate: the export offers
+  status choices and previews. On `view:media-creation` (published only), 16 terms sit beneath one
+  proposed term this way.
 - `write.db-check.mjs` checks that reach equals the resolver's `reached`, with no filter, on every
   view it builds.
 
-**The facets seed themselves at boot.** `ensureFacetSeeds()` in `store/facetSeeds.js` adds any
-missing `FACET_SEEDS` facet or value on startup, as the actor `seed`, and never changes one that
-exists. Terms and views have no seed.
+**The vocabulary's structure comes from its migrations, and startup writes nothing to it**
+(ADR-0003). `src/vocabulary/migrations/` lists them in order (`MIGRATIONS`), and the ledger
+`vocab_migrations` records each one a database has had. `0000-indexes` creates the indexes,
+`0001-facet-seeds` the seed facets, `0002-dictionaries` the Dictionaries. A new database is built by
+applying all of them, as `checkDatabase()` does for every check; at boot the server only warns of
+any the database lacks.
+
+```bash
+npm run migrate -- status                    # applied and pending, read-only
+npm run migrate -- rehearse                  # apply to an in-memory copy; report in .scratchpad/migrate-rehearsal.md
+npm run migrate -- apply --write [--nobody-editing]
+```
+
+- **A migration** is `{ id, title, compatible, up }`; `up({ work })` makes its changes through the
+  unit of work it is given, as actor `migration:<id>`, and returns a summary. Applying commits that
+  work and the ledger entry in one transaction, and settles membership in it. A record changed while
+  it runs refuses it whole; apply it again.
+- **`compatible: false`** (the code deployed cannot read the data afterwards, or before) needs
+  `--nobody-editing`.
+- **An applied migration is history.** Change what it did by adding another. A change to
+  `FACET_SEEDS` reaches an existing store by a new migration calling `addFacetSeeds(work)`.
+- **Rehearse before applying, and read the report.** It lists every record each migration changes.
+- Only the vocabulary is on the ledger. The edges', model's and user settings' indexes are still
+  created at boot (`prepareDatabase`), until each has a database of its own.
+- `migrations.db-check.mjs` checks the ledger, all-or-nothing application, the incompatible gate and
+  `0002` on data from before it.
 
 **A one-off script against the store** wraps its work in `withVocabDb` from
 `tools/vocab/withVocabDb.mjs`, which connects with the server's credentials and closes after. The
@@ -491,8 +517,8 @@ CURIEs exactly as stored, so changing it is a migration of the store, never just
     read a filled column as a settled one.
 - **A seed value must reach a facet that already exists.** A value missing from its set fails
   quietly and downstream: the SKOS export drops labels using it and the validator refuses the next
-  edit to any term carrying one. So `ensureFacetSeeds` adds missing values to stored facets as well
-  as missing facets.
+  edit to any term carrying one. So `addFacetSeeds` adds missing values to stored facets as well
+  as missing facets, and a new seed value needs a migration that runs it.
 
 ### The drift report
 

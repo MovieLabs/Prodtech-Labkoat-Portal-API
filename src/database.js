@@ -23,8 +23,8 @@ import config from './config.js';
 import { createModelIndexes, useModelDatabase } from './model/store/collections.js';
 import { createUserSettingsIndexes, useSettingsDatabase } from './user/settings.js';
 import { createEdgeIndexes, useEdgesDatabase } from './vocabulary/edges/collections.js';
-import { createVocabIndexes, useVocabDatabase } from './vocabulary/store/collections.js';
-import { ensureFacetSeeds } from './vocabulary/store/facetSeeds.js';
+import { migrationStatus } from './vocabulary/migrations/index.js';
+import { useVocabDatabase } from './vocabulary/store/collections.js';
 
 // Atlas is reached through a `mongodb+srv://` URL, which needs an SRV lookup, and the default
 // resolver here refuses SRV queries (`querySrv ECONNREFUSED`). These match fMam. They govern only
@@ -93,17 +93,20 @@ export async function closeDatabase() {
 }
 
 /**
- * What the stores need in a database before they serve: indexes, and the facet seeds. Run at boot,
- * and by the database checks on their empty database.
+ * What the stores other than the vocabulary need before they serve, which is their indexes, and
+ * where the vocabulary stands against its migrations. Run at boot, and by the database checks.
  *
- * @returns {Promise<{inserted: number, added: Array<{facet: string, value: string}>}>} What the
- *   facet seed added
+ * **Nothing is written to the vocabulary** (ADR-0003): its structure comes from its migrations,
+ * applied by `tools/vocab/migrate.mjs`. A migration this code expects and the database lacks is
+ * reported, not applied.
+ *
+ * @returns {Promise<{pending: string[], unknown: string[]}>} The vocabulary's migrations the
+ *   database lacks, and those it has that this code does not know
  */
 export async function prepareDatabase() {
-    await createVocabIndexes();
     await createEdgeIndexes();
-    const seeded = await ensureFacetSeeds();
     await createUserSettingsIndexes();
     await createModelIndexes();
-    return seeded;
+    const { pending, unknown } = await migrationStatus();
+    return { pending: pending.map((migration) => migration.id), unknown };
 }

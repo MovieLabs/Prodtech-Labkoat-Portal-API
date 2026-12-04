@@ -47,6 +47,11 @@
  *
  * The number promoted is reported rather than assumed — see `problems`.
  *
+ * **A filtered term's own arrangement is not walked**, deliberately: what a term arranges is not
+ * exported until the term itself is. Rows parented to it in the container are promoted as above.
+ * Dictionary membership does not follow this, since a term belongs to a Dictionary whatever the
+ * status of what arranges it (`arrangement.js`).
+ *
  * ## A term can be a heading, and a heading is not published
  *
  * A term may exist to sub-categorise the ones beneath it — useful to somebody reading the thesaurus,

@@ -226,16 +226,20 @@ export function vocabularyWrite(actor, { onConflict = 'refuse', settle = false }
         /**
          * Write every change, under the rules above.
          *
+         * @param {object} [options]
+         * @param {function(import('mongodb').ClientSession): Promise<void>} [options.alongside] -
+         *   More writes to make in the same transaction, with the session given; the commit runs even
+         *   when it changes no record
          * @returns {Promise<{written: Array<object>, removed: string[], conflicts: string[],
          *   joined: string[]}>} The records as stored, the ids removed, with `onConflict: 'skip'` the
          *   ids left alone, and the terms that joined a Dictionary
          * @throws {ValidationError|ConflictError}
          */
-        async commit() {
+        async commit({ alongside } = {}) {
             open();
             committed = true;
             const pending = [...held.values()].filter((one) => changedFields(one.base, one.next).length);
-            if (!pending.length && !settle) {
+            if (!pending.length && !settle && !alongside) {
                 return {
                     written: [], removed: [], conflicts: [], joined: [],
                 };
@@ -267,6 +271,7 @@ export function vocabularyWrite(actor, { onConflict = 'refuse', settle = false }
                     ...joins.map(({ before, after }) => historyEntry(VOCAB_TERMS, before, after, actor, batch)),
                 ].filter(Boolean);
                 if (entries.length) await vocabCollection(VOCAB_HISTORY).insertMany(entries, { session });
+                if (alongside) await alongside(session);
                 return { landed: written, joined: [...written.filter((one) => one.joined).map((one) => one.id), ...joins.map(({ after }) => after._id)] };
             });
 

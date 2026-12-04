@@ -22,6 +22,7 @@ import { MongoClient } from 'mongodb';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 
 import { prepareDatabase, useDatabase } from '../../src/database.js';
+import { applyPending } from '../../src/vocabulary/migrations/index.js';
 
 /**
  * The newest public release in the Atlas cluster's series. Atlas runs 8.0.39, a build MongoDB does
@@ -55,6 +56,8 @@ export async function checkDatabase() {
     const db = client.db(`check_${randomUUID().slice(0, 8)}`);
     useDatabase(db);
     await prepareDatabase();
+    // Built as any new environment is: by every migration.
+    await applyPending({ nobodyEditing: true });
     return {
         db,
         close: async () => {

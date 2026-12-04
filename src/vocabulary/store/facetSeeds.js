@@ -23,11 +23,6 @@
 import { DICTIONARY_FACET_ID, LINK_TYPE_FACET_ID } from '../dictionaries.js';
 import { TAG_FACET_ID } from '../tags.js';
 
-import { vocabularyWrite } from './vocabularyWrite.js';
-
-/** Who the history says wrote a seed. */
-export const SEED_ACTOR = 'seed';
-
 /**
  * @typedef {object} FacetValue
  * @property {object} label - Multilingual display name, keyed by language
@@ -168,19 +163,19 @@ export const FACET_SEEDS = [
 ];
 
 /**
- * Write any seed facet the store is missing, and any seed value a stored facet is missing, as the
- * actor `seed`.
+ * Add, through a unit of work, any seed facet the store is missing and any seed value a stored
+ * facet is missing. Migration `0001-facet-seeds` runs it; a later change to `FACET_SEEDS` reaches an
+ * existing store by a new migration that runs it again.
  *
  * **This adds and never removes or rewrites.** The lists are editable in the tool, so a value an
- * editor changed keeps their version; a value they deleted does come back. A whole-facet insert
- * alone would never reach a store that already holds the facet, and a value missing from its set
- * makes the SKOS export drop every label using it and the validator refuse the next edit to any term
- * carrying one.
+ * editor changed keeps their version; a value they deleted does come back. A value missing from its
+ * set makes the SKOS export drop every label using it and the validator refuse the next edit to any
+ * term carrying one, which is why values are added to stored facets as well as missing facets.
  *
+ * @param {object} work - A unit of work from `vocabularyWrite`
  * @returns {Promise<{inserted: number, added: Array<{facet: string, value: string}>}>}
  */
-export async function ensureFacetSeeds() {
-    const work = vocabularyWrite(SEED_ACTOR);
+export async function addFacetSeeds(work) {
     let inserted = 0;
     const added = [];
 
@@ -197,8 +192,6 @@ export async function ensureFacetSeeds() {
         missing.forEach((value) => added.push({ facet: seed._id, value: value[seed.key] }));
         await work.change('facet', seed._id, (facet) => ({ ...facet, values: [...(facet.values ?? []), ...missing] }));
     }
-
-    await work.commit();
     return { inserted, added };
 }
 

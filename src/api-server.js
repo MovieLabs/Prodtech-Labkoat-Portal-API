@@ -97,10 +97,9 @@ export default async function apiServer() {
             password: secrets.FMAM.FMAM_MONGO_PASSWORD,
             mongoUrl: config.VOCAB_MONGO_URL,
         });
-        const seeded = await prepareDatabase();
-        if (seeded.inserted || seeded.added.length) {
-            console.log(`Vocabulary facets seeded: ${seeded.inserted} facets, values ${seeded.added.map((one) => `${one.facet}/${one.value}`).join(', ') || 'none'}`);
-        }
+        const { pending, unknown } = await prepareDatabase();
+        if (pending.length) console.warn(`Vocabulary migrations not applied to this database: ${pending.join(', ')}. Rehearse and apply them with tools/vocab/migrate.mjs.`);
+        if (unknown.length) console.warn(`Vocabulary migrations this code does not know: ${unknown.join(', ')}. The database is ahead of this code.`);
     } catch (err) {
         console.error('Vocabulary Mongo unavailable; /api/vocab/v1, /api/model/v1 and /api/user/v1 will fail:', err.message);
     }

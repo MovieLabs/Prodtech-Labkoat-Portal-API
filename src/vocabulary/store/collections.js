@@ -54,6 +54,9 @@ export const VOCAB_COUNTERS = 'vocab_counters';
  */
 export const VOCAB_HISTORY = 'vocab_history';
 
+/** The migration ledger: one document per migration applied to this database (ADR-0003). */
+export const VOCAB_MIGRATIONS = 'vocab_migrations';
+
 /** Every collection this subsystem owns, for setup and for teardown in tests. */
 export const ALL_VOCAB_COLLECTIONS = [
     VOCAB_TERMS,
@@ -61,6 +64,7 @@ export const ALL_VOCAB_COLLECTIONS = [
     VOCAB_FACETS,
     VOCAB_COUNTERS,
     VOCAB_HISTORY,
+    VOCAB_MIGRATIONS,
 ];
 
 /**
@@ -100,8 +104,8 @@ export async function inVocabTransaction(work) {
 /**
  * Create the indexes the vocabulary relies on.
  *
- * Idempotent — `createIndex` on an index that exists is a no-op, so this runs at every boot rather
- * than being a migration step somebody has to remember.
+ * Migration `0000-indexes` runs this; nothing else does. `createIndex` on an index that exists is a
+ * no-op, so it is safe on a database that already has them.
  *
  * The two that matter for correctness rather than speed:
  *
