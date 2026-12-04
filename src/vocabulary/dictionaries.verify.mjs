@@ -10,7 +10,7 @@
 import {
     dictionaryMap, linkErrors, prepareDictionaryValues, tagPairsOf, withDictionaryInvariants, withoutDictionary,
 } from './dictionaries.js';
-import { dictionaryTriples } from './generators/skos.js';
+import { dictionaryTriples, skosTriples } from './generators/skos.js';
 import { viewTagsOf } from './tags.js';
 
 let checked = 0;
@@ -164,5 +164,20 @@ same('named from the tag list', said('mlv:d-omc.ctrl-value', 'skos:prefLabel'), 
 same('a tag of another Dictionary is no collection here', said('mlv:d-omc.entity', 'rdf:type'), []);
 same('terms carry labels and links through their facets', [said('mlv:c-2', 'skos:altLabel'), said('mlv:c-1', 'dct:isReplacedBy')], [['Map Kind'], ['mlv:c-9']]);
 same('and no structure', triples.filter((one) => /broader|narrower|inScheme|TopConcept/.test(one.predicate)), []);
+
+const viewTriples = ((view) => skosTriples({
+    view, terms: new Map(), placements: [], suppressed: [], language: 'en',
+}, projections).triples);
+same(
+    'a view export makes the view a member of its Dictionary',
+    viewTriples({ _id: 'view:media', dictionary: 'omc', label: [] })
+        .filter((one) => one.subject === 'mlv:d-omc').map((one) => [one.predicate, one.object.id]),
+    [['rdf:type', 'skos:Collection'], ['skos:member', 'mlv:v-media']],
+);
+same(
+    'and says nothing of one when it has none',
+    viewTriples({ _id: 'view:media', label: [] }).filter((one) => one.subject.startsWith('mlv:d-')),
+    [],
+);
 
 console.log(`dictionaries: ${checked} checks passed`);

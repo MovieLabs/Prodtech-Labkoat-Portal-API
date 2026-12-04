@@ -189,6 +189,13 @@ export function skosTriples(resolution, projections) {
         literal(viewDefinition ? `${viewDefinition}\n\n${STANDALONE}` : STANDALONE),
         'header',
     );
+    // The view's collection is a member of its Dictionary's, the one the Dictionary export
+    // publishes. Only this direction: a Dictionary may have views that are not for publishing.
+    if (resolution.view?.dictionary) {
+        const dictionary = dictionaryCollectionIdFor(resolution.view.dictionary);
+        add(dictionary, 'rdf:type', ref('skos:Collection'), 'header');
+        add(dictionary, 'skos:member', ref(collection), 'header');
+    }
 
     // ---- schemes ----
     //
