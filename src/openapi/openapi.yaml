@@ -1030,6 +1030,63 @@ paths:
                 '401':
                     $ref: '#/components/responses/Unauthorized'
 
+    /api/vocab/v1/dictionaries/{key}/export:
+        get:
+            tags: [Views]
+            summary: One Dictionary as SKOS
+            description: |
+                The Dictionary as a `skos:Collection` (`mlv:d-<key>`) with every member term as a
+                `skos:Concept` and a member, and one nested `skos:Collection` per Dictionary tag that
+                some member carries (`mlv:d-<key>.<tag>`). No broader, narrower or schemes: a
+                Dictionary says which terms belong, not how they are arranged.
+            parameters:
+                - name: key
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+                  example: omc
+                - name: format
+                  in: query
+                  schema:
+                      type: string
+                      enum: [skos-ttl, skos-jsonld]
+                      default: skos-ttl
+                - name: status
+                  in: query
+                  description: Comma-separated statuses to publish. Absent means every member.
+                  schema:
+                      type: string
+                  example: published
+                - name: language
+                  in: query
+                  schema:
+                      type: string
+                      default: en
+            responses:
+                '200':
+                    description: The Dictionary in SKOS
+                    headers:
+                        X-Vocab-Problems:
+                            description: 'A count per problem, as JSON — e.g. {"unknownTypes":1}'
+                            schema:
+                                type: string
+                        Content-Disposition:
+                            description: The filename, `dictionary-<key>.ttl` or `.jsonld`
+                            schema:
+                                type: string
+                    content:
+                        text/turtle:
+                            schema:
+                                type: string
+                        application/ld+json:
+                            schema:
+                                type: object
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+
     /api/vocab/v1/bulk:
         post:
             tags: [Terms]

@@ -44,6 +44,12 @@ const SCHEME_PREFIX = `${NAMESPACE}:s-`;
 /** The `skos:Collection` a view publishes as: `mlv:v-media-creation`. Never stored. */
 const VIEW_COLLECTION_PREFIX = `${NAMESPACE}:v-`;
 
+/**
+ * The `skos:Collection` a Dictionary publishes as, `mlv:d-omc`, and one of its tags as,
+ * `mlv:d-omc-model.ctrl-value`. Never stored.
+ */
+const DICTIONARY_COLLECTION_PREFIX = `${NAMESPACE}:d-`;
+
 /** Separates the view a scheme belongs to from the term heading it. */
 const SCHEME_SEPARATOR = '.';
 
@@ -242,6 +248,32 @@ export function ontologyFor(view) {
 export function viewCollectionIdFor(inView) {
     return `${VIEW_COLLECTION_PREFIX}${viewSlug(inView)}`;
 }
+
+/**
+ * The `skos:Collection` a Dictionary publishes as.
+ *
+ * @param {string} dictionary - Its key, e.g. `omc`
+ * @returns {string}
+ */
+export const dictionaryCollectionIdFor = ((dictionary) => `${DICTIONARY_COLLECTION_PREFIX}${dictionary}`);
+
+/**
+ * The `skos:Collection` of a Dictionary's terms carrying one of its tags, written as the tag is
+ * shown: Dictionary, dot, tag.
+ *
+ * @param {string} dictionary
+ * @param {string} tag
+ * @returns {string}
+ */
+export const dictionaryTagCollectionIdFor = ((dictionary, tag) => `${dictionaryCollectionIdFor(dictionary)}.${tag}`);
+
+/**
+ * The ontology a Dictionary's export declares itself under.
+ *
+ * @param {string} dictionary
+ * @returns {string}
+ */
+export const dictionaryOntologyFor = ((dictionary) => `${ONTOLOGY_BASE}/dictionary/${dictionary}`);
 
 /**
  * What a member row's `arrangement` says when the placement declines the term's own arrangement and

@@ -19,7 +19,9 @@ import express from 'express';
 import { driftReport } from '../vocabulary/driftReport.js';
 import { profileFor, profileKindOf } from '../vocabulary/exportProfiles.js';
 import { fieldCatalogue } from '../vocabulary/fields.js';
-import { generate, generatorDescriptors, isGenerator } from '../vocabulary/generators/index.js';
+import {
+    generate, generateDictionary, generatorDescriptors, isGenerator,
+} from '../vocabulary/generators/index.js';
 import { describeProblems } from '../vocabulary/problems.js';
 import { childrenByPlacement, placementKey, resolveView } from '../vocabulary/resolve.js';
 import { duplicatePairs, similarTo } from '../vocabulary/similar.js';
@@ -360,6 +362,34 @@ router.get('/dictionaries/missing', authenticated, async (req, res, next) => {
     try {
         res.json(await missingMembership());
     } catch (err) {
+        next(err);
+    }
+});
+
+/**
+ * One Dictionary as SKOS: `?format=skos-ttl` (the default) or `skos-jsonld`, and `?status=` to
+ * publish only terms with those statuses. Problems are counted in `X-Vocab-Problems`, as for a view.
+ */
+router.get('/dictionaries/:key/export', authenticated, async (req, res, next) => {
+    try {
+        const artifact = await generateDictionary({
+            dictionary: req.params.key,
+            format: req.query.format ?? 'skos-ttl',
+            status: statusFrom(req.query),
+            language: req.query.language,
+        });
+        const counts = Object.entries(artifact.problems ?? {})
+            .map(([name, value]) => [name, Array.isArray(value) ? value.length : value])
+            .filter(([, count]) => count);
+        if (counts.length) res.set('X-Vocab-Problems', JSON.stringify(Object.fromEntries(counts)));
+        res.set('Content-Disposition', `attachment; filename="${artifact.filename}"`);
+        res.type(artifact.contentType);
+        res.send(typeof artifact.body === 'string' ? artifact.body : JSON.stringify(artifact.body));
+    } catch (err) {
+        if (err.message?.startsWith('No such')) {
+            res.status(404).json({ message: err.message });
+            return;
+        }
         next(err);
     }
 });

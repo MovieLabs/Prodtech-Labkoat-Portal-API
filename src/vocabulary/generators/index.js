@@ -11,15 +11,18 @@
  * @module vocabulary/generators
  */
 
+import { dictionaryMap, membershipOf } from '../dictionaries.js';
 import { profileFor, profileKindOf, projectionsWithOverrides } from '../exportProfiles.js';
 import { resolveView } from '../resolve.js';
 import { skosProjectionIndex } from '../store/facetSeeds.js';
-import { listFacets } from '../store/read.js';
+import { allTerms, listFacets } from '../store/read.js';
 
 import { toCsv } from './csv.js';
 import { toViewJson } from './json.js';
 import { toMarkdown } from './markdown.js';
-import { skosTriples, toJsonLd, toTurtle } from './skos.js';
+import {
+    DICTIONARY_BLOCKS, dictionaryTriples, skosTriples, toJsonLd, toTurtle,
+} from './skos.js';
 import { toXlsx } from './xlsx.js';
 
 /**
@@ -259,5 +262,55 @@ export async function generate({ viewId, format = 'json', status = null, languag
         filename: filenameFor(resolution.view, extension),
         problems,
         resolution,
+    };
+}
+
+/** The formats a Dictionary can be exported in, with how each is written. */
+const DICTIONARY_FORMATS = {
+    'skos-ttl': { contentType: 'text/turtle', extension: 'ttl', write: (triples) => toTurtle(triples, DICTIONARY_BLOCKS) },
+    'skos-jsonld': { contentType: 'application/ld+json', extension: 'jsonld', write: (triples) => toJsonLd(triples, DICTIONARY_BLOCKS) },
+};
+
+/** The formats a Dictionary can be exported in. */
+export const dictionaryFormatNames = (() => Object.keys(DICTIONARY_FORMATS));
+
+/**
+ * One Dictionary as SKOS: its members as concepts, the Dictionary and each of its tags as a
+ * `skos:Collection`.
+ *
+ * @param {object} params
+ * @param {string} params.dictionary - Its key
+ * @param {string} [params.format='skos-ttl']
+ * @param {string[]} [params.status] - Only terms with one of these statuses; every term when unset
+ * @param {string} [params.language]
+ * @returns {Promise<{body: string|object, contentType: string, extension: string, filename: string,
+ *   problems: object, count: number}>}
+ * @throws {Error} `No such …` for an unknown Dictionary or format
+ */
+export async function generateDictionary({
+    dictionary, format = 'skos-ttl', status = null, language = 'en',
+}) {
+    const chosen = DICTIONARY_FORMATS[format];
+    if (!chosen) throw new Error(`No such format: ${format}. Available: ${dictionaryFormatNames().join(', ')}`);
+
+    const [facets, terms] = await Promise.all([listFacets(), allTerms()]);
+    const found = dictionaryMap(facets, language).get(dictionary);
+    if (!found) throw new Error(`No such Dictionary: ${dictionary}`);
+
+    const members = terms.filter((term) => membershipOf(term).includes(dictionary)
+        && (!status?.length || status.includes(term.status)));
+    const tagLabels = new Map((facets.find((facet) => facet.appliesTo === 'tag')?.values ?? [])
+        .map((value) => [value.tag, value.label?.[language] ?? value.tag]));
+
+    const { triples, problems } = dictionaryTriples({
+        dictionary: found, terms: members, tagLabels, projections: skosProjectionIndex(facets), language,
+    });
+    return {
+        body: chosen.write(triples),
+        contentType: chosen.contentType,
+        extension: chosen.extension,
+        filename: filenameFor({ _id: `dictionary-${dictionary}` }, chosen.extension),
+        problems,
+        count: members.length,
     };
 }

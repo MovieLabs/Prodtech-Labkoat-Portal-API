@@ -30,11 +30,13 @@
  * @module vocabulary/generators/skos
  */
 
+import { tagsInDictionary } from '../dictionaries.js';
 import {
     broaderOf, placementsByTerm, schemeHeads, schemesOf, topConceptOf,
 } from '../resolve.js';
 import {
-    NAMESPACE, ONTOLOGY_BASE, ontologyFor, viewCollectionIdFor,
+    NAMESPACE, ONTOLOGY_BASE, dictionaryCollectionIdFor, dictionaryOntologyFor, dictionaryTagCollectionIdFor,
+    ontologyFor, viewCollectionIdFor,
 } from '../store/ids.js';
 import { localised, otherLabels, prefLabel } from '../store/read.js';
 
@@ -98,6 +100,41 @@ function projection(index, target, type) {
     const values = index.get(target);
     if (!values || !values.has(type)) return { predicate: null, known: false };
     return { predicate: values.get(type), known: true };
+}
+
+/**
+ * A term as a `skos:Concept`: its type, labels, definition, notes, examples and links, written to
+ * the `terms` block. The same in every document, because a term means the same thing everywhere.
+ *
+ * @param {object} term
+ * @param {Map<string, Map<string, string|null>>} projections
+ * @param {string} language
+ * @param {function(string, string, object, string): void} add
+ * @param {{unknownTypes: Array<object>}} problems - Types with no facet entry are added here
+ */
+function conceptTriples(term, projections, language, add, problems) {
+    const termId = term._id;
+    const literal = ((value, lang = language) => ({ value, language: lang }));
+
+    add(termId, 'rdf:type', { id: 'skos:Concept' }, 'terms');
+    // The preferred label is the entry whose type is `pref`; everything else projects through its facet.
+    add(termId, 'skos:prefLabel', literal(prefLabel(term, language)), 'terms');
+    const project = (([target, type, object]) => {
+        const { predicate, known } = projection(projections, target, type);
+        if (!known) {
+            problems.unknownTypes.push({ term: termId, target, type });
+            return;
+        }
+        if (predicate) add(termId, predicate, object, 'terms');
+    });
+
+    otherLabels(term).forEach((entry) => project(['label', entry.labelType, literal(entry.value, entry.language)]));
+    const definition = localised(term.definition, language);
+    if (definition) add(termId, 'skos:definition', literal(definition), 'terms');
+    (term.note ?? []).forEach((entry) => project(['note', entry.noteType, literal(entry.value, entry.language)]));
+    (term.example ?? []).forEach((entry) => project(['example', entry.exampleType, literal(entry.value, entry.language)]));
+    // Links to other terms, by identifier, whether or not this document publishes the other term.
+    (term.link ?? []).forEach((entry) => project(['link', entry.linkType, { id: entry.term }]));
 }
 
 /**
@@ -195,53 +232,10 @@ export function skosTriples(resolution, projections) {
         const placements = heads.has(termId) ? all.filter((one) => one.path.length) : all;
         if (!placements.length) return;
 
-        add(termId, 'rdf:type', ref('skos:Concept'), 'terms');
+        conceptTriples(term, projections, language, add, problems);
         // Everything the view publishes as a concept is a member of the view's collection. Said
         // here rather than in a second walk, because this is where a term is decided to be one.
         add(collection, 'skos:member', ref(termId), 'structure');
-
-        // Labels. The preferred one is the entry whose type is `pref`; everything else projects
-        // through its facet.
-        add(termId, 'skos:prefLabel', literal(prefLabel(term, language)), 'terms');
-        otherLabels(term).forEach((entry) => {
-            const { predicate, known } = projection(projections, 'label', entry.labelType);
-            if (!known) {
-                problems.unknownTypes.push({ term: termId, target: 'label', type: entry.labelType });
-                return;
-            }
-            if (predicate) add(termId, predicate, literal(entry.value, entry.language), 'terms');
-        });
-
-        const definition = localised(term.definition, language);
-        if (definition) add(termId, 'skos:definition', literal(definition), 'terms');
-
-        (term.note ?? []).forEach((entry) => {
-            const { predicate, known } = projection(projections, 'note', entry.noteType);
-            if (!known) {
-                problems.unknownTypes.push({ term: termId, target: 'note', type: entry.noteType });
-                return;
-            }
-            if (predicate) add(termId, predicate, literal(entry.value, entry.language), 'terms');
-        });
-
-        (term.example ?? []).forEach((entry) => {
-            const { predicate, known } = projection(projections, 'example', entry.exampleType);
-            if (!known) {
-                problems.unknownTypes.push({ term: termId, target: 'example', type: entry.exampleType });
-                return;
-            }
-            if (predicate) add(termId, predicate, literal(entry.value, entry.language), 'terms');
-        });
-
-        // Links to other terms, by identifier, whether or not this view publishes the other term.
-        (term.link ?? []).forEach((entry) => {
-            const { predicate, known } = projection(projections, 'link', entry.linkType);
-            if (!known) {
-                problems.unknownTypes.push({ term: termId, target: 'link', type: entry.linkType });
-                return;
-            }
-            if (predicate) add(termId, predicate, ref(entry.term), 'terms');
-        });
 
         // Structure. Deduplicated across placements: a term appearing three times in one scheme
         // says `inScheme` once, and a `broader` reached by two routes is asserted once.
@@ -271,18 +265,81 @@ export function skosTriples(resolution, projections) {
     return { triples, problems };
 }
 
+/** The blocks a Dictionary's document is written in. */
+export const DICTIONARY_BLOCKS = [
+    { name: 'header', title: 'This document' },
+    { name: 'terms', title: 'Terms — identity and properties, no structure' },
+    { name: 'groups', title: 'Groups — the Dictionary and its tags' },
+];
+
+/** What a Dictionary's collection says about itself. */
+const DICTIONARY_NOTE = 'A Dictionary is a named set of terms from the Vocabulary, kept by the people '
+    + 'who work in one field. It says which terms belong to that field and nothing about how they are '
+    + 'arranged: there is no broader or narrower here, and a term may be in several Dictionaries. '
+    + 'Each of the Dictionary\'s tags is a collection within it, holding the terms carrying that tag.';
+
+/**
+ * A Dictionary as SKOS: a `skos:Collection` with every term in it as a member, and one nested
+ * `skos:Collection` per tag of the Dictionary that some member carries.
+ *
+ * @param {object} params
+ * @param {{key: string, word: string, tags: Set<string>}} params.dictionary - From `dictionaryMap`
+ * @param {Array<object>} params.terms - The Dictionary's members, already filtered by status
+ * @param {Map<string, string>} params.tagLabels - Tag key to its name
+ * @param {Map<string, Map<string, string|null>>} params.projections - From `skosProjectionIndex`
+ * @param {string} [params.language]
+ * @returns {{triples: Triple[], problems: object}}
+ */
+export function dictionaryTriples({
+    dictionary, terms, tagLabels, projections, language = 'en',
+}) {
+    const triples = [];
+    const problems = { unknownTypes: [] };
+    const add = ((subject, predicate, object, block) => triples.push({ subject, predicate, object, block }));
+    const literal = ((value) => ({ value, language }));
+    const ordered = [...terms].sort((a, b) => a._id.localeCompare(b._id));
+
+    const ontology = `<${dictionaryOntologyFor(dictionary.key)}>`;
+    add(ontology, 'rdf:type', { id: 'owl:Ontology' }, 'header');
+    add(ontology, 'rdfs:label', literal(dictionary.word), 'header');
+
+    const collection = dictionaryCollectionIdFor(dictionary.key);
+    add(collection, 'rdf:type', { id: 'skos:Collection' }, 'header');
+    add(collection, 'skos:prefLabel', literal(dictionary.word), 'header');
+    add(collection, 'dct:description', literal(DICTIONARY_NOTE), 'header');
+
+    ordered.forEach((term) => {
+        conceptTriples(term, projections, language, add, problems);
+        add(collection, 'skos:member', { id: term._id }, 'groups');
+    });
+
+    [...dictionary.tags].forEach((tag) => {
+        const tagged = ordered.filter((term) => tagsInDictionary(term, dictionary.key).includes(tag));
+        if (!tagged.length) return;
+        const tagCollection = dictionaryTagCollectionIdFor(dictionary.key, tag);
+        add(tagCollection, 'rdf:type', { id: 'skos:Collection' }, 'groups');
+        add(tagCollection, 'skos:prefLabel', literal(tagLabels.get(tag) ?? tag), 'groups');
+        add(collection, 'skos:member', { id: tagCollection }, 'groups');
+        tagged.forEach((term) => add(tagCollection, 'skos:member', { id: term._id }, 'groups'));
+    });
+
+    return { triples, problems };
+}
+
 /**
  * Turtle, grouped into the dictionary and the arrangement of it so the two are visibly two halves.
  *
  * @param {Triple[]} triples
+ * @param {Array<{name: string, title: string}>} [blocks]
  * @returns {string}
  */
-export const toTurtle = ((triples) => serialiseTurtle(triples, { prefixes: PREFIXES, blocks: BLOCKS }));
+export const toTurtle = ((triples, blocks = BLOCKS) => serialiseTurtle(triples, { prefixes: PREFIXES, blocks }));
 
 /**
  * JSON-LD. A subject may appear in `@graph` twice — once describing a term and once placing it.
  *
  * @param {Triple[]} triples
+ * @param {Array<{name: string, title: string}>} [blocks]
  * @returns {object}
  */
-export const toJsonLd = ((triples) => serialiseJsonLd(triples, { prefixes: PREFIXES, blocks: BLOCKS }));
+export const toJsonLd = ((triples, blocks = BLOCKS) => serialiseJsonLd(triples, { prefixes: PREFIXES, blocks }));

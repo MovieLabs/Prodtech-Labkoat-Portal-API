@@ -10,6 +10,7 @@
 import {
     dictionaryMap, linkErrors, prepareDictionaryValues, tagPairsOf, withDictionaryInvariants, withoutDictionary,
 } from './dictionaries.js';
+import { dictionaryTriples } from './generators/skos.js';
 import { viewTagsOf } from './tags.js';
 
 let checked = 0;
@@ -131,5 +132,37 @@ const term = { tag: [{ dictionary: 'omc', tag: 'ctrl-value' }, { dictionary: 'om
 same('a view shows the term’s tags in its own Dictionary', viewTagsOf(term, { dictionary: 'omc', tags: ['ctrl-value'] }), ['ctrl-value']);
 same('and not another Dictionary’s', viewTagsOf(term, { dictionary: 'omc', tags: ['ctrl-value', 'entity'] }), ['ctrl-value']);
 same('a view with no Dictionary shows plain-string tags', viewTagsOf({ tag: ['entity'] }, { tags: ['entity'] }), ['entity']);
+
+// ---- a Dictionary as SKOS ----
+const projections = new Map([
+    ['label', new Map([['alternate', 'skos:altLabel']])],
+    ['link', new Map([['replacedBy', 'dct:isReplacedBy']])],
+]);
+const { triples } = dictionaryTriples({
+    dictionary: { key: 'omc', word: 'OMC', tags: new Set(['ctrl-value', 'entity']) },
+    terms: [
+        {
+            _id: 'mlv:c-2',
+            label: [{ value: 'Map Type', labelType: 'pref' }, { value: 'Map Kind', labelType: 'alternate' }],
+            tag: [{ dictionary: 'omc', tag: 'ctrl-value' }, { dictionary: 'creative', tag: 'entity' }],
+        },
+        { _id: 'mlv:c-1', label: [{ value: 'Asset', labelType: 'pref' }], link: [{ linkType: 'replacedBy', term: 'mlv:c-9' }] },
+    ],
+    tagLabels: new Map([['ctrl-value', 'Ctrl-Value']]),
+    projections,
+});
+const said = ((subject, predicate) => triples.filter((one) => one.subject === subject && one.predicate === predicate)
+    .map((one) => one.object.id ?? one.object.value));
+same('the Dictionary is a collection', said('mlv:d-omc', 'rdf:type'), ['skos:Collection']);
+same(
+    'its members are every term, in id order, then each tag some member carries',
+    said('mlv:d-omc', 'skos:member'),
+    ['mlv:c-1', 'mlv:c-2', 'mlv:d-omc.ctrl-value'],
+);
+same('a tag is a collection of the terms carrying it in this Dictionary', said('mlv:d-omc.ctrl-value', 'skos:member'), ['mlv:c-2']);
+same('named from the tag list', said('mlv:d-omc.ctrl-value', 'skos:prefLabel'), ['Ctrl-Value']);
+same('a tag of another Dictionary is no collection here', said('mlv:d-omc.entity', 'rdf:type'), []);
+same('terms carry labels and links through their facets', [said('mlv:c-2', 'skos:altLabel'), said('mlv:c-1', 'dct:isReplacedBy')], [['Map Kind'], ['mlv:c-9']]);
+same('and no structure', triples.filter((one) => /broader|narrower|inScheme|TopConcept/.test(one.predicate)), []);
 
 console.log(`dictionaries: ${checked} checks passed`);
