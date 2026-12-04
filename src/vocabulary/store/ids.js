@@ -103,22 +103,6 @@ export async function mintIds(counter, prefix, count = 1) {
  */
 export const mintTermIds = ((count = 1) => mintIds('term', TERM_PREFIX, count));
 
-/**
- * Mint identifiers for new edge definitions.
- *
- * @param {number} [count=1]
- * @returns {Promise<string[]>} Ids in the form `mlv:e-00002a`
- */
-export const mintEdgeIds = ((count = 1) => mintIds('edge', `${NAMESPACE}:e-`, count));
-
-/**
- * Mint identifiers for new predicate pairs.
- *
- * @param {number} [count=1]
- * @returns {Promise<string[]>} Ids in the form `mlv:p-000004`
- */
-export const mintPredicateIds = ((count = 1) => mintIds('predicate', `${NAMESPACE}:p-`, count));
-
 /** Mint exactly one term id. */
 export async function mintTermId() {
     const [id] = await mintTermIds(1);

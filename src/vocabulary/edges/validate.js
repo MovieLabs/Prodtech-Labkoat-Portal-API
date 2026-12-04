@@ -9,12 +9,19 @@
  * @module vocabulary/edges/validate
  */
 
-import { fail, result } from '../store/validate.js';
-
 import { carries, sideOf } from './check.js';
 import { isEdgeClass, qualifierFor, takesQualifier } from './classes.js';
 import { PLACEMENTS } from './naming.js';
 import { isSpread, spreadEnds, strayExceptions } from './spread.js';
+
+/** A validation outcome with nothing wrong yet. */
+const result = (() => ({ ok: true, errors: [], warnings: [] }));
+
+/** Record an error, which refuses the write. */
+const fail = ((into, message) => {
+    into.errors.push(message);
+    into.ok = false;
+});
 
 /** The kinds of predicate pair. */
 export const PAIR_KINDS = ['pair', 'symmetric', 'none'];

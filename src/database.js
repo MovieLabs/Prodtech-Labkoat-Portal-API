@@ -4,6 +4,7 @@
  * The stores do not find a database for themselves. Each takes the one it is handed:
  *
  * - the vocabulary (`vocabulary/store/collections.js`)
+ * - the edges (`vocabulary/edges/collections.js`)
  * - the meta-model's records (`model/store/collections.js`)
  * - the users' settings (`user/settings.js`)
  *
@@ -21,6 +22,7 @@ import { MongoClient } from 'mongodb';
 import config from './config.js';
 import { createModelIndexes, useModelDatabase } from './model/store/collections.js';
 import { createUserSettingsIndexes, useSettingsDatabase } from './user/settings.js';
+import { createEdgeIndexes, useEdgesDatabase } from './vocabulary/edges/collections.js';
 import { createVocabIndexes, useVocabDatabase } from './vocabulary/store/collections.js';
 import { ensureFacetSeeds } from './vocabulary/store/facetSeeds.js';
 
@@ -45,6 +47,7 @@ let client = null;
  */
 export function useDatabase(db) {
     useVocabDatabase(db);
+    useEdgesDatabase(db);
     useModelDatabase(db);
     useSettingsDatabase(db);
 }
@@ -98,6 +101,7 @@ export async function closeDatabase() {
  */
 export async function prepareDatabase() {
     await createVocabIndexes();
+    await createEdgeIndexes();
     const seeded = await ensureFacetSeeds();
     await createUserSettingsIndexes();
     await createModelIndexes();

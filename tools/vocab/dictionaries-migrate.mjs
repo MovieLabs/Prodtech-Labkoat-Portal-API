@@ -17,6 +17,7 @@ import { join } from 'node:path';
 
 import { awsSecrets } from 'mlHelpers';
 
+import { basedOn, stamped } from '../../src/concurrency.js';
 import config from '../../src/config.js';
 import { closeDatabase, connectDatabase } from '../../src/database.js';
 import {
@@ -25,7 +26,6 @@ import {
 import {
     VOCAB_FACETS, VOCAB_TERMS, VOCAB_VIEWS, vocabCollection,
 } from '../../src/vocabulary/store/collections.js';
-import { basedOn, stamped } from '../../src/vocabulary/store/concurrency.js';
 import { FACET_SEEDS } from '../../src/vocabulary/store/facetSeeds.js';
 import { inBatch, recordHistory } from '../../src/vocabulary/store/history.js';
 import { membershipSettled, missingMembership, syncMembership, termsShownBy } from '../../src/vocabulary/store/membership.js';

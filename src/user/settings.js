@@ -16,7 +16,7 @@
  * @module user/settings
  */
 
-import { ValidationError } from '../vocabulary/store/concurrency.js';
+import { ValidationError } from '../concurrency.js';
 
 /** The collection, one document per user, project and setting. */
 export const USER_SETTINGS = 'user_settings';

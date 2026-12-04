@@ -20,7 +20,7 @@
  * @module model/store/store
  */
 
-import { ConflictError, ValidationError } from '../../vocabulary/store/concurrency.js';
+import { ConflictError, ValidationError } from '../../concurrency.js';
 import { checkModel, checkShape } from '../check.js';
 import { openModel } from '../openModel.js';
 import { serializationNamed } from '../serializations/index.js';

@@ -18,7 +18,7 @@
  * @module vocabulary/edges/generators/matrix
  */
 
-import { document } from '../../generators/csv.js';
+import { document } from '../../../csv.js';
 import { DIRECTIONS, carries } from '../check.js';
 
 /** What a direction is called, in the lens. */

@@ -10,7 +10,6 @@
  * @module vocabulary/edges/generators
  */
 
-import { filenameFor } from '../../generators/index.js';
 import { listEdges, loadEdgeContext } from '../store.js';
 
 import { toEdgeCsv } from './csv.js';
@@ -88,7 +87,7 @@ export async function generateEdges({ format, status = null }) {
         body: produced.body,
         contentType: generator.contentType,
         extension: generator.extension,
-        filename: filenameFor({ filename: generator.stem }, generator.extension),
+        filename: `${generator.stem}.${generator.extension}`,
         problems: { ...context.index.problems.length ? { classes: context.index.problems } : {}, ...produced.problems },
     };
 }

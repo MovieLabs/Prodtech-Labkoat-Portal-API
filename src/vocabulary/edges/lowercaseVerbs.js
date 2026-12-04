@@ -27,8 +27,8 @@ import { awsSecrets } from 'mlHelpers';
 
 import config from '../../config.js';
 import { closeDatabase, connectDatabase } from '../../database.js';
-import { VOCAB_EDGES, vocabCollection } from '../store/collections.js';
 
+import { EDGES, edgeCollection } from './collections.js';
 import { acceptNames, listPairs, replacePair } from './store.js';
 
 const DIRECTIONS = ['forward', 'reverse'];
@@ -73,7 +73,7 @@ async function main() {
     )));
 
     const ids = moving.map(({ pair }) => pair._id);
-    const affected = await vocabCollection(VOCAB_EDGES).countDocuments({ pair: { $in: ids } });
+    const affected = await edgeCollection(EDGES).countDocuments({ pair: { $in: ids } });
     console.log(`\n${affected} edges use these pairs and will have their names regenerated`);
 
     if (!write) {
@@ -90,7 +90,7 @@ async function main() {
         console.log(`  renamed ${pair._id}`);
     }
 
-    const edgeIds = (await vocabCollection(VOCAB_EDGES).find({ pair: { $in: ids } })
+    const edgeIds = (await edgeCollection(EDGES).find({ pair: { $in: ids } })
         .project({ _id: 1 }).toArray()).map((e) => e._id);
     const accepted = await acceptNames(edgeIds, 'lowercaseVerbs');
     console.log(`\nRegenerated names on ${accepted.length} edges.`);

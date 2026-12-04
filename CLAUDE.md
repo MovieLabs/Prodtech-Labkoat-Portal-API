@@ -256,6 +256,16 @@ database is the live shared one.
 classes, on the same `/api/vocab/v1` mount as the terms. Two collections: `vocab_edges` and
 `vocab_edge_predicates`, the registry of verbs an edge can use.
 
+**The edges belong to the meta-model, not the vocabulary** (ADR-0002), and are to become a
+Version's own records. Until then they use none of the vocabulary's store code:
+- **What the edges own.** `edges/collections.js` holds their collections and indexes, mints their ids
+  from the `edge` and `predicate` counters, and refuses their stale writes. `vocab_settings` holds
+  only the edges' settings.
+- **How they read the vocabulary.** Only through `src/vocabulary/index.js`, its declared reads.
+  ESLint refuses any other import from `src/vocabulary` into `edges/`.
+- **What they share with the vocabulary.** The rules of a write (`src/concurrency.js`) and CSV
+  writing (`src/csv.js`) are the service's.
+
 **An edge is one record carrying two directions**, `forward` and `reverse`, and **OMC-JSON and RDF are
 two projections of it** — never two records. Each direction's names are generated from the pair and
 the ends (`naming.js`), and either may be overridden by hand; `check.js` reports the difference rather
@@ -263,7 +273,7 @@ than silently preferring one.
 
 **`check.js` reports codes and facts; `problems.js` turns each into a sentence.** Kept apart
 deliberately, so the check stays a list of facts a test can compare — `npm run verify:edges` runs
-`edges.verify.mjs` against a fixture, and it is the only test this subsystem has.
+`edges.verify.mjs` against a fixture. `edges.db-check.mjs` checks the writes against Mongo.
 
 **RDF names are generated as `{verb}{Range}`, and two different pairs can therefore land on one
 name** — `Realization —usedBy→ Composition` and `Depiction —usedBy→ Composition` both become

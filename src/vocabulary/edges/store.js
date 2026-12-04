@@ -8,23 +8,17 @@
  * @module vocabulary/edges/store
  */
 
-import { toViewJson } from '../generators/json.js';
-import { resolveView } from '../resolve.js';
+import { ValidationError, basedOn, stamped } from '../../concurrency.js';
 import {
-    VOCAB_EDGES, VOCAB_EDGE_PREDICATES, VOCAB_SETTINGS, vocabCollection,
-} from '../store/collections.js';
-import {
-    ValidationError, basedOn, refuseAsStale, replaceUnchanged, stamped,
-} from '../store/concurrency.js';
-import { mintEdgeIds, mintPredicateIds } from '../store/ids.js';
-import { oneLine } from '../store/normalise.js';
-import {
-    getTerms, listFacets, listViews,
-} from '../store/read.js';
-import { tagWords as tagWordsOf } from '../tags.js';
+    getTerms, listFacets, listViews, resolveView, tagWords as tagWordsOf, toViewJson,
+} from '../index.js';
 
 import { checkEdges, namesNow, basisOf, carries } from './check.js';
 import { DEFAULT_CLASS_TAGS, classIndex } from './classes.js';
+import {
+    EDGES, EDGE_PREDICATES, EDGE_SETTINGS, edgeCollection, mintEdgeIds, mintPredicateIds, refuseAsStale,
+    replaceUnchanged,
+} from './collections.js';
 import { DEFAULT_TEMPLATES, NAME_FIELDS, applyNames } from './naming.js';
 import { validateEdge, validatePair, validateSettings } from './validate.js';
 
@@ -56,7 +50,12 @@ export const DEFAULT_SETTINGS = {
     },
 };
 
-const text = ((value) => (value == null ? null : oneLine(value) || null));
+/** A value as one line of text, or null when there is none. */
+const text = ((value) => {
+    if (value == null) return null;
+    const line = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : value;
+    return line || null;
+});
 const localisedText = ((field) => Object.fromEntries(Object.entries(field ?? {})
     .map(([language, value]) => [language, text(value)])
     .filter(([, value]) => value)));
@@ -71,7 +70,7 @@ const localisedText = ((field) => Object.fromEntries(Object.entries(field ?? {})
  * @returns {Promise<object>}
  */
 export async function getSettings() {
-    const saved = await vocabCollection(VOCAB_SETTINGS).findOne({ _id: SETTINGS_ID });
+    const saved = await edgeCollection(EDGE_SETTINGS).findOne({ _id: SETTINGS_ID });
     return {
         ...DEFAULT_SETTINGS,
         ...saved,
@@ -88,7 +87,7 @@ export async function getSettings() {
  * @param {string} actor
  * @param {string} [expected] - The `modified` the caller read
  * @returns {Promise<{settings: object, warnings: string[]}>}
- * @throws {ValidationError|import('../store/concurrency.js').ConflictError}
+ * @throws {ValidationError|import('../../concurrency.js').ConflictError}
  */
 export async function saveSettings(input, actor, expected) {
     const settings = {
@@ -123,12 +122,12 @@ export async function saveSettings(input, actor, expected) {
     if (!checked.ok) throw new ValidationError(checked.errors);
 
     const next = stamped(settings, actor);
-    const was = await vocabCollection(VOCAB_SETTINGS).findOne({ _id: SETTINGS_ID });
+    const was = await edgeCollection(EDGE_SETTINGS).findOne({ _id: SETTINGS_ID });
     if (!was) {
-        await vocabCollection(VOCAB_SETTINGS).insertOne(next);
+        await edgeCollection(EDGE_SETTINGS).insertOne(next);
     } else {
-        const written = await vocabCollection(VOCAB_SETTINGS).replaceOne(basedOn(SETTINGS_ID, expected), next);
-        if (!written.matchedCount) await refuseAsStale(VOCAB_SETTINGS, SETTINGS_ID, 'edge settings');
+        const written = await edgeCollection(EDGE_SETTINGS).replaceOne(basedOn(SETTINGS_ID, expected), next);
+        if (!written.matchedCount) await refuseAsStale(EDGE_SETTINGS, SETTINGS_ID, 'edge settings');
     }
     return { settings: next, warnings: checked.warnings };
 }
@@ -166,10 +165,24 @@ export async function loadEdgeContext({ jsonNames } = {}) {
 // ---------------------------------------------------------------------------
 
 /** Every pair, by first verb. */
-export const listPairs = (() => vocabCollection(VOCAB_EDGE_PREDICATES).find({}).sort({ 'forward.verb': 1 }).toArray());
+export const listPairs = (() => edgeCollection(EDGE_PREDICATES).find({}).sort({ 'forward.verb': 1 }).toArray());
+
+/**
+ * Every pair, each with how many edges use it.
+ *
+ * @returns {Promise<Array<object>>} The pairs as `listPairs` gives them, each with `usage`
+ */
+export async function listPairsWithUsage() {
+    const [pairs, usage] = await Promise.all([
+        listPairs(),
+        edgeCollection(EDGES).aggregate([{ $group: { _id: '$pair', count: { $sum: 1 } } }]).toArray(),
+    ]);
+    const counts = new Map(usage.map((row) => [row._id, row.count]));
+    return pairs.map((pair) => ({ ...pair, usage: counts.get(pair._id) ?? 0 }));
+}
 
 /** One pair. */
-export const getPair = ((id) => vocabCollection(VOCAB_EDGE_PREDICATES).findOne({ _id: id }));
+export const getPair = ((id) => edgeCollection(EDGE_PREDICATES).findOne({ _id: id }));
 
 /**
  * One side of a pair, tidied.
@@ -217,7 +230,7 @@ export async function createPairs(inputs, actor) {
     const errors = prepared.flatMap((pair, at) => validatePair(pair, [...existing, ...prepared.filter((_, other) => other !== at)])
         .errors.map((message) => `${pair.forward?.verb ?? `Pair ${at + 1}`}: ${message}`));
     if (errors.length) throw new ValidationError(errors);
-    await vocabCollection(VOCAB_EDGE_PREDICATES).insertMany(prepared);
+    await edgeCollection(EDGE_PREDICATES).insertMany(prepared);
     return prepared;
 }
 
@@ -233,11 +246,11 @@ export async function createPairs(inputs, actor) {
 export async function replacePair(id, input, actor, expected) {
     const was = await getPair(id);
     if (!was) throw new ValidationError([`No such predicate pair: ${id}`]);
-    if (expected && was.modified !== expected) await refuseAsStale(VOCAB_EDGE_PREDICATES, id, 'predicate pair');
+    if (expected && was.modified !== expected) await refuseAsStale(EDGE_PREDICATES, id, 'predicate pair');
     const next = stamped({ _id: id, ...normalisePair(input) }, actor);
     const checked = validatePair(next, await listPairs());
     if (!checked.ok) throw new ValidationError(checked.errors);
-    await replaceUnchanged(VOCAB_EDGE_PREDICATES, was, next, 'predicate pair');
+    await replaceUnchanged(EDGE_PREDICATES, was, next, 'predicate pair');
     return next;
 }
 
@@ -249,10 +262,10 @@ export async function replacePair(id, input, actor, expected) {
  * @returns {Promise<void>}
  */
 export async function deletePair(id, expected) {
-    const using = await vocabCollection(VOCAB_EDGES).countDocuments({ pair: id });
+    const using = await edgeCollection(EDGES).countDocuments({ pair: id });
     if (using) throw new ValidationError([`${using} edge(s) use this pair; change or delete them first`]);
-    const gone = await vocabCollection(VOCAB_EDGE_PREDICATES).deleteOne(basedOn(id, expected));
-    if (!gone.deletedCount) await refuseAsStale(VOCAB_EDGE_PREDICATES, id, 'predicate pair');
+    const gone = await edgeCollection(EDGE_PREDICATES).deleteOne(basedOn(id, expected));
+    if (!gone.deletedCount) await refuseAsStale(EDGE_PREDICATES, id, 'predicate pair');
 }
 
 // ---------------------------------------------------------------------------
@@ -271,11 +284,11 @@ export function listEdges({ term, status } = {}) {
     const query = {};
     if (term) query.$or = [{ 'domain.term': term }, { 'range.term': term }];
     if (status?.length) query.status = { $in: status };
-    return vocabCollection(VOCAB_EDGES).find(query).sort({ _id: 1 }).toArray();
+    return edgeCollection(EDGES).find(query).sort({ _id: 1 }).toArray();
 }
 
 /** One edge. */
-export const getEdge = ((id) => vocabCollection(VOCAB_EDGES).findOne({ _id: id }));
+export const getEdge = ((id) => edgeCollection(EDGES).findOne({ _id: id }));
 
 /**
  * One direction as a client sent it: whether it publishes, and any names typed by hand.
@@ -406,7 +419,7 @@ export async function createEdges(inputs, actor, ctx = null) {
         ...context, classes: context.index.classes, qualifiers: context.index.qualifiers, edges: [...stored, ...prepared.filter((_, other) => other !== at)],
     }));
     refuseInvalid(prepared, results);
-    await vocabCollection(VOCAB_EDGES).insertMany(prepared);
+    await edgeCollection(EDGES).insertMany(prepared);
     return { edges: prepared, warnings: results.flatMap((checked) => checked.warnings) };
 }
 
@@ -422,7 +435,7 @@ export async function createEdges(inputs, actor, ctx = null) {
 export async function replaceEdge(id, input, actor, expected) {
     const was = await getEdge(id);
     if (!was) throw new ValidationError([`No such edge: ${id}`]);
-    if (expected && was.modified !== expected) await refuseAsStale(VOCAB_EDGES, id, 'edge');
+    if (expected && was.modified !== expected) await refuseAsStale(EDGES, id, 'edge');
     const context = await loadEdgeContext();
     const next = stamped({
         _id: id, ...withNames(normaliseEdge(input), context), created: was.created,
@@ -431,7 +444,7 @@ export async function replaceEdge(id, input, actor, expected) {
         ...context, classes: context.index.classes, qualifiers: context.index.qualifiers, edges: await listEdges(),
     }, was);
     refuseInvalid([next], [checked]);
-    await replaceUnchanged(VOCAB_EDGES, was, next, 'edge');
+    await replaceUnchanged(EDGES, was, next, 'edge');
     return { edge: next, warnings: checked.warnings };
 }
 
@@ -443,8 +456,8 @@ export async function replaceEdge(id, input, actor, expected) {
  * @returns {Promise<void>}
  */
 export async function deleteEdge(id, expected) {
-    const gone = await vocabCollection(VOCAB_EDGES).deleteOne(basedOn(id, expected));
-    if (!gone.deletedCount) await refuseAsStale(VOCAB_EDGES, id, 'edge');
+    const gone = await edgeCollection(EDGES).deleteOne(basedOn(id, expected));
+    if (!gone.deletedCount) await refuseAsStale(EDGES, id, 'edge');
 }
 
 /**
@@ -457,11 +470,11 @@ export async function deleteEdge(id, expected) {
  */
 export async function acceptNames(ids, actor) {
     const context = await loadEdgeContext();
-    const edges = await vocabCollection(VOCAB_EDGES).find({ _id: { $in: ids } }).toArray();
+    const edges = await edgeCollection(EDGES).find({ _id: { $in: ids } }).toArray();
     const accepted = [];
     for (const was of edges) {
         const next = stamped(withNames(was, context), actor);
-        await replaceUnchanged(VOCAB_EDGES, was, next, 'edge');
+        await replaceUnchanged(EDGES, was, next, 'edge');
         accepted.push(next);
     }
     return accepted;

@@ -31,8 +31,8 @@ import { awsSecrets } from 'mlHelpers';
 
 import config from '../../config.js';
 import { closeDatabase, connectDatabase } from '../../database.js';
-import { VOCAB_EDGES, VOCAB_EDGE_PREDICATES, vocabCollection } from '../store/collections.js';
 
+import { EDGES, EDGE_PREDICATES, edgeCollection } from './collections.js';
 import { toEdgeDefinitions } from './generators/json.js';
 import { entityTypesOf, planSeed } from './seed.js';
 import {
@@ -203,8 +203,8 @@ async function main() {
     if (stoodIn.length) throw new Error('Refused: --rehearse-unmatched stands in classes that do not exist. Nothing written.');
     if (rehearsal.errors.length) throw new Error('Refused: the plan has errors, listed above. Nothing written.');
     const [edgeCount, pairCount] = await Promise.all([
-        vocabCollection(VOCAB_EDGES).countDocuments(),
-        vocabCollection(VOCAB_EDGE_PREDICATES).countDocuments(),
+        edgeCollection(EDGES).countDocuments(),
+        edgeCollection(EDGE_PREDICATES).countDocuments(),
     ]);
     if (edgeCount || pairCount) {
         throw new Error(`Refused: ${edgeCount} edge(s) and ${pairCount} pair(s) already exist. Nothing written.`);

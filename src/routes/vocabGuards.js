@@ -18,8 +18,8 @@
 import { cognitoValidator } from 'mlHelpers';
 
 import { actorFor } from '../auth/actor.js';
+import { ConflictError, ValidationError } from '../concurrency.js';
 import config from '../config.js';
-import { ConflictError, ValidationError } from '../vocabulary/store/concurrency.js';
 
 /**
  * A browser user, or a machine.

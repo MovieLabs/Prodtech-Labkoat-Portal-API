@@ -109,6 +109,23 @@ export default [
             }],
         },
     },
+    // The edges belong to the meta-model (docs/adr/0002) and read the vocabulary only through its
+    // declared reads, so the vocabulary's store can change without reaching them. A check script may
+    // set up vocabulary data through the vocabulary's own writes.
+    {
+        files: ['src/vocabulary/edges/**'],
+        ignores: ['**/*.verify.mjs', '**/*.db-check.mjs'],
+        rules: {
+            'import/no-restricted-paths': ['error', {
+                zones: [{
+                    target: './src/vocabulary/edges',
+                    from: './src/vocabulary',
+                    except: ['./edges', './index.js'],
+                    message: 'The edges reach the vocabulary only through src/vocabulary/index.js.',
+                }],
+            }],
+        },
+    },
     {
         files: ['pipelines/**'],
         rules: {

@@ -17,6 +17,9 @@
  * @module vocabulary/store/write
  */
 
+import {
+    ConflictError, ValidationError, basedOn, stampFields, stamped,
+} from '../../concurrency.js';
 import { dictionaryMap, prepareDictionaryValues, withDictionaryInvariants } from '../dictionaries.js';
 import { PROFILE_KINDS, profileKindOf } from '../exportProfiles.js';
 import { markedDistinct } from '../similar.js';
@@ -29,15 +32,7 @@ import {
     VOCAB_VIEWS,
     vocabCollection,
 } from './collections.js';
-import {
-    ConflictError,
-    ValidationError,
-    basedOn,
-    refuseAsStale,
-    replaceUnchanged,
-    stampFields,
-    stamped,
-} from './concurrency.js';
+import { refuseAsStale, replaceUnchanged } from './concurrency.js';
 import { inBatch, recordHistory, withHistory } from './history.js';
 import {
     ARRANGEMENT_NONE, arrangementContainer, mintTermIds, nextForkId, readArrangementContainer, viewId as viewId_,

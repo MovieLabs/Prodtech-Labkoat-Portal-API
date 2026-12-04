@@ -25,14 +25,13 @@ import {
     getPair,
     getSettings,
     listEdges,
-    listPairs,
+    listPairsWithUsage,
     loadEdgeContext,
     previewEdge,
     replaceEdge,
     replacePair,
     saveSettings,
 } from '../vocabulary/edges/store.js';
-import { VOCAB_EDGES, vocabCollection } from '../vocabulary/store/collections.js';
 
 import {
     actorOf, authenticated, basedOnOf, statusFrom, writeFailed,
@@ -122,12 +121,7 @@ router.get('/doc-tables/:id', authenticated, async (req, res, next) => {
 
 router.get('/edge-predicates', authenticated, async (req, res, next) => {
     try {
-        const [pairs, usage] = await Promise.all([
-            listPairs(),
-            vocabCollection(VOCAB_EDGES).aggregate([{ $group: { _id: '$pair', count: { $sum: 1 } } }]).toArray(),
-        ]);
-        const counts = new Map(usage.map((row) => [row._id, row.count]));
-        res.json(pairs.map((pair) => ({ ...pair, usage: counts.get(pair._id) ?? 0 })));
+        res.json(await listPairsWithUsage());
     } catch (err) {
         next(err);
     }

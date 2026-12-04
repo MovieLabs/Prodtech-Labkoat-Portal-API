@@ -7,12 +7,12 @@
  * @module vocabulary/store/bulk
  */
 
+import { ValidationError, basedOn, stamped } from '../../concurrency.js';
 import {
     dictionaryMap, membershipOf, tagPairsOf, withDictionaryInvariants, withoutDictionary,
 } from '../dictionaries.js';
 
 import { VOCAB_TERMS, vocabCollection } from './collections.js';
-import { ValidationError, basedOn, stamped } from './concurrency.js';
 import { inBatch, recordHistory } from './history.js';
 import { shownByDictionary } from './membership.js';
 import { listFacets } from './read.js';

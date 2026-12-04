@@ -15,10 +15,11 @@
  * @module vocabulary/store/replaceWith
  */
 
+import { ValidationError, stamped } from '../../concurrency.js';
 import { resolveView } from '../resolve.js';
 
 import { VOCAB_TERMS, VOCAB_VIEWS, vocabCollection } from './collections.js';
-import { ValidationError, replaceUnchanged, stamped } from './concurrency.js';
+import { replaceUnchanged } from './concurrency.js';
 import { inBatch } from './history.js';
 import { scheduleMembershipSync } from './membership.js';
 import { listViews, prefLabel, termUsage } from './read.js';

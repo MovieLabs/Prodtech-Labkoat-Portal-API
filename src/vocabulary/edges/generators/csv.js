@@ -5,7 +5,7 @@
  * @module vocabulary/edges/generators/csv
  */
 
-import { document } from '../../generators/csv.js';
+import { document } from '../../../csv.js';
 import { DIRECTIONS, carries } from '../check.js';
 import { isSpread } from '../spread.js';
 

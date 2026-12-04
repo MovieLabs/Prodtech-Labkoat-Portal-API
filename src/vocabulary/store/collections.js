@@ -49,18 +49,6 @@ export const VOCAB_FACETS = 'vocab_facets';
 export const VOCAB_COUNTERS = 'vocab_counters';
 
 /**
- * Edge definitions: one document per relationship between two entity classes, carrying both of its
- * directions. The classes are terms, referred to by id only.
- */
-export const VOCAB_EDGES = 'vocab_edges';
-
-/** Predicate pairs: each verb and its inverse, named once and chosen by every edge that uses them. */
-export const VOCAB_EDGE_PREDICATES = 'vocab_edge_predicates';
-
-/** Settings a tool keeps about how it reads the vocabulary, one document per tool. */
-export const VOCAB_SETTINGS = 'vocab_settings';
-
-/**
  * Term history: each earlier state of a term, view or controlled set, one document per change.
  * Written only by `history.js`.
  */
@@ -72,9 +60,6 @@ export const ALL_VOCAB_COLLECTIONS = [
     VOCAB_VIEWS,
     VOCAB_FACETS,
     VOCAB_COUNTERS,
-    VOCAB_EDGES,
-    VOCAB_EDGE_PREDICATES,
-    VOCAB_SETTINGS,
     VOCAB_HISTORY,
 ];
 
@@ -118,14 +103,5 @@ export async function createVocabIndexes() {
         // A record's history, newest first, read whenever a term is opened in the editor.
         vocabCollection(VOCAB_HISTORY).createIndex({ recordId: 1, at: -1 }),
         vocabCollection(VOCAB_HISTORY).createIndex({ batch: 1 }, { sparse: true }),
-
-        // "Which edges touch this class" is asked for every class placed on the canvas, and before a
-        // term is deleted in the vocabulary editor.
-        vocabCollection(VOCAB_EDGES).createIndex({ 'domain.term': 1 }),
-        vocabCollection(VOCAB_EDGES).createIndex({ 'range.term': 1 }),
-        vocabCollection(VOCAB_EDGES).createIndex({ pair: 1 }),
-
-        vocabCollection(VOCAB_EDGE_PREDICATES).createIndex({ 'forward.verb': 1 }),
-        vocabCollection(VOCAB_EDGE_PREDICATES).createIndex({ 'reverse.verb': 1 }),
     ]);
 }
