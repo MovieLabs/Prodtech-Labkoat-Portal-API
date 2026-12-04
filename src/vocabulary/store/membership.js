@@ -22,7 +22,7 @@ import { listViews } from './read.js';
  */
 export async function termsShownBy(viewId) {
     const resolution = await resolveView({ viewId });
-    return [...resolution.terms.keys()];
+    return [...resolution.reached];
 }
 
 /**

@@ -281,6 +281,7 @@ function walkMembers({
             childUnder.set(member.mid, inheritedUnder);
             return;
         }
+        ctx.reached.add(member.term);
 
         /**
          * Walk the term's own arrangement, wherever the term appears. **This is the reuse the model
@@ -494,6 +495,7 @@ export async function resolveView({ viewId, status = null, language = DEFAULT_LA
         dotFrom: new Set(view.arrange?.dotFrom ?? []),
         placements: [],
         suppressed: [],
+        reached: new Set(),
         problems: {
             cycles: [],
             missingTerms: [],
@@ -547,6 +549,9 @@ export async function resolveView({ viewId, status = null, language = DEFAULT_LA
         // What `arrange.hide` left out, so an editor can draw it greyed rather than absent.
         // Generators read `placements` and never see these.
         suppressed: ctx.suppressed,
+        // Every term the walk placed, hid or filtered out by status. `terms` holds more: every
+        // arrangement of a reached term is loaded, including forks this view never asks for.
+        reached: ctx.reached,
         problems: ctx.problems,
         // What this view is composed of, for a target that can say so. Empty unless the view
         // gathers other published vocabularies.
