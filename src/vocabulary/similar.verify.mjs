@@ -67,4 +67,12 @@ same(
     [['a', 'b', 'same'], ['c', 'f', 'variant']],
 );
 
+const nearly = [term('p', 'Person'), term('v', 'Version'), term('r', 'Reason')];
+same(
+    'names within two letters are offered while typing',
+    similarTo(['Person'], nearly).map((one) => [one.id, one.how]),
+    [['p', 'same'], ['r', 'close'], ['v', 'close']],
+);
+same('but never reported as duplicates', duplicatePairs(nearly), []);
+
 console.log(`similar: ${checked} checks passed`);

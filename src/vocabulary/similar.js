@@ -2,12 +2,13 @@
  * Terms whose names are close enough to be the same thing: the duplicate check behind the warning
  * while a label is typed, and the duplicates report.
  *
- * Two names match when, compared case-insensitively and with camelCase read as words:
+ * Compared case-insensitively and with camelCase read as words, two names match when:
  *
  * - they are the same once a trailing "Entity" and a plural ending are taken off ("Assets",
- *   "Asset Entity" and "asset" all match "Asset"), or
+ *   "Asset Entity" and "asset" all match "Asset"). Both the warning and the report use this.
  * - both are at least `FUZZY_MIN_LENGTH` characters and differ by at most `FUZZY_MAX_EDITS`
- *   insertions, deletions or substitutions ("Colour Space" and "Color Space").
+ *   insertions, deletions or substitutions ("Colour Space" and "Color Space"). Only the warning
+ *   uses this.
  *
  * Preferred and alternate labels are both compared. A pair of terms linked `distinctFrom`, either
  * way round, is never reported; the duplicates report also leaves out a pair where one replaced the
@@ -164,56 +165,38 @@ export function similarTo(names, terms, { self = null } = {}) {
 }
 
 /**
- * Every pair of terms whose names match and is not yet settled, for the duplicates report.
+ * Every pair of terms whose names are the same once folded and a plural ending is taken off, and
+ * is not yet settled: the duplicates report.
  *
- * Names are bucketed by length so edit distance is computed only where it can succeed.
+ * **No edit distance here.** Within two letters pairs Person with Version and Reason with Season,
+ * which a reader dismisses at a glance and should not have to mark one by one; that looser match is
+ * for the warning while a name is typed (`similarTo`), where it is a hint and costs nothing.
  *
  * @param {Array<object>} terms
- * @returns {Array<{a: string, b: string, aLabel: string, bLabel: string, how: string}>}
+ * @returns {Array<{a: string, b: string, aLabel: string, bLabel: string, how: 'same'|'variant'}>}
  */
 export function duplicatePairs(terms) {
-    const entries = terms.flatMap((term) => comparedNames(term).map((name) => ({ term, name, key: folded(name) })))
-        .filter((entry) => entry.key);
-    const byLength = new Map();
-    entries.forEach((entry) => {
-        const list = byLength.get(entry.key.length) ?? [];
-        list.push(entry);
-        byLength.set(entry.key.length, list);
-    });
     const byStem = new Map();
-    entries.forEach((entry) => {
-        const list = byStem.get(stem(entry.key)) ?? [];
-        list.push(entry);
-        byStem.set(stem(entry.key), list);
-    });
+    terms.forEach((term) => comparedNames(term).forEach((name) => {
+        const key = folded(name);
+        if (!key) return;
+        const list = byStem.get(stem(key)) ?? [];
+        list.push({ term, name, key });
+        byStem.set(stem(key), list);
+    }));
 
-    const rank = { same: 0, variant: 1, close: 2 };
     const pairs = new Map();
-    const note = ((x, y, how) => {
+    byStem.forEach((list) => list.forEach((x, i) => list.slice(i + 1).forEach((y) => {
         if (x.term._id === y.term._id || settled(x.term, y.term)) return;
+        const how = x.key === y.key ? 'same' : 'variant';
         const [first, second] = x.term._id < y.term._id ? [x, y] : [y, x];
         const key = `${first.term._id}|${second.term._id}`;
-        const held = pairs.get(key);
-        if (held && rank[held.how] <= rank[how]) return;
+        if (pairs.get(key)?.how === 'same') return;
         pairs.set(key, {
             a: first.term._id, b: second.term._id, aLabel: first.name, bLabel: second.name, how,
         });
-    });
+    })));
 
-    byStem.forEach((list) => list.forEach((x, i) => list.slice(i + 1)
-        .forEach((y) => note(x, y, x.key === y.key ? 'same' : 'variant'))));
-
-    entries.forEach((x) => {
-        if (x.key.length < FUZZY_MIN_LENGTH) return;
-        for (let length = x.key.length; length <= x.key.length + FUZZY_MAX_EDITS; length += 1) {
-            (byLength.get(length) ?? []).forEach((y) => {
-                if (y.key.length < FUZZY_MIN_LENGTH || x.key === y.key) return;
-                if (length === x.key.length && y.key <= x.key) return;
-                if (stem(x.key) === stem(y.key)) return;
-                if (boundedDistance(x.key, y.key, FUZZY_MAX_EDITS) <= FUZZY_MAX_EDITS) note(x, y, 'close');
-            });
-        }
-    });
-
+    const rank = { same: 0, variant: 1 };
     return [...pairs.values()].sort((p, q) => rank[p.how] - rank[q.how] || p.aLabel.localeCompare(q.aLabel));
 }

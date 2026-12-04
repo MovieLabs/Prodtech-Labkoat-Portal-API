@@ -873,8 +873,10 @@ paths:
             tags: [Terms]
             summary: Every pair of terms whose names match
             description: |
-                Matched as `/similar` matches, leaving out pairs already settled: recorded as
-                distinctFrom, one replacedBy the other, or either deprecated. With `usage=true` each
+                Names that are the same once case, camelCase, a trailing "Entity" and a plural ending
+                are set aside. Unlike `/similar`, names merely within two letters are not paired.
+                Pairs already settled are left out: recorded as distinctFrom, one replacedBy the
+                other, or either deprecated. With `usage=true` each
                 pair also says, for each term, its status, how many collections and views place it,
                 which views show it and which Dictionaries it is in.
             parameters:
@@ -903,7 +905,7 @@ paths:
                                             type: string
                                         how:
                                             type: string
-                                            enum: [same, variant, close]
+                                            enum: [same, variant]
                 '401':
                     $ref: '#/components/responses/Unauthorized'
 
