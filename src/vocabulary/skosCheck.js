@@ -22,7 +22,7 @@
 import { awsSecrets } from 'mlHelpers';
 
 import config from '../config.js';
-import { closeDatabase, connectDatabase } from '../database.js';
+import { closeDatabase, connectDatabase, mongoLogin } from '../database.js';
 
 import { broaderOf, resolveView, schemeHeads } from './resolve.js';
 import { localised, otherLabels, prefLabel } from './store/read.js';
@@ -184,11 +184,7 @@ function redundantHierarchy(g) {
 }
 
 const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-await connectDatabase({
-    username: secrets.FMAM.FMAM_MONGO_USER,
-    password: secrets.FMAM.FMAM_MONGO_PASSWORD,
-    mongoUrl: config.VOCAB_MONGO_URL,
-});
+await connectDatabase(mongoLogin(secrets));
 
 const resolution = await resolveView({ viewId: VIEW });
 const graph = readGraph(resolution);

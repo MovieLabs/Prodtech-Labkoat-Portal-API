@@ -9,7 +9,7 @@
  *   `config.APP_CONFIG_DB`
  *
  * The server and the command-line tools open all three on the Atlas cluster with one connection,
- * using the Mongo user from the fMam secret. The database checks hand the stores three in-memory
+ * using the service's own login (`mongoLogin`). The database checks hand the stores three in-memory
  * databases (`tools/db/checkDatabase.mjs`), so a store that reached into another's would fail there.
  *
  * @module database
@@ -69,12 +69,26 @@ const databasesOn = ((opened) => ({
 }));
 
 /**
+ * The service's own Atlas login, from its secret (`SECRET_ARN.LABKOAT`), as `connectDatabase` takes
+ * it. The user may reach only the service's databases.
+ *
+ * @param {object} secrets - What `awsSecrets` returned for `config.SECRET_ARN`
+ * @returns {{username: string, password: string, mongoUrl: string}}
+ * @throws {Error} When the secret holds no login
+ */
+export function mongoLogin(secrets) {
+    const { LABKOAT_MONGO_USER: username, LABKOAT_MONGO_PASSWORD: password } = secrets.LABKOAT ?? {};
+    if (!username || !password) throw new Error('The Labkoat secret holds no LABKOAT_MONGO_USER and LABKOAT_MONGO_PASSWORD');
+    return { username, password, mongoUrl: config.VOCAB_MONGO_URL };
+}
+
+/**
  * Open the Atlas connection and hand its databases to the stores. A second call while it is open
  * does nothing.
  *
- * @param {object} options
- * @param {string} options.username - From `secrets.FMAM.FMAM_MONGO_USER`
- * @param {string} options.password - From `secrets.FMAM.FMAM_MONGO_PASSWORD`
+ * @param {object} options - From `mongoLogin`
+ * @param {string} options.username
+ * @param {string} options.password
  * @param {string} options.mongoUrl - The connection template, with `${username}` and `${password}`
  *   written literally in it
  * @returns {Promise<Databases>}

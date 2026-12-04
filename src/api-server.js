@@ -21,7 +21,7 @@ import vocabEdgesV1Router from '../src/routes/vocab-edges-v1-router.js';
 import vocabV1Router from '../src/routes/vocab-v1-router.js';
 
 import config from './config.js';
-import { connectDatabase, migrationsStatus } from './database.js';
+import { connectDatabase, migrationsStatus, mongoLogin } from './database.js';
 import { localStorageRoot } from './pipeline/projectConfig.js';
 import { setPipelineSecrets } from './pipeline/secrets.js';
 
@@ -92,11 +92,7 @@ export default async function apiServer() {
     // A failure here must not stop the service booting: every other route is unaffected, and the
     // vocabulary reporting its own unavailability is more useful than the gateway refusing to start.
     try {
-        await connectDatabase({
-            username: secrets.FMAM.FMAM_MONGO_USER,
-            password: secrets.FMAM.FMAM_MONGO_PASSWORD,
-            mongoUrl: config.VOCAB_MONGO_URL,
-        });
+        await connectDatabase(mongoLogin(secrets));
         for (const { store, pending, unknown } of await migrationsStatus()) {
             if (pending.length) console.warn(`Migrations not applied to the ${store} database: ${pending.join(', ')}. Rehearse and apply them with npm run migrate.`);
             if (unknown.length) console.warn(`Migrations in the ${store} database this code does not know: ${unknown.join(', ')}. The database is ahead of this code.`);

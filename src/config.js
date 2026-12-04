@@ -60,12 +60,13 @@ const configEnv = {
         // endpoint answers for the token presented to it, so the name comes from the issuer rather
         // than from the client. Same hosted domain as the token URL.
         COGNITO_USERINFO_URL: 'https://us-west-2ew6ovss8m.auth.us-west-2.amazoncognito.com/oauth2/userInfo',
-        // The service's Mongo stores, on the cluster fMam uses and with its login (SECRET_ARN.FMAM).
-        // The vocabulary and the model's records each have a database of their own; the edges and
-        // the users' settings are in `app_config`, beside fMam's `projects` and `templates`.
-        // Collections there are prefixed `vocab_`, because the cluster is shared and users name
-        // their own.
-        // An environment other than production names databases of its own here.
+        // The service's Mongo stores, on the cluster fMam uses, with the service's own login: the
+        // user `labkoat-api` in SECRET_ARN.LABKOAT (`mongoLogin`), which reaches only these three
+        // databases. The vocabulary and the model's records each have a database of their own; the
+        // edges and the users' settings are in `app_config`, beside fMam's `projects` and
+        // `templates`. Collections there are prefixed `vocab_`, because the cluster is shared and
+        // users name their own. An environment other than production names databases of its own
+        // here, and has a login of its own that reaches only them.
         VOCAB_MONGO_URL: 'mongodb+srv://${username}:${password}@ml-prodtech.inwvg0.mongodb.net/?appName=ML-Prodtech',
         VOCABULARY_DB: 'vocabulary',
         MODEL_DB: 'model',
@@ -97,7 +98,6 @@ const configEnv = {
         PIPELINE_LOCAL_ROOT: process.env.PIPELINE_LOCAL_ROOT || '.pipeline-local',
         SECRET_ARN: {
             LABKOAT: 'arn:aws:secretsmanager:us-west-2:113736696237:secret:labkoatportal.spi-K7k7fd',
-            FMAM: 'arn:aws:secretsmanager:us-west-2:113736696237:secret:fmam-xNWfhP',
         },
         // projects: {
         //     nbc: 'NBC',

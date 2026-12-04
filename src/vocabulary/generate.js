@@ -19,7 +19,7 @@ import fs from 'fs/promises';
 import { awsSecrets } from 'mlHelpers';
 
 import config from '../config.js';
-import { closeDatabase, connectDatabase } from '../database.js';
+import { closeDatabase, connectDatabase, mongoLogin } from '../database.js';
 
 import { generate, generatorNames } from './generators/index.js';
 import { listViews } from './store/read.js';
@@ -42,11 +42,7 @@ function args() {
 
 async function connect() {
     const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-    await connectDatabase({
-        username: secrets.FMAM.FMAM_MONGO_USER,
-        password: secrets.FMAM.FMAM_MONGO_PASSWORD,
-        mongoUrl: config.VOCAB_MONGO_URL,
-    });
+    await connectDatabase(mongoLogin(secrets));
 }
 
 async function main() {

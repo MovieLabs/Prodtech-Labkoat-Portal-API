@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { awsSecrets } from 'mlHelpers';
 
 import config from '../../src/config.js';
-import { closeDatabase, connectDatabase } from '../../src/database.js';
+import { closeDatabase, connectDatabase, mongoLogin } from '../../src/database.js';
 import { EDGES, EDGE_PREDICATES, edgeCollection } from '../../src/vocabulary/edges/collections.js';
 import { toViewJson } from '../../src/vocabulary/generators/json.js';
 import { resolveView } from '../../src/vocabulary/resolve.js';
@@ -30,7 +30,7 @@ mkdirSync(folder, { recursive: true });
 const write = ((name, value) => writeFileSync(join(folder, name), JSON.stringify(value, null, 1)));
 
 const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-await connectDatabase({ username: secrets.FMAM.FMAM_MONGO_USER, password: secrets.FMAM.FMAM_MONGO_PASSWORD, mongoUrl: config.VOCAB_MONGO_URL });
+await connectDatabase(mongoLogin(secrets));
 try {
     const [terms, views, edges, predicates, facets] = await Promise.all([
         allTerms(),

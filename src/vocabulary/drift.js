@@ -21,7 +21,7 @@ import fs from 'fs/promises';
 import { awsSecrets } from 'mlHelpers';
 
 import config from '../config.js';
-import { closeDatabase, connectDatabase } from '../database.js';
+import { closeDatabase, connectDatabase, mongoLogin } from '../database.js';
 
 import { driftReport, formatDrift } from './driftReport.js';
 
@@ -51,11 +51,7 @@ async function main() {
     const schema = JSON.parse(await fs.readFile(options.schema, 'utf8'));
 
     const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-    await connectDatabase({
-        username: secrets.FMAM.FMAM_MONGO_USER,
-        password: secrets.FMAM.FMAM_MONGO_PASSWORD,
-        mongoUrl: config.VOCAB_MONGO_URL,
-    });
+    await connectDatabase(mongoLogin(secrets));
 
     const report = await driftReport({
         viewId: typeof options.view === 'string' ? options.view : 'view:omc-controlled-values',

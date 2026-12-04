@@ -83,10 +83,10 @@ if (mode === 'snapshot') {
 } else {
     const { awsSecrets } = await import('mlHelpers');
     const { default: config } = await import('../../src/config.js');
-    const { closeDatabase, connectDatabase } = await import('../../src/database.js');
+    const { closeDatabase, connectDatabase, mongoLogin } = await import('../../src/database.js');
     const { mongoModelStore } = await import('../../src/model/store/collections.js');
     const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-    await connectDatabase({ username: secrets.FMAM.FMAM_MONGO_USER, password: secrets.FMAM.FMAM_MONGO_PASSWORD, mongoUrl: config.VOCAB_MONGO_URL });
+    await connectDatabase(mongoLogin(secrets));
     try {
         const store = mongoModelStore();
         const done = runAll(fromSnapshot(await store.snapshot(target)), `Version ${target}`);

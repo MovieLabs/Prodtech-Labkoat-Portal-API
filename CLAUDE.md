@@ -51,7 +51,8 @@ the live database. The `mongod` binary is downloaded on first use into `~/.cache
 on Windows on ARM it is the x64 build. See `pipelines/CLAUDE.md` for the fixtures.
 
 **The stores are handed their database** (ADR-0004). `src/database.js` opens one Atlas connection
-and hands each store its database: the vocabulary its own (`VOCABULARY_DB`, `vocabulary`), the
+as the service's own Atlas user, `labkoat-api` (`mongoLogin`), and hands each store its database:
+the vocabulary its own (`VOCABULARY_DB`, `vocabulary`), the
 model store its own (`MODEL_DB`, `model`), and the edges and the user settings the app's
 (`APP_CONFIG_DB`, `app_config`). A store never opens one itself. The checks give each run three
 databases, so a store reading another's fails there.
@@ -240,8 +241,7 @@ collection store**: a collection is a `member` array on the term that carries it
 a usage block at the top — `generate.js`, `drift.js`, `skosCheck.js` — are command-line tools, not
 modules the router imports. **The vocabulary has a database of its own, `vocabulary`**:
 `vocab_terms`, `vocab_views`, `vocab_facets`, `vocab_history`, `vocab_counters` (the `term`
-counter) and the ledger `vocab_migrations`, on the same cluster with the same login
-(`SECRET_ARN.FMAM`). The edges' collections (`vocab_edges`, `vocab_edge_predicates`,
+counter) and the ledger `vocab_migrations`, on the same cluster as fMam. The edges' collections (`vocab_edges`, `vocab_edge_predicates`,
 `vocab_settings` and their own `vocab_counters`) stay in `app_config` and keep their prefix,
 because the cluster is shared and users name their own collections there.
 
@@ -598,7 +598,10 @@ presents to fMam (a client_credentials grant; `serviceToken.setup` in `api-serve
   readable), `PIPELINE_MAX_UPLOAD_BYTES` (2 GB)
 - Storage: `PIPELINE_STORAGE` (`s3` in aws, `local` in local mode), `PIPELINE_BUCKET`
   (`labkoat-project`), `PIPELINE_LOCAL_ROOT`
-- `SECRET_ARN.{LABKOAT,FMAM}` — AWS Secrets Manager, read at startup
+- `SECRET_ARN.LABKOAT` — AWS Secrets Manager, read at startup. It holds the service's own Atlas
+  login, `LABKOAT_MONGO_USER` and `LABKOAT_MONGO_PASSWORD` (user `labkoat-api`, `readWrite` on
+  `vocabulary`, `model` and `app_config` only), which `mongoLogin` reads for every connection. The
+  service does not read fMam's secret.
 
 ---
 
