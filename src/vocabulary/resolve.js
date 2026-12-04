@@ -70,9 +70,9 @@
  * @module vocabulary/resolve
  */
 
+import { arrangementOf } from './arrangement.js';
 import { ARRANGEMENT_NONE, arrangementContainer, schemeIdFor } from './store/ids.js';
 import {
-    arrangementOf,
     DEFAULT_LANGUAGE, getTerms, getView, hasLabelOfType, labelOfType, listViews,
 } from './store/read.js';
 import { viewTagsOf } from './tags.js';

@@ -7,11 +7,12 @@
 
 import { checkDatabase } from '../../../tools/db/checkDatabase.mjs';
 import { ConflictError, ValidationError } from '../../concurrency.js';
+import { resolveView } from '../resolve.js';
 
 import { bulkUpdate } from './bulk.js';
 import { VOCAB_FACETS, VOCAB_HISTORY, VOCAB_TERMS, VOCAB_VIEWS, vocabCollection } from './collections.js';
 import { SEED_ACTOR, ensureFacetSeeds } from './facetSeeds.js';
-import { membershipSettled } from './membership.js';
+import { missingMembership, settleMembership, termsShownBy } from './membership.js';
 import { replaceWith } from './replaceWith.js';
 import { vocabularyWrite } from './vocabularyWrite.js';
 import {
@@ -299,7 +300,57 @@ try {
     is('by the seed actor, with history', (await historyOf(labelTypes._id)).at(-1).actor, SEED_ACTOR);
     is('and a second run adds nothing', await ensureFacetSeeds(), { inserted: 0, added: [] });
 
-    await membershipSettled();
+    // ---- Dictionary membership, settled before a write returns ----
+
+    const dictionaryFacet = await vocabCollection(VOCAB_FACETS).findOne({ appliesTo: 'dictionary' });
+    await saveFacet(dictionaryFacet._id, { ...dictionaryFacet, values: [{ dictionary: 'kit', label: { en: 'Kit' } }] }, ACTOR);
+    const dict = await make('Dict Head', 'Dict Child', 'Dict Grandchild', 'Dict Fork Only', 'Dict Loose');
+    await replaceTerm(dict['Dict Head'], {
+        ...(await term(dict['Dict Head'])),
+        member: [{ mid: 'm1', term: dict['Dict Child'] }],
+        fork: [{ id: 'f1', name: 'Other', member: [{ mid: 'm1', term: dict['Dict Fork Only'] }] }],
+    }, ACTOR);
+    await replaceTerm(dict['Dict Child'], { ...(await term(dict['Dict Child'])), member: [{ mid: 'm1', term: dict['Dict Grandchild'] }] }, ACTOR);
+    const loose = await term(dict['Dict Loose']);
+
+    const dictView = await createView({ ...named('Dict View'), dictionary: 'kit', member: [{ mid: 'm1', term: dict['Dict Head'] }] }, ACTOR);
+    const memberOf = (async (id) => (await term(id)).dictionary ?? []);
+    is('a term the new view reaches through arrangements is a member when the write returns', [
+        await memberOf(dict['Dict Head']), await memberOf(dict['Dict Child']), await memberOf(dict['Dict Grandchild']),
+    ], [['kit'], ['kit'], ['kit']]);
+    is('a term only an unused fork holds is not', await memberOf(dict['Dict Fork Only']), []);
+    is('and joining leaves a term\'s stamp alone', (await term(dict['Dict Grandchild'])).modified, (await historyOf(dict['Dict Grandchild'])).at(-2).after.modified);
+    const joinedEntry = (await historyOf(dict['Dict Grandchild'])).at(-1);
+    is('but is kept in its history, in the write\'s batch', [joinedEntry.changed, joinedEntry.batch], [['dictionary'], (await historyOf(dictView._id)).at(-1).batch]);
+
+    await movePlacement({ fromId: dictView._id, mid: 'm1', toId: dictView._id, toParent: null }, ACTOR);
+    await saveView(dictView._id, { ...(await view(dictView._id)), member: [...(await view(dictView._id)).member, { mid: 'm2', term: dict['Dict Loose'] }] }, ACTOR);
+    is('placing a term in the view adds it at once', await memberOf(dict['Dict Loose']), ['kit']);
+
+    await replaceTerm(dict['Dict Loose'], { ...loose, ...named('Dict Loose Renamed') }, ACTOR, loose.modified);
+    is('an editor saving a copy read before it joined keeps the membership', await memberOf(dict['Dict Loose']), ['kit']);
+
+    await vocabCollection(VOCAB_TERMS).updateOne({ _id: dict['Dict Child'] }, { $set: { dictionary: [] } });
+    is('membership lost around the write module is reported', await missingMembership(), [{ dictionary: 'kit', terms: [dict['Dict Child']] }]);
+    is('and settling writes it back', [(await settleMembership(ACTOR)).added, await memberOf(dict['Dict Child'])], [1, ['kit']]);
+    is('leaving nothing missing', await missingMembership(), []);
+
+    // ---- reach is what the resolver reaches ----
+
+    await saveView(dictView._id, {
+        ...(await view(dictView._id)),
+        member: [
+            { mid: 'm1', term: dict['Dict Head'], arrangement: 'f1' },
+            { mid: 'm2', term: dict['Dict Child'], arrangement: 'none' },
+        ],
+        arrange: { hide: [`${dictView._id}/m1`] },
+    }, ACTOR);
+    await vocabCollection(VOCAB_VIEWS).updateOne({ _id: dictView._id }, { $push: { member: { mid: 'm3', term: dict['Dict Loose'], parent: 'm9' } } });
+    for (const one of await vocabCollection(VOCAB_VIEWS).find({}).toArray()) {
+        const resolved = await resolveView({ viewId: one._id });
+        is(`reach of ${one._id} matches the resolver`, (await termsShownBy(one._id)).sort(), [...resolved.reached].sort());
+    }
+    is('a fork brings its own rows, \'none\' brings none, and an orphaned row reaches nothing', (await termsShownBy(dictView._id)).sort(), [dict['Dict Head'], dict['Dict Child'], dict['Dict Fork Only']].sort());
 } finally {
     await close();
 }

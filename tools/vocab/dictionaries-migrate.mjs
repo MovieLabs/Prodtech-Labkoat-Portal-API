@@ -27,7 +27,7 @@ import {
 } from '../../src/vocabulary/store/collections.js';
 import { FACET_SEEDS } from '../../src/vocabulary/store/facetSeeds.js';
 import { inBatch } from '../../src/vocabulary/store/history.js';
-import { membershipSettled, missingMembership, syncMembership, termsShownBy } from '../../src/vocabulary/store/membership.js';
+import { missingMembership, settleMembership, termsShownBy } from '../../src/vocabulary/store/membership.js';
 import { allTerms, listFacets, prefLabel } from '../../src/vocabulary/store/read.js';
 import { vocabularyWrite } from '../../src/vocabulary/store/vocabularyWrite.js';
 import { saveFacet, saveView } from '../../src/vocabulary/store/write.js';
@@ -212,8 +212,7 @@ async function write(planned) {
         }
         conflicts.push(...(await work.commit()).conflicts);
 
-        await membershipSettled();
-        await syncMembership(ACTOR);
+        await settleMembership(ACTOR);
     });
     return { conflicts, missing: await missingMembership() };
 }

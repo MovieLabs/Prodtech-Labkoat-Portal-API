@@ -255,12 +255,28 @@ so two edits to one document compose rather than overwrite. `commit` owns every 
 - stale writes, which refuse the commit (`ConflictError`), or under `{ onConflict: 'skip' }` (bulk
   changes, migrations) are left alone and returned in `conflicts`;
 - one Mongo transaction for the records and their history entries, all sharing one batch;
-- scheduling the membership sync when what a view reaches may have changed.
+- Dictionary membership: when what a view reaches may have changed, every term a view with a
+  Dictionary reaches joins it inside the same transaction, so it is settled when `commit` returns.
+  A term joins by `$addToSet`, leaving its stamp, so an editor holding a copy can still save it,
+  and a term the commit replaces keeps any membership added beside it.
 
 `write.js`, `bulk.js` and `replaceWith.js` decide what an edit means and never write to Mongo
-themselves. Nothing else may write `vocab_terms`, `vocab_views` or `vocab_facets`, apart from the
-membership sync's `$addToSet`. `write.db-check.mjs` covers the
-module and every write function, under `npm run check:db`.
+themselves. Nothing else writes `vocab_terms`, `vocab_views` or `vocab_facets`.
+`write.db-check.mjs` covers the module and every write function, under `npm run check:db`.
+
+**Arrangements and reach are one module, `src/vocabulary/arrangement.js`**, pure. It holds the
+shape of `member` and `fork` (`arrangementOf`, `arrangementsOf`, `rowsOf`, `withEveryRowList`) and
+**reach**: which terms a view shows, through the arrangement each row brings, hidden and
+status-filtered terms included. Every "which views show X" asks `reach`, over one read of every
+term's arrangement (`store/arrangements.js`), never a resolution per view: `membership.js`, the
+duplicates usage, `replaceWith`'s preview, `listCollections`' `inViews` and the commit itself.
+
+- **Reach does not depend on status, and the resolver's `reached` does when a status filter
+  applies**: `resolveView` does not walk the arrangement of a term its filter leaves out. On
+  `view:media-creation` (published only) that is 16 terms beneath one proposed term. Membership
+  follows reach.
+- `write.db-check.mjs` checks that reach equals the resolver's `reached`, with no filter, on every
+  view it builds.
 
 **The facets seed themselves at boot.** `ensureFacetSeeds()` in `store/facetSeeds.js` adds any
 missing `FACET_SEEDS` facet or value on startup, as the actor `seed`, and never changes one that

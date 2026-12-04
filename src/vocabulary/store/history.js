@@ -5,9 +5,7 @@
  * overwrites in place, so this is the only copy of a definition once it has been replaced.
  *
  * The write module (`vocabularyWrite.js`) makes its entries with `historyEntry` and writes them in
- * the same transaction as the records, so a write and its history land together. The membership
- * sync, which writes outside it, uses `withHistory`; there a failure to keep an entry is logged and
- * does not undo the change.
+ * the same transaction as the records, so a write and its history land together.
  *
  * The entries of one action share a `batch` id: one commit's always do, and an action that commits
  * more than once shares one by running inside `inBatch`.
@@ -99,55 +97,6 @@ export function historyEntry(store, before, after, actor, batch) {
 
 /** The batch the current action's history entries share, if one is open. */
 export const currentBatch = (() => batches.getStore());
-
-/**
- * Keep one change to a record.
- *
- * A write that changed nothing but its stamps leaves no entry.
- *
- * @param {string} store - The collection the record lives in
- * @param {object|null} before - Null for a record just created
- * @param {object|null} after - Null for a record just deleted
- * @param {string} [actor]
- * @returns {Promise<void>}
- */
-export async function recordHistory(store, before, after, actor) {
-    const entry = historyEntry(store, before, after, actor, batches.getStore());
-    if (!entry) return;
-    try {
-        await vocabCollection(VOCAB_HISTORY).insertOne(entry);
-    } catch (err) {
-        console.error(`History not kept for ${entry.recordId}:`, err);
-    }
-}
-
-/**
- * Run a write that may change several records, keeping each one's change.
- *
- * Reads what `filter` matches before the write and the same records, by id, after it, so it suits
- * an `updateMany` whose filter no longer matches once applied.
- *
- * @template T
- * @param {string} store
- * @param {object} filter - Selects every record the write may change
- * @param {string} [actor]
- * @param {function(): Promise<T>} write
- * @returns {Promise<T>}
- */
-export async function withHistory(store, filter, actor, write) {
-    const before = await vocabCollection(store).find(filter).toArray();
-    const result = await write();
-    if (!before.length) return result;
-
-    const after = await vocabCollection(store)
-        .find({ _id: { $in: before.map((doc) => doc._id) } })
-        .toArray();
-    const now = new Map(after.map((doc) => [doc._id, doc]));
-    for (const was of before) {
-        await recordHistory(store, was, now.get(was._id) ?? null, actor);
-    }
-    return result;
-}
 
 /**
  * A record's history, newest first.

@@ -16,6 +16,7 @@
  */
 
 import { ConflictError, ValidationError } from '../../concurrency.js';
+import { arrangementOf, withEveryRowList } from '../arrangement.js';
 import { prepareDictionaryValues } from '../dictionaries.js';
 import { PROFILE_KINDS, profileKindOf } from '../exportProfiles.js';
 import { markedDistinct } from '../similar.js';
@@ -27,7 +28,7 @@ import {
     ARRANGEMENT_NONE, arrangementContainer, mintTermIds, nextForkId, readArrangementContainer, viewId as viewId_,
 } from './ids.js';
 import { normaliseFacet, normaliseTerm, normaliseView } from './normalise.js';
-import { arrangementOf, listFacets, termUsage } from './read.js';
+import { listFacets, termUsage } from './read.js';
 import {
     allowedFacetValues,
     checkArrangementRemoval,
@@ -188,11 +189,7 @@ export async function removeTerm(work, id, force) {
         ...usage.views.map((doc) => ['view', doc._id]),
     ].filter(([kind, one]) => !(kind === 'term' && one === id));
     for (const [kind, one] of containers) {
-        await work.change(kind, one, (doc) => ({
-            ...doc,
-            member: drop(doc.member),
-            ...(Array.isArray(doc.fork) ? { fork: doc.fork.map((fork) => ({ ...fork, member: drop(fork.member) })) } : {}),
-        }));
+        await work.change(kind, one, (doc) => withEveryRowList(doc, drop));
     }
 
     // A link to a term that does not exist would refuse each linking term's next save.
@@ -735,13 +732,7 @@ export async function deleteFork(termId, forkId, force = false, actor) {
     }));
     for (const [kind, docs] of [['term', terms], ['view', views]]) {
         for (const doc of docs) {
-            await work.change(kind, doc._id, (current) => ({
-                ...current,
-                member: declined(current.member),
-                ...(Array.isArray(current.fork)
-                    ? { fork: current.fork.map((fork) => ({ ...fork, member: declined(fork.member) })) }
-                    : {}),
-            }));
+            await work.change(kind, doc._id, (current) => withEveryRowList(current, declined));
         }
     }
 

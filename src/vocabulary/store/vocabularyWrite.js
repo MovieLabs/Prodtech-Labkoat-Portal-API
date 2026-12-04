@@ -24,7 +24,9 @@
  *   and reported in `conflicts`.
  * - **One transaction.** The documents and their history entries land together or not at all.
  * - **History.** Each document changed gets one entry, all sharing the action's batch.
- * - **Membership.** A change to what a view reaches schedules the Dictionary membership sync.
+ * - **Membership.** When a change can alter what a view reaches, every term a view with a
+ *   Dictionary reaches joins it, in the same transaction, so membership is settled when `commit`
+ *   returns. A term replaced here keeps any membership added beside it meanwhile.
  *
  * @module vocabulary/store/vocabularyWrite
  */
@@ -34,15 +36,14 @@ import { randomUUID } from 'node:crypto';
 import {
     ConflictError, ValidationError, basedOn, staleRefusal, stampFields,
 } from '../../concurrency.js';
+import { missingMembership, rowsOf } from '../arrangement.js';
 import { dictionaryMap, withDictionaryInvariants } from '../dictionaries.js';
 
+import { readArrangements } from './arrangements.js';
 import {
     VOCAB_FACETS, VOCAB_HISTORY, VOCAB_TERMS, VOCAB_VIEWS, inVocabTransaction, vocabCollection,
 } from './collections.js';
-import {
-    changedFields, currentBatch, historyEntry, inBatch,
-} from './history.js';
-import { scheduleMembershipSync } from './membership.js';
+import { changedFields, currentBatch, historyEntry } from './history.js';
 import { allowedFrom, validateTerm, validateView } from './validate.js';
 
 /** The collection each kind of record is kept in. */
@@ -58,9 +59,6 @@ const storeOf = ((kind) => {
     if (!STORES[kind]) throw new Error(`No such kind of record: ${kind}`);
     return STORES[kind];
 });
-
-/** Every row a term or view places, in its default arrangement and its forks. */
-const rowsOf = ((doc) => [...(doc?.member ?? []), ...(doc?.fork ?? []).flatMap((fork) => fork.member ?? [])]);
 
 /** The term ids a record refers to: its placements, and a term's links. */
 const referencesOf = ((kind, doc) => {
@@ -87,9 +85,11 @@ const introduced = ((after, before) => {
  * @param {object} [options]
  * @param {'refuse'|'skip'} [options.onConflict='refuse'] - What a document changed by somebody else
  *   since it was read does to the commit
+ * @param {boolean} [options.settle=false] - Write the membership every view implies, whatever this
+ *   write changes, and commit even when it changes nothing else
  * @returns {VocabularyWrite}
  */
-export function vocabularyWrite(actor, { onConflict = 'refuse' } = {}) {
+export function vocabularyWrite(actor, { onConflict = 'refuse', settle = false } = {}) {
     /** @type {Map<string, {kind: string, id: string, base: object|null, next: object|null, expected?: string, as?: string}>} */
     const held = new Map();
     let committed = false;
@@ -226,15 +226,20 @@ export function vocabularyWrite(actor, { onConflict = 'refuse' } = {}) {
         /**
          * Write every change, under the rules above.
          *
-         * @returns {Promise<{written: Array<object>, removed: string[], conflicts: string[]}>} The
-         *   records as stored, the ids removed, and with `onConflict: 'skip'` the ids left alone
+         * @returns {Promise<{written: Array<object>, removed: string[], conflicts: string[],
+         *   joined: string[]}>} The records as stored, the ids removed, with `onConflict: 'skip'` the
+         *   ids left alone, and the terms that joined a Dictionary
          * @throws {ValidationError|ConflictError}
          */
         async commit() {
             open();
             committed = true;
             const pending = [...held.values()].filter((one) => changedFields(one.base, one.next).length);
-            if (!pending.length) return { written: [], removed: [], conflicts: [] };
+            if (!pending.length && !settle) {
+                return {
+                    written: [], removed: [], conflicts: [], joined: [],
+                };
+            }
 
             const facets = await facetsAfter(pending);
             const allowed = allowedFrom(facets);
@@ -253,21 +258,23 @@ export function vocabularyWrite(actor, { onConflict = 'refuse' } = {}) {
 
             const batch = currentBatch() ?? randomUUID();
             const conflicts = [];
-            const done = await inVocabTransaction(async (session) => {
+            const { landed, joined } = await inVocabTransaction(async (session) => {
                 conflicts.length = 0;
-                const landed = await writeAll(pending, session, onConflict, conflicts);
-                const entries = landed
-                    .map((one) => historyEntry(storeOf(one.kind), one.base, one.next, actor, batch))
-                    .filter(Boolean);
+                const written = await writeAll(pending, session, onConflict, conflicts);
+                const joins = settle || written.some(reshapes) ? await joinDictionaries(written, session) : [];
+                const entries = [
+                    ...written.map((one) => historyEntry(storeOf(one.kind), one.base, one.next, actor, batch)),
+                    ...joins.map(({ before, after }) => historyEntry(VOCAB_TERMS, before, after, actor, batch)),
+                ].filter(Boolean);
                 if (entries.length) await vocabCollection(VOCAB_HISTORY).insertMany(entries, { session });
-                return landed;
+                return { landed: written, joined: [...written.filter((one) => one.joined).map((one) => one.id), ...joins.map(({ after }) => after._id)] };
             });
 
-            if (done.some(reshapes)) inBatch(async () => scheduleMembershipSync(actor), batch);
             return {
-                written: done.filter((one) => one.next).map((one) => one.next),
-                removed: done.filter((one) => !one.next).map((one) => one.id),
+                written: landed.filter((one) => one.next).map((one) => one.next),
+                removed: landed.filter((one) => !one.next).map((one) => one.id),
                 conflicts,
+                joined,
             };
         },
     };
@@ -346,6 +353,54 @@ async function problemsIntroduced(pending, allowed) {
 const reshapes = ((one) => changedFields(one.base, one.next).some((field) => RESHAPING[one.kind].includes(field)));
 
 /**
+ * Add each term to the Dictionaries of the views that reach it, as the store stands inside the
+ * transaction. A term this write changed takes the membership into the record it returns, and so
+ * into its one history entry; any other term is changed only by `$addToSet`, leaving its stamp, so
+ * an editor holding it can still save it.
+ *
+ * @param {Array<object>} written - The changes this transaction wrote; each one joining is marked
+ * @param {import('mongodb').ClientSession} session
+ * @returns {Promise<Array<{before: object, after: object}>>} The other terms that joined
+ */
+async function joinDictionaries(written, session) {
+    const { views, terms } = await readArrangements({ session });
+    const missing = missingMembership(views, terms);
+    if (!missing.size) return [];
+
+    const store = vocabCollection(VOCAB_TERMS);
+    const ours = new Map(written.filter((one) => one.kind === 'term' && one.next).map((one) => [one.id, one]));
+    const others = [];
+    for (const [id, dictionaries] of missing) {
+        await store.updateOne({ _id: id }, { $addToSet: { dictionary: { $each: dictionaries } } }, { session });
+        const one = ours.get(id);
+        if (one) {
+            one.next = { ...one.next, dictionary: [...(one.next.dictionary ?? []), ...dictionaries] };
+            one.joined = true;
+        } else {
+            const after = await store.findOne({ _id: id }, { session });
+            others.push({ before: { ...after, dictionary: (after.dictionary ?? []).filter((key) => !dictionaries.includes(key)) }, after });
+        }
+    }
+    return others;
+}
+
+/**
+ * The membership to write for a term: what the store holds now, with what this write adds, less
+ * what it takes away. Membership can be added beside a write (by another commit's `$addToSet`)
+ * without changing the stamp, so writing this write's copy alone could drop it.
+ *
+ * @param {object} one - A pending term change
+ * @param {string[]} [current] - The membership stored now
+ * @returns {string[]|undefined}
+ */
+function mergedMembership(one, current) {
+    one.intended ??= one.next.dictionary ?? [];
+    const dropped = new Set((one.base.dictionary ?? []).filter((key) => !one.intended.includes(key)));
+    const merged = [...new Set([...(current ?? []), ...one.intended])].filter((key) => !dropped.has(key));
+    return merged.length ? merged : undefined;
+}
+
+/**
  * Write each change inside the transaction, each only if its record is as it was read.
  *
  * @param {Array<object>} pending
@@ -369,6 +424,14 @@ async function writeAll(pending, session, onConflict, conflicts) {
         } else if (!one.next) {
             ok = (await store.deleteOne(unchanged, { session })).deletedCount > 0;
         } else {
+            if (one.kind === 'term') {
+                const current = await store.findOne(unchanged, { session, projection: { dictionary: 1 } });
+                if (current) {
+                    const { dictionary: _held, ...rest } = one.next;
+                    const membership = mergedMembership(one, current.dictionary);
+                    one.next = membership ? { ...rest, dictionary: membership } : rest;
+                }
+            }
             ok = (await store.replaceOne(unchanged, one.next, { session })).matchedCount > 0;
         }
         if (ok) {

@@ -16,10 +16,11 @@
  */
 
 import { ValidationError } from '../../concurrency.js';
-import { resolveView } from '../resolve.js';
+import { rowsOf, withEveryRowList } from '../arrangement.js';
 
 import { VOCAB_TERMS, vocabCollection } from './collections.js';
-import { listViews, prefLabel, termUsage } from './read.js';
+import { viewsByTerm } from './membership.js';
+import { prefLabel, termUsage } from './read.js';
 import { vocabularyWrite } from './vocabularyWrite.js';
 import { removeTerm } from './write.js';
 
@@ -51,21 +52,6 @@ const repointed = ((members, fromId, intoId) => (members ?? []).map((row) => {
  */
 const holdsBoth = ((members, fromId, intoId) => (members ?? []).some((row) => row.term === fromId)
     && (members ?? []).some((row) => row.term === intoId));
-
-/**
- * The views that show a term, by id.
- *
- * @param {string} termId
- * @returns {Promise<string[]>}
- */
-async function viewsShowing(termId) {
-    const found = [];
-    for (const view of await listViews()) {
-        const resolution = await resolveView({ viewId: view._id });
-        if (resolution.terms.has(termId)) found.push(view._id);
-    }
-    return found;
-}
 
 /**
  * @typedef {object} ReplaceOutcome
@@ -112,7 +98,7 @@ export async function replaceWith(fromId, intoId, actor, { copyLabels = true, re
         throw new ValidationError([`${prefLabel(into)} places ${prefLabel(from)}, so it would contain itself.`]);
     }
 
-    const listsOf = ((doc) => [doc.member, ...(doc.fork ?? []).map((fork) => fork.member)]);
+    const listsOf = ((doc) => [doc.member ?? [], ...(doc.fork ?? []).map((fork) => fork.member ?? [])]);
     const containers = [
         ...usage.collections.map((doc) => ({ doc, kind: 'term' })),
         ...usage.views.map((doc) => ({ doc, kind: 'view' })),
@@ -126,8 +112,7 @@ export async function replaceWith(fromId, intoId, actor, { copyLabels = true, re
         : [];
 
     const outcome = {
-        placements: containers.reduce((sum, { doc }) => sum + listsOf(doc)
-            .reduce((n, list) => n + (list ?? []).filter((row) => row.term === fromId).length, 0), 0),
+        placements: containers.reduce((sum, { doc }) => sum + rowsOf(doc).filter((row) => row.term === fromId).length, 0),
         containers: containers.map(({ doc, kind }) => ({
             id: doc._id,
             kind,
@@ -135,7 +120,7 @@ export async function replaceWith(fromId, intoId, actor, { copyLabels = true, re
                 ? (doc.label ?? []).find((label) => label.labelType === 'pref')?.value ?? doc._id
                 : prefLabel(doc),
         })),
-        views: await viewsShowing(fromId),
+        views: (await viewsByTerm()).get(fromId) ?? [],
         doubled: containers.filter(({ doc }) => listsOf(doc).some((list) => holdsBoth(list, fromId, intoId)))
             .map(({ doc }) => doc._id),
         links: linkers.length,
@@ -147,13 +132,7 @@ export async function replaceWith(fromId, intoId, actor, { copyLabels = true, re
     if (dryRun) return outcome;
 
     for (const { doc, kind } of containers) {
-        await work.change(kind, doc._id, (was) => ({
-            ...was,
-            member: repointed(was.member, fromId, intoId),
-            ...(Array.isArray(was.fork)
-                ? { fork: was.fork.map((fork) => ({ ...fork, member: repointed(fork.member, fromId, intoId) })) }
-                : {}),
-        }));
+        await work.change(kind, doc._id, (was) => withEveryRowList(was, (rows) => repointed(rows, fromId, intoId)));
     }
 
     for (const { _id: id } of linkers) {

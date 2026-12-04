@@ -10,6 +10,7 @@
  * @module vocabulary/store/read
  */
 
+import { arrangementsOf, reach } from '../arrangement.js';
 import { dictionaryMap } from '../dictionaries.js';
 import { tagKeys, withKnownTags } from '../tags.js';
 
@@ -270,39 +271,6 @@ export async function termUsage(termId) {
 }
 
 /**
- * The rows one arrangement of a term holds.
- *
- * @param {object|null} term
- * @param {string|null} [forkId] - Nothing for the term's default arrangement
- * @returns {Array<object>|null} The member array, or null when no such fork exists
- */
-export function arrangementOf(term, forkId = null) {
-    if (!term) return null;
-    if (!forkId) return term.member ?? null;
-    const fork = (term.fork ?? []).find((one) => one.id === forkId);
-    return fork ? fork.member ?? [] : null;
-}
-
-/**
- * Every arrangement a term carries: the default first, then its forks.
- *
- * **The default has a name too.** It is held on the term as `arrangementName` rather than inside a
- * list, because the default is not a fork — it is the arrangement every row gets by naming nothing,
- * and giving it an entry in `fork` would make every existing collection need a migration to say so.
- * Unnamed is the ordinary case and stays legal: a term with one arrangement needs no word for it.
- */
-export function arrangementsOf(term) {
-    const found = [];
-    if (term?.member?.length) {
-        found.push({ forkId: null, name: term.arrangementName ?? null, member: term.member });
-    }
-    (term?.fork ?? []).forEach((fork) => found.push({
-        forkId: fork.id, name: fork.name ?? null, member: fork.member ?? [],
-    }));
-    return found;
-}
-
-/**
  * Every arrangement, without its members — **one entry per arrangement, not per term.**
  *
  * A term carries a default arrangement and any number of named forks, and each is a separate thing
@@ -357,29 +325,17 @@ export async function listCollections() {
     });
 
     // **Which views each arrangement actually reaches**, which is the only reliable way to tell two
-    // forks of one term apart: they share a label by design, and a fork's name is somebody's
-    // shorthand where this is where it is being used.
-    //
-    // Walked rather than resolved. A resolution applies the status filter and the hidden headings,
-    // and neither changes whether a view *reaches* an arrangement — so this reads the containment
-    // edges already in hand and costs one more query instead of one resolution per view.
-    const edges = new Map(withIncludes.map((row) => [row._id, row.includes]));
+    // forks of one term apart: they share a label by design. Only the arranged terms are needed,
+    // since a plain term reaches no arrangement.
+    const carrying = new Map(carriers.map((term) => [term._id, term]));
     const views = await vocabCollection(VOCAB_VIEWS).find({}).toArray();
     const inViews = new Map();
     views.forEach((view) => {
         const name = labelOfType(view, 'pref') || view._id;
-        const seen = new Set();
-        const queue = (view.member ?? [])
-            .filter((member) => member.term && member.arrangement !== ARRANGEMENT_NONE)
-            .map((member) => arrangementContainer(member.term, member.arrangement ?? null));
-        while (queue.length) {
-            const at = queue.pop();
-            if (seen.has(at) || !edges.has(at)) continue;
-            seen.add(at);
+        reach(view, carrying).containers.forEach((at) => {
             if (!inViews.has(at)) inViews.set(at, new Set());
             inViews.get(at).add(name);
-            edges.get(at).forEach((next) => queue.push(next));
-        }
+        });
     });
 
     return withIncludes
