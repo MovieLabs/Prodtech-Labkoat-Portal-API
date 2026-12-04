@@ -47,10 +47,10 @@ if (command === 'from-model' && first && second) {
 
     const { awsSecrets } = await import('mlHelpers');
     const { default: config } = await import('../../src/config.js');
-    const { closeVocabMongo, initializeVocabMongo } = await import('../../src/vocabulary/store/mongoConnection.js');
+    const { closeDatabase, connectDatabase } = await import('../../src/database.js');
     const { getTerms } = await import('../../src/vocabulary/store/read.js');
     const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-    await initializeVocabMongo({ username: secrets.FMAM.FMAM_MONGO_USER, password: secrets.FMAM.FMAM_MONGO_PASSWORD, mongoUrl: config.VOCAB_MONGO_URL });
+    await connectDatabase({ username: secrets.FMAM.FMAM_MONGO_USER, password: secrets.FMAM.FMAM_MONGO_PASSWORD, mongoUrl: config.VOCAB_MONGO_URL });
     try {
         const exists = await modelRecords().findOne({ _id: recordId(version, 'version', version) });
         const [{ raw, missing }] = await assembleFrom([records], getTerms);
@@ -67,7 +67,7 @@ if (command === 'from-model' && first && second) {
             console.log(`wrote ${loaded.records} records${loaded.replaced ? ', replacing the Version' : ''}`);
         }
     } finally {
-        await closeVocabMongo();
+        await closeDatabase();
     }
 } else {
     console.error('usage: node tools/model/version-snapshot.mjs from-model <model.json> <snapshot folder>\n'

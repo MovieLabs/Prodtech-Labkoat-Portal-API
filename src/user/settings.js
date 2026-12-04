@@ -11,14 +11,12 @@
  * The service does not know what any setting means. It holds what it is sent, within the limits
  * below, and the Portal decides whether a value it reads back is still usable.
  *
- * The collection lives in the vocabulary's database (`app_config`), the configuration database
- * this service already holds a connection to.
+ * The collection is kept in the database `src/database.js` hands it (`useSettingsDatabase`).
  *
  * @module user/settings
  */
 
 import { ValidationError } from '../vocabulary/store/concurrency.js';
-import { vocabDatabase } from '../vocabulary/store/mongoConnection.js';
 
 /** The collection, one document per user, project and setting. */
 export const USER_SETTINGS = 'user_settings';
@@ -103,8 +101,27 @@ export function settingsDocument(rows) {
     }, { values: {}, projects: {} });
 }
 
-/** The collection's handle. */
-const settingsCollection = (() => vocabDatabase().collection(USER_SETTINGS));
+/** @type {import('mongodb').Db|null} */
+let database = null;
+
+/**
+ * Hand the settings store the database it keeps its collection in.
+ *
+ * @param {import('mongodb').Db|null} db
+ */
+export function useSettingsDatabase(db) {
+    database = db;
+}
+
+/**
+ * The collection's handle.
+ *
+ * @throws {Error} Before a database has been handed over
+ */
+const settingsCollection = (() => {
+    if (!database) throw new Error('The settings store has no database: useSettingsDatabase must run first');
+    return database.collection(USER_SETTINGS);
+});
 
 /**
  * The index the collection relies on: one row per user, project and setting. Idempotent, so it runs

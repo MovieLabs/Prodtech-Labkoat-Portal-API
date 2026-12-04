@@ -9,7 +9,18 @@
  * @module vocabulary/store/collections
  */
 
-import { vocabDatabase } from './mongoConnection.js';
+/** @type {import('mongodb').Db|null} */
+let database = null;
+
+/**
+ * Hand the vocabulary the database it keeps its collections in. `src/database.js` does this for the
+ * server and the tools; a database check hands it an in-memory one.
+ *
+ * @param {import('mongodb').Db|null} db
+ */
+export function useVocabDatabase(db) {
+    database = db;
+}
 
 /**
  * Terms: meaning, and arrangement where a term has one.
@@ -67,8 +78,15 @@ export const ALL_VOCAB_COLLECTIONS = [
     VOCAB_HISTORY,
 ];
 
-/** A handle for one of our collections. */
-export const vocabCollection = ((name) => vocabDatabase().collection(name));
+/**
+ * A handle for one of our collections.
+ *
+ * @throws {Error} Before a database has been handed over
+ */
+export const vocabCollection = ((name) => {
+    if (!database) throw new Error('The vocabulary has no database: useVocabDatabase must run first');
+    return database.collection(name);
+});
 
 /**
  * Create the indexes the vocabulary relies on.

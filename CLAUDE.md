@@ -30,8 +30,8 @@ node app.js
 npm run lint             # eslint src pipelines tools app.js
 npm test                 # the pipeline tests — PIPELINE_FIXTURES=.. to include the fixture ones
 npm run verify           # every *.verify.mjs under src, pipelines and tools, offline
-npm run check            # lint, test and verify, as CI runs them
-npm run check:conflict   # stale-write refusal against the live database, by hand only
+npm run check:db         # every *.db-check.mjs, against an in-memory Mongo
+npm run check            # lint, test, verify and check:db, as CI runs them
 npm run pipeline -- <cmd>  # the pipeline CLI (pipelines/cli.js)
 npm run greenlight -- post <file.json> | list | publish <id>  # SRP login, then the submission routes
 npm run greenlight -- post <file.json> --client  # post as a machine: the client_credentials grant
@@ -42,8 +42,15 @@ npm run unlink:local
 ```
 
 `npm test` covers `pipelines/`; the service code is checked by the `*.verify.mjs` scripts, which
-`npm run verify` runs together (`verify:<name>` runs one). A check script runs offline; one that
-needs the live database is a `*.live-check.mjs`, outside the runner. See `pipelines/CLAUDE.md` for the fixtures.
+`npm run verify` runs together (`verify:<name>` runs one). A `*.verify.mjs` runs offline. One that
+needs Mongo is a `*.db-check.mjs`: it takes an empty in-memory database from `checkDatabase()`
+(`tools/db/checkDatabase.mjs`), and `npm run check:db` runs them all on one server. No check touches
+the live database. The `mongod` binary is downloaded on first use into `~/.cache/mongodb-binaries`;
+on Windows on ARM it is the x64 build. See `pipelines/CLAUDE.md` for the fixtures.
+
+**The stores are handed their database** (ADR-0004). `src/database.js` opens the Atlas connection
+and hands it to the vocabulary, the model store and the user settings; a store never opens one
+itself. A script that needs the live database uses `withVocabDb` (`tools/vocab/withVocabDb.mjs`).
 
 `app.js` is the entry point; it imports `src/api-server.js`.
 
@@ -524,7 +531,8 @@ Push to `main` triggers `.github/workflows/node-app.yml`: Docker build → push 
 (`event-type: new-image`) to `MovieLabs/Prodtech-ServiceMesh` for Kubernetes deployment.
 
 **The workflow lints and tests before it builds**: `npm install` (not `npm ci`, because omc-util is
-locked as `git+ssh` and the runner has no key), `npm run lint`, `npm test`, `npm run verify`. `PIPELINE_FIXTURES` is
+locked as `git+ssh` and the runner has no key), `npm run lint`, `npm test`, `npm run verify`, then
+`npm run check:db` with the `mongod` binary cached between runs. `PIPELINE_FIXTURES` is
 unset there, so the fixture tests skip: a green run does not cover the golden comparison.
 
 **`.dockerignore` shapes the image**: no `node_modules` (so a local `npm link` cannot leak in), no

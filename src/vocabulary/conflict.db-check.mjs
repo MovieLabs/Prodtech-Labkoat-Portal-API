@@ -1,35 +1,26 @@
 /**
- * Runnable check that a write built on a stale copy is refused rather than landing.
+ * Check that a write built on a stale copy is refused rather than landing.
  *
- * `npm run check:conflict` — not part of `npm run verify`, since it writes to the live database.
+ * `npm run check:db`, against an in-memory Mongo: the precondition is a Mongo filter, so it is
+ * checked against a real Mongo rather than a fake of one.
  *
- * Talks to the real database, because that is where the behaviour lives: the precondition is a Mongo
- * filter, and a mock of Mongo would be a mock of the thing under test. Everything it writes it
- * creates for itself and deletes again — the one exception is the controlled set, where it only
- * exercises the *refusal*, which by definition changes nothing.
- *
- * Throws on failure; prints a summary on success. There is no test runner in this repo.
+ * Throws on failure; prints a summary on success.
  */
 
-import { awsSecrets } from 'mlHelpers';
-
-import config from '../config.js';
+import { checkDatabase } from '../../tools/db/checkDatabase.mjs';
 
 import { vocabCollection, VOCAB_FACETS, VOCAB_TERMS, VOCAB_VIEWS } from './store/collections.js';
-import { closeVocabMongo, initializeVocabMongo } from './store/mongoConnection.js';
 import { listFacets } from './store/read.js';
 import {
     ConflictError,
     createTerms,
     createView,
-    deleteTerm,
-    deleteView,
     replaceTerm,
     saveFacet,
     saveView,
 } from './store/write.js';
 
-const ACTOR = 'conflict.live-check';
+const ACTOR = 'conflict.db-check';
 
 let checked = 0;
 const is = ((what, got, wanted) => {
@@ -50,26 +41,16 @@ const attempt = (async (fn) => {
 
 const labelled = ((value) => [{ value, language: 'en', labelType: 'pref' }]);
 
-await initializeVocabMongo(await (async () => {
-    const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-    return {
-        username: secrets.FMAM.FMAM_MONGO_USER,
-        password: secrets.FMAM.FMAM_MONGO_PASSWORD,
-        mongoUrl: config.VOCAB_MONGO_URL,
-    };
-})());
-
-let termId = null;
-let viewId = null;
+const { close } = await checkDatabase();
 
 try {
     // ---- a term ----
 
     const { terms } = await createTerms([{
         label: labelled('Conflict Verify Term'),
-        definition: { en: 'Created by conflict.live-check.mjs. Safe to delete.' },
+        definition: { en: 'Created by conflict.db-check.mjs.' },
     }], ACTOR);
-    termId = terms[0]._id;
+    const termId = terms[0]._id;
 
     const first = await vocabCollection(VOCAB_TERMS).findOne({ _id: termId });
     const stale = first.modified;
@@ -112,10 +93,10 @@ try {
 
     const created = await createView({
         label: labelled('Conflict Verify View'),
-        definition: { en: 'Created by conflict.live-check.mjs. Safe to delete.' },
+        definition: { en: 'Created by conflict.db-check.mjs.' },
         member: [],
     }, ACTOR);
-    viewId = created._id;
+    const viewId = created._id;
 
     const viewFirst = await vocabCollection(VOCAB_VIEWS).findOne({ _id: viewId });
     const viewStale = viewFirst.modified;
@@ -146,13 +127,7 @@ try {
     is('and no second copy of it exists',
         (await vocabCollection(VOCAB_FACETS).find({ _id: facet._id }).toArray()).length, 1);
 } finally {
-    if (termId) await deleteTerm(termId, true, ACTOR);
-    if (viewId) await deleteView(viewId);
-    const strays = await vocabCollection(VOCAB_TERMS)
-        .find({ 'label.value': 'Conflict Verify Term' }).toArray();
-    if (strays.length) console.error(`  ! ${strays.length} stray test term(s) left behind`);
+    await close();
 }
 
-console.log(`conflict.live-check: ${checked} checks passed`);
-
-await closeVocabMongo();
+console.log(`conflict.db-check: ${checked} checks passed`);

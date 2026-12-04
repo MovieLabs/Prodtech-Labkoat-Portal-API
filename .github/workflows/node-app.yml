@@ -41,6 +41,15 @@ jobs:
         run: npm test
       - name: Verify
         run: npm run verify
+      # The database checks run against an in-memory mongod. Its binary is downloaded on first use
+      # into ~/.cache/mongodb-binaries; the key follows the file that names the version.
+      - name: Cache the in-memory mongod
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongod-${{ runner.os }}-${{ hashFiles('tools/db/checkDatabase.mjs') }}
+      - name: Database checks
+        run: npm run check:db
       - name: Build container
         run: docker build --tag ${{ env.IMAGE_NAME }} .
       - name: Configure AWS Credentials

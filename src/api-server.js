@@ -21,13 +21,9 @@ import vocabEdgesV1Router from '../src/routes/vocab-edges-v1-router.js';
 import vocabV1Router from '../src/routes/vocab-v1-router.js';
 
 import config from './config.js';
-import { createModelIndexes } from './model/store/collections.js';
+import { connectDatabase, prepareDatabase } from './database.js';
 import { localStorageRoot } from './pipeline/projectConfig.js';
 import { setPipelineSecrets } from './pipeline/secrets.js';
-import { createUserSettingsIndexes } from './user/settings.js';
-import { createVocabIndexes } from './vocabulary/store/collections.js';
-import { ensureFacetSeeds } from './vocabulary/store/facetSeeds.js';
-import { initializeVocabMongo } from './vocabulary/store/mongoConnection.js';
 
 const app = express();
 
@@ -96,18 +92,15 @@ export default async function apiServer() {
     // A failure here must not stop the service booting: every other route is unaffected, and the
     // vocabulary reporting its own unavailability is more useful than the gateway refusing to start.
     try {
-        await initializeVocabMongo({
+        await connectDatabase({
             username: secrets.FMAM.FMAM_MONGO_USER,
             password: secrets.FMAM.FMAM_MONGO_PASSWORD,
             mongoUrl: config.VOCAB_MONGO_URL,
         });
-        await createVocabIndexes();
-        const seeded = await ensureFacetSeeds();
+        const seeded = await prepareDatabase();
         if (seeded.inserted || seeded.added.length) {
             console.log(`Vocabulary facets seeded: ${seeded.inserted} facets, values ${seeded.added.map((one) => `${one.facet}/${one.value}`).join(', ') || 'none'}`);
         }
-        await createUserSettingsIndexes();
-        await createModelIndexes();
     } catch (err) {
         console.error('Vocabulary Mongo unavailable; /api/vocab/v1, /api/model/v1 and /api/user/v1 will fail:', err.message);
     }

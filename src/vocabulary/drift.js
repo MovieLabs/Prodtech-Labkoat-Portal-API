@@ -21,9 +21,9 @@ import fs from 'fs/promises';
 import { awsSecrets } from 'mlHelpers';
 
 import config from '../config.js';
+import { closeDatabase, connectDatabase } from '../database.js';
 
 import { driftReport, formatDrift } from './driftReport.js';
-import { closeVocabMongo, initializeVocabMongo } from './store/mongoConnection.js';
 
 /**
  * `--name value` and `--flag` from argv.
@@ -51,7 +51,7 @@ async function main() {
     const schema = JSON.parse(await fs.readFile(options.schema, 'utf8'));
 
     const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-    await initializeVocabMongo({
+    await connectDatabase({
         username: secrets.FMAM.FMAM_MONGO_USER,
         password: secrets.FMAM.FMAM_MONGO_PASSWORD,
         mongoUrl: config.VOCAB_MONGO_URL,
@@ -72,7 +72,7 @@ async function main() {
         console.log(text);
     }
 
-    await closeVocabMongo();
+    await closeDatabase();
 }
 
 main().catch((err) => {

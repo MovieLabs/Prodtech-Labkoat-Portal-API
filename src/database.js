@@ -1,0 +1,105 @@
+/**
+ * The service's Mongo database, opened once and handed to each store that keeps data in it.
+ *
+ * The stores do not find a database for themselves. Each takes the one it is handed:
+ *
+ * - the vocabulary (`vocabulary/store/collections.js`)
+ * - the meta-model's records (`model/store/collections.js`)
+ * - the users' settings (`user/settings.js`)
+ *
+ * The server and the command-line tools hand them the database named by `config.VOCAB_DB` on the
+ * Atlas cluster, using the Mongo user from the fMam secret. The database checks hand them an
+ * in-memory one (`tools/db/checkDatabase.mjs`).
+ *
+ * @module database
+ */
+
+import dns from 'dns';
+
+import { MongoClient } from 'mongodb';
+
+import config from './config.js';
+import { createModelIndexes, useModelDatabase } from './model/store/collections.js';
+import { createUserSettingsIndexes, useSettingsDatabase } from './user/settings.js';
+import { createVocabIndexes, useVocabDatabase } from './vocabulary/store/collections.js';
+import { ensureFacetSeeds } from './vocabulary/store/facetSeeds.js';
+
+// Atlas is reached through a `mongodb+srv://` URL, which needs an SRV lookup, and the default
+// resolver here refuses SRV queries (`querySrv ECONNREFUSED`). These match fMam. They govern only
+// the `dns.resolve*` family; ordinary hostname lookups still use the OS resolver.
+dns.setDefaultResultOrder('ipv4first');
+dns.setServers(['8.8.8.8', '8.8.4.4', '1.1.1.1']);
+
+/**
+ * The client `connectDatabase` opened, kept so a second call reuses its pool and `closeDatabase`
+ * can close it.
+ *
+ * @type {MongoClient|null}
+ */
+let client = null;
+
+/**
+ * Hand a database to every store that keeps data in it.
+ *
+ * @param {import('mongodb').Db|null} db - `null` takes it away again
+ */
+export function useDatabase(db) {
+    useVocabDatabase(db);
+    useModelDatabase(db);
+    useSettingsDatabase(db);
+}
+
+/**
+ * Open the Atlas connection and hand its database to the stores. A second call while it is open
+ * does nothing.
+ *
+ * @param {object} options
+ * @param {string} options.username - From `secrets.FMAM.FMAM_MONGO_USER`
+ * @param {string} options.password - From `secrets.FMAM.FMAM_MONGO_PASSWORD`
+ * @param {string} options.mongoUrl - The connection template, with `${username}` and `${password}`
+ *   written literally in it
+ * @returns {Promise<import('mongodb').Db>}
+ * @throws {Error} When the cluster cannot be reached
+ */
+export async function connectDatabase({ username, password, mongoUrl }) {
+    if (client) return client.db(config.VOCAB_DB);
+
+    const url = mongoUrl
+        .replace('${username}', encodeURIComponent(username))
+        .replace('${password}', encodeURIComponent(password));
+    const opened = new MongoClient(url, { family: 4, serverSelectionTimeoutMS: 5000 });
+    await opened.connect();
+    client = opened;
+
+    const db = client.db(config.VOCAB_DB);
+    useDatabase(db);
+    console.log(`Connected to MongoDB (${config.VOCAB_DB})`);
+    return db;
+}
+
+/**
+ * Close the connection `connectDatabase` opened and take the database away from the stores.
+ *
+ * @returns {Promise<void>}
+ */
+export async function closeDatabase() {
+    if (!client) return;
+    useDatabase(null);
+    await client.close();
+    client = null;
+}
+
+/**
+ * What the stores need in a database before they serve: indexes, and the facet seeds. Run at boot,
+ * and by the database checks on their empty database.
+ *
+ * @returns {Promise<{inserted: number, added: Array<{facet: string, value: string}>}>} What the
+ *   facet seed added
+ */
+export async function prepareDatabase() {
+    await createVocabIndexes();
+    const seeded = await ensureFacetSeeds();
+    await createUserSettingsIndexes();
+    await createModelIndexes();
+    return seeded;
+}

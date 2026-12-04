@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { awsSecrets } from 'mlHelpers';
 
 import config from '../../src/config.js';
+import { closeDatabase, connectDatabase } from '../../src/database.js';
 import {
     DICTIONARY_FACET_ID, LEGACY_TAG_DICTIONARY, dictionaryMap, membershipOf, withDictionaryInvariants,
 } from '../../src/vocabulary/dictionaries.js';
@@ -28,7 +29,6 @@ import { basedOn, stamped } from '../../src/vocabulary/store/concurrency.js';
 import { FACET_SEEDS } from '../../src/vocabulary/store/facetSeeds.js';
 import { inBatch, recordHistory } from '../../src/vocabulary/store/history.js';
 import { membershipSettled, missingMembership, syncMembership, termsShownBy } from '../../src/vocabulary/store/membership.js';
-import { closeVocabMongo, initializeVocabMongo } from '../../src/vocabulary/store/mongoConnection.js';
 import { allTerms, listFacets, prefLabel } from '../../src/vocabulary/store/read.js';
 import { saveFacet, saveView } from '../../src/vocabulary/store/write.js';
 import { tagKeys } from '../../src/vocabulary/tags.js';
@@ -289,7 +289,7 @@ function report(planned, done) {
 // ---------------------------------------------------------------------------
 
 const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-await initializeVocabMongo({ username: secrets.FMAM.FMAM_MONGO_USER, password: secrets.FMAM.FMAM_MONGO_PASSWORD, mongoUrl: config.VOCAB_MONGO_URL });
+await connectDatabase({ username: secrets.FMAM.FMAM_MONGO_USER, password: secrets.FMAM.FMAM_MONGO_PASSWORD, mongoUrl: config.VOCAB_MONGO_URL });
 try {
     const planned = await plan();
     let done = null;
@@ -310,5 +310,5 @@ try {
         + `${planned.viewChanges.length} views. Report: ${join(folder, 'dictionaries-migrate.md')}`);
     if (planned.unmapped.length) process.exitCode = 1;
 } finally {
-    await closeVocabMongo();
+    await closeDatabase();
 }

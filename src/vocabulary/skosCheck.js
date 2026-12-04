@@ -22,9 +22,9 @@
 import { awsSecrets } from 'mlHelpers';
 
 import config from '../config.js';
+import { closeDatabase, connectDatabase } from '../database.js';
 
 import { broaderOf, resolveView, schemeHeads } from './resolve.js';
-import { closeVocabMongo, initializeVocabMongo } from './store/mongoConnection.js';
 import { localised, otherLabels, prefLabel } from './store/read.js';
 
 const arg = ((name, fallback = null) => {
@@ -184,7 +184,7 @@ function redundantHierarchy(g) {
 }
 
 const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-await initializeVocabMongo({
+await connectDatabase({
     username: secrets.FMAM.FMAM_MONGO_USER,
     password: secrets.FMAM.FMAM_MONGO_PASSWORD,
     mongoUrl: config.VOCAB_MONGO_URL,
@@ -252,4 +252,4 @@ if (run('dcc')) {
     console.log('');
 }
 
-await closeVocabMongo();
+await closeDatabase();

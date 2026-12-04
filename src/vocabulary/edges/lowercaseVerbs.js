@@ -26,8 +26,8 @@
 import { awsSecrets } from 'mlHelpers';
 
 import config from '../../config.js';
+import { closeDatabase, connectDatabase } from '../../database.js';
 import { VOCAB_EDGES, vocabCollection } from '../store/collections.js';
-import { closeVocabMongo, initializeVocabMongo } from '../store/mongoConnection.js';
 
 import { acceptNames, listPairs, replacePair } from './store.js';
 
@@ -36,7 +36,7 @@ const lower = ((verb) => verb.charAt(0).toLowerCase() + verb.slice(1));
 
 async function connect() {
     const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-    await initializeVocabMongo({
+    await connectDatabase({
         username: secrets.FMAM.FMAM_MONGO_USER,
         password: secrets.FMAM.FMAM_MONGO_PASSWORD,
         mongoUrl: config.VOCAB_MONGO_URL,
@@ -106,4 +106,4 @@ main()
         console.error(err.message);
         process.exitCode = 1;
     })
-    .finally(() => closeVocabMongo());
+    .finally(() => closeDatabase());

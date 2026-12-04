@@ -1,0 +1,67 @@
+/**
+ * An empty in-memory Mongo database for a database check (`*.db-check.mjs`), prepared as the server
+ * prepares its own and handed to every store.
+ *
+ * ```js
+ * import { checkDatabase } from '../../tools/db/checkDatabase.mjs';
+ * const { db, close } = await checkDatabase();
+ * try { ... } finally { await close(); }
+ * ```
+ *
+ * `npm run check:db` starts one server for every check and passes it in `CHECK_DB_URI`; each check
+ * gets a database of its own on it. A check run by itself starts its own server.
+ *
+ * The server is a one-member replica set on the Atlas cluster's Mongo series, so transactions behave
+ * as they do there. Its binary is downloaded on first use and cached (`MONGOMS_DOWNLOAD_DIR`
+ * names where, in CI).
+ */
+
+import { randomUUID } from 'node:crypto';
+
+import { MongoClient } from 'mongodb';
+import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
+
+import { prepareDatabase, useDatabase } from '../../src/database.js';
+
+/**
+ * The newest public release in the Atlas cluster's series. Atlas runs 8.0.39, a build MongoDB does
+ * not publish for download.
+ */
+export const MONGO_VERSION = '8.0.38';
+
+/**
+ * Start an in-memory replica set.
+ *
+ * @returns {Promise<MongoMemoryReplSet>}
+ */
+export function startCheckServer() {
+    // MongoDB publishes no Windows build for ARM; Windows on ARM runs the x64 one under emulation.
+    const arch = process.platform === 'win32' && process.arch === 'arm64' ? 'x64' : process.arch;
+    return MongoMemoryReplSet.create({
+        binary: { version: MONGO_VERSION, arch },
+        replSet: { count: 1, storageEngine: 'wiredTiger' },
+    });
+}
+
+/**
+ * An empty database, prepared and handed to the stores.
+ *
+ * @returns {Promise<{db: import('mongodb').Db, close: function(): Promise<void>}>}
+ */
+export async function checkDatabase() {
+    const server = process.env.CHECK_DB_URI ? null : await startCheckServer();
+    const client = new MongoClient(process.env.CHECK_DB_URI ?? server.getUri());
+    await client.connect();
+    const db = client.db(`check_${randomUUID().slice(0, 8)}`);
+    useDatabase(db);
+    await prepareDatabase();
+    return {
+        db,
+        close: async () => {
+            useDatabase(null);
+            await db.dropDatabase();
+            await client.close();
+            await server?.stop();
+        },
+    };
+}

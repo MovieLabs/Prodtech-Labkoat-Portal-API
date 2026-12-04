@@ -16,7 +16,7 @@
 import { awsSecrets } from 'mlHelpers';
 
 import config from '../../src/config.js';
-import { closeVocabMongo, initializeVocabMongo } from '../../src/vocabulary/store/mongoConnection.js';
+import { closeDatabase, connectDatabase } from '../../src/database.js';
 
 /**
  * @template T
@@ -25,7 +25,7 @@ import { closeVocabMongo, initializeVocabMongo } from '../../src/vocabulary/stor
  */
 export async function withVocabDb(work) {
     const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-    await initializeVocabMongo({
+    await connectDatabase({
         username: secrets.FMAM.FMAM_MONGO_USER,
         password: secrets.FMAM.FMAM_MONGO_PASSWORD,
         mongoUrl: config.VOCAB_MONGO_URL,
@@ -33,6 +33,6 @@ export async function withVocabDb(work) {
     try {
         return await work();
     } finally {
-        await closeVocabMongo();
+        await closeDatabase();
     }
 }

@@ -1,19 +1,23 @@
 /**
- * Run every `*.verify.mjs` check script under `src/`, `pipelines/` and `tools/`, and fail if any fails.
+ * Run every check script under `src/`, `pipelines/` and `tools/`, and fail if any fails.
  *
- * `npm run verify`
+ * - `npm run verify` runs the `*.verify.mjs` scripts. **None may reach a network service**: CI runs
+ *   them without credentials.
+ * - `npm run check:db` (`--db`) runs the `*.db-check.mjs` scripts, which need Mongo. It starts one
+ *   in-memory server and passes it to each in `CHECK_DB_URI`; each script makes its own database on
+ *   it (`tools/db/checkDatabase.mjs`). No check touches the live database.
  *
  * Each script is a plain node program that throws on failure and prints one summary line on success.
- * Each runs in its own process, one after another, so one that throws names itself. **None may reach
- * a network service**: CI runs them without credentials. A check that needs the live database is
- * named `*.live-check.mjs` and run by hand.
+ * Each runs in its own process, one after another, so one that throws names itself.
  */
 
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
+const database = process.argv.includes('--db');
+const suffix = database ? '.db-check.mjs' : '.verify.mjs';
 
 /**
  * Every check script below a directory.
@@ -25,22 +29,52 @@ function checksIn(dir) {
     return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
         const path = join(dir, entry.name);
         if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : checksIn(path);
-        return entry.name.endsWith('.verify.mjs') ? [path] : [];
+        return entry.name.endsWith(suffix) ? [path] : [];
     });
 }
 
 const checks = ['src', 'pipelines', 'tools'].flatMap((dir) => checksIn(join(root, dir))).sort();
-const failed = checks.filter((path) => {
+
+const server = database ? await (await import('./db/checkDatabase.mjs')).startCheckServer() : null;
+const env = server ? { ...process.env, CHECK_DB_URI: server.getUri() } : process.env;
+
+/**
+ * Run one check script to completion.
+ *
+ * Asynchronous because this process owns the in-memory server under `--db`: blocking here would stop
+ * it reading the server's output, and the server would stall once that pipe filled.
+ *
+ * @param {string} path
+ * @returns {Promise<{status: number, stdout: string, stderr: string}>}
+ */
+function run(path) {
+    return new Promise((resolve) => {
+        const child = spawn(process.execPath, [path], { cwd: root, env });
+        let stdout = '';
+        let stderr = '';
+        child.stdout.on('data', (chunk) => {
+            stdout += chunk;
+        });
+        child.stderr.on('data', (chunk) => {
+            stderr += chunk;
+        });
+        child.on('close', (status) => resolve({ status, stdout, stderr }));
+    });
+}
+
+const failed = [];
+for (const path of checks) {
     const name = relative(root, path);
-    const run = spawnSync(process.execPath, [path], { cwd: root, encoding: 'utf8' });
-    const summary = (run.stdout ?? '').trim().split('\n').at(-1);
-    if (run.status === 0) {
-        console.log(`  ok   ${name}  ${summary}`);
-        return false;
+    const { status, stdout, stderr } = await run(path);
+    if (status === 0) {
+        console.log(`  ok   ${name}  ${stdout.trim().split('\n').at(-1)}`);
+    } else {
+        console.log(`  FAIL ${name}\n${stdout}${stderr}`);
+        failed.push(name);
     }
-    console.log(`  FAIL ${name}\n${run.stdout ?? ''}${run.stderr ?? ''}`);
-    return true;
-});
+}
+
+await server?.stop();
 
 console.log(`\n${checks.length - failed.length} of ${checks.length} check scripts passed`);
 process.exit(failed.length ? 1 : 0);

@@ -1,11 +1,10 @@
 /**
- * The meta-model's collection in Mongo: `model_records`, in the vocabulary's database
- * (`app_config`), every Version's records in one collection.
+ * The meta-model's collection in Mongo: `model_records`, every Version's records in one collection,
+ * in the database `src/database.js` hands it.
  *
  * @module model/store/collections
  */
 
-import { vocabDatabase } from '../../vocabulary/store/mongoConnection.js';
 import { getTerms } from '../../vocabulary/store/read.js';
 
 import { modelStore } from './store.js';
@@ -13,8 +12,27 @@ import { viewVocabularies } from './viewVocabularies.js';
 
 const MODEL_RECORDS = 'model_records';
 
-/** The records collection. */
-export const modelRecords = (() => vocabDatabase().collection(MODEL_RECORDS));
+/** @type {import('mongodb').Db|null} */
+let database = null;
+
+/**
+ * Hand the model store the database its records are kept in.
+ *
+ * @param {import('mongodb').Db|null} db
+ */
+export function useModelDatabase(db) {
+    database = db;
+}
+
+/**
+ * The records collection.
+ *
+ * @throws {Error} Before a database has been handed over
+ */
+export const modelRecords = (() => {
+    if (!database) throw new Error('The model store has no database: useModelDatabase must run first');
+    return database.collection(MODEL_RECORDS);
+});
 
 /** Create the index a Version's records are read by. Idempotent, so it runs at every boot. */
 export const createModelIndexes = (() => modelRecords().createIndex({ version: 1, kind: 1 }));

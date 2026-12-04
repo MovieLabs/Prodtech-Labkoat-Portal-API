@@ -30,8 +30,8 @@ import { pathToFileURL } from 'url';
 import { awsSecrets } from 'mlHelpers';
 
 import config from '../../config.js';
+import { closeDatabase, connectDatabase } from '../../database.js';
 import { VOCAB_EDGES, VOCAB_EDGE_PREDICATES, vocabCollection } from '../store/collections.js';
-import { closeVocabMongo, initializeVocabMongo } from '../store/mongoConnection.js';
 
 import { toEdgeDefinitions } from './generators/json.js';
 import { entityTypesOf, planSeed } from './seed.js';
@@ -56,7 +56,7 @@ const options = ((name) => process.argv
 
 async function connect() {
     const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-    return initializeVocabMongo({
+    return connectDatabase({
         username: secrets.FMAM.FMAM_MONGO_USER,
         password: secrets.FMAM.FMAM_MONGO_PASSWORD,
         mongoUrl: config.VOCAB_MONGO_URL,
@@ -225,11 +225,11 @@ async function main() {
 
 main()
     .then(async () => {
-        await closeVocabMongo();
+        await closeDatabase();
         process.exit(process.exitCode ?? 0);
     })
     .catch(async (err) => {
         console.error(err.message);
-        await closeVocabMongo();
+        await closeDatabase();
         process.exit(1);
     });
