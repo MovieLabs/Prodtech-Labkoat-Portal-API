@@ -19,11 +19,12 @@ import dns from 'dns';
 
 import { MongoClient } from 'mongodb';
 
+import { useAppMigrationsDatabase } from './app/migrations.js';
 import config from './config.js';
-import { createModelIndexes, useModelDatabase } from './model/store/collections.js';
-import { createUserSettingsIndexes, useSettingsDatabase } from './user/settings.js';
-import { createEdgeIndexes, useEdgesDatabase } from './vocabulary/edges/collections.js';
-import { migrationStatus } from './vocabulary/migrations/index.js';
+import { MIGRATION_SETS } from './migrationSets.js';
+import { useModelDatabase } from './model/store/collections.js';
+import { useSettingsDatabase } from './user/settings.js';
+import { useEdgesDatabase } from './vocabulary/edges/collections.js';
 import { useVocabDatabase } from './vocabulary/store/collections.js';
 
 // Atlas is reached through a `mongodb+srv://` URL, which needs an SRV lookup, and the default
@@ -57,6 +58,7 @@ export function useDatabases({ vocabulary, model, app }) {
     useEdgesDatabase(app);
     useModelDatabase(model);
     useSettingsDatabase(app);
+    useAppMigrationsDatabase(app);
 }
 
 /** The databases on an open client, by the names the configuration gives. */
@@ -107,20 +109,20 @@ export async function closeDatabase() {
 }
 
 /**
- * What the stores other than the vocabulary need before they serve, which is their indexes, and
- * where the vocabulary stands against its migrations. Run at boot, and by the database checks.
+ * Where each database stands against its migrations. Run at boot, which only warns of what it finds.
  *
- * **Nothing is written to the vocabulary** (ADR-0003): its structure comes from its migrations,
- * applied by `tools/vocab/migrate.mjs`. A migration this code expects and the database lacks is
- * reported, not applied.
+ * **Nothing is written** (ADR-0003): every database's structure comes from its migrations
+ * (`migrationSets.js`), applied by `tools/db/migrate.mjs`. A migration this code expects and the
+ * database lacks is reported, not applied.
  *
- * @returns {Promise<{pending: string[], unknown: string[]}>} The vocabulary's migrations the
- *   database lacks, and those it has that this code does not know
+ * @returns {Promise<Array<{store: string, pending: string[], unknown: string[]}>>} For each
+ *   database, the migrations it lacks and those it has that this code does not know
  */
-export async function prepareDatabase() {
-    await createEdgeIndexes();
-    await createUserSettingsIndexes();
-    await createModelIndexes();
-    const { pending, unknown } = await migrationStatus();
-    return { pending: pending.map((migration) => migration.id), unknown };
+export async function migrationsStatus() {
+    const all = [];
+    for (const set of MIGRATION_SETS) {
+        const { pending, unknown } = await set.status();
+        all.push({ store: set.store, pending: pending.map((migration) => migration.id), unknown });
+    }
+    return all;
 }

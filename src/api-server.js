@@ -21,7 +21,7 @@ import vocabEdgesV1Router from '../src/routes/vocab-edges-v1-router.js';
 import vocabV1Router from '../src/routes/vocab-v1-router.js';
 
 import config from './config.js';
-import { connectDatabase, prepareDatabase } from './database.js';
+import { connectDatabase, migrationsStatus } from './database.js';
 import { localStorageRoot } from './pipeline/projectConfig.js';
 import { setPipelineSecrets } from './pipeline/secrets.js';
 
@@ -97,9 +97,10 @@ export default async function apiServer() {
             password: secrets.FMAM.FMAM_MONGO_PASSWORD,
             mongoUrl: config.VOCAB_MONGO_URL,
         });
-        const { pending, unknown } = await prepareDatabase();
-        if (pending.length) console.warn(`Vocabulary migrations not applied to this database: ${pending.join(', ')}. Rehearse and apply them with tools/vocab/migrate.mjs.`);
-        if (unknown.length) console.warn(`Vocabulary migrations this code does not know: ${unknown.join(', ')}. The database is ahead of this code.`);
+        for (const { store, pending, unknown } of await migrationsStatus()) {
+            if (pending.length) console.warn(`Migrations not applied to the ${store} database: ${pending.join(', ')}. Rehearse and apply them with npm run migrate.`);
+            if (unknown.length) console.warn(`Migrations in the ${store} database this code does not know: ${unknown.join(', ')}. The database is ahead of this code.`);
+        }
     } catch (err) {
         console.error('Vocabulary Mongo unavailable; /api/vocab/v1, /api/model/v1 and /api/user/v1 will fail:', err.message);
     }

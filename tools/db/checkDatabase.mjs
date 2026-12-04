@@ -1,6 +1,6 @@
 /**
- * Empty in-memory Mongo databases for a database check (`*.db-check.mjs`), prepared as the server
- * prepares its own and handed to the stores: the vocabulary's, the model's and the app's.
+ * In-memory Mongo databases for a database check (`*.db-check.mjs`), built by every migration as a
+ * new environment is, and handed to the stores: the vocabulary's, the model's and the app's.
  *
  * ```js
  * import { checkDatabase } from '../../tools/db/checkDatabase.mjs';
@@ -21,8 +21,8 @@ import { randomUUID } from 'node:crypto';
 import { MongoClient } from 'mongodb';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 
-import { prepareDatabase, useDatabases } from '../../src/database.js';
-import { applyPending } from '../../src/vocabulary/migrations/index.js';
+import { useDatabases } from '../../src/database.js';
+import { MIGRATION_SETS } from '../../src/migrationSets.js';
 
 /**
  * The newest public release in the Atlas cluster's series. Atlas runs 8.0.39, a build MongoDB does
@@ -45,8 +45,8 @@ export function startCheckServer() {
 }
 
 /**
- * Three empty databases, the vocabulary's, the model's and the app's as in production, prepared and
- * handed to the stores.
+ * Three new databases, the vocabulary's, the model's and the app's as in production, built by every
+ * migration and handed to the stores.
  *
  * @returns {Promise<{vocabulary: import('mongodb').Db, model: import('mongodb').Db,
  *   app: import('mongodb').Db, close: function(): Promise<void>}>}
@@ -60,9 +60,8 @@ export async function checkDatabase() {
         vocabulary: client.db(`${run}_vocabulary`), model: client.db(`${run}_model`), app: client.db(`${run}_app`),
     };
     useDatabases(databases);
-    await prepareDatabase();
     // Built as any new environment is: by every migration.
-    await applyPending({ nobodyEditing: true });
+    for (const set of MIGRATION_SETS) await set.applyPending({ nobodyEditing: true });
     return {
         ...databases,
         close: async () => {

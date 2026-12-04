@@ -58,18 +58,22 @@ function run(path) {
         child.stderr.on('data', (chunk) => {
             stderr += chunk;
         });
-        child.on('close', (status) => resolve({ status, stdout, stderr }));
+        child.on('close', (status, signal) => resolve({
+            status, signal, stdout, stderr,
+        }));
     });
 }
 
 const failed = [];
 for (const path of checks) {
     const name = relative(root, path);
-    const { status, stdout, stderr } = await run(path);
+    const {
+        status, signal, stdout, stderr,
+    } = await run(path);
     if (status === 0) {
         console.log(`  ok   ${name}  ${stdout.trim().split('\n').at(-1)}`);
     } else {
-        console.log(`  FAIL ${name}\n${stdout}${stderr}`);
+        console.log(`  FAIL ${name} (exit ${status ?? signal})\n${stdout}${stderr}`);
         failed.push(name);
     }
 }

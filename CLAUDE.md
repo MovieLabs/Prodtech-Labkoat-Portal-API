@@ -31,7 +31,7 @@ npm run lint             # eslint src pipelines tools app.js
 npm test                 # the pipeline tests — PIPELINE_FIXTURES=.. to include the fixture ones
 npm run verify           # every *.verify.mjs under src, pipelines and tools, offline
 npm run check:db         # every *.db-check.mjs, against an in-memory Mongo
-npm run migrate -- status | rehearse | apply --write  # the vocabulary's migrations (see below)
+npm run migrate -- status | rehearse | apply --write  # every database's migrations (see below)
 npm run move-store -- vocabulary|model [--write [--replace]]  # copy a store out of app_config (counts by default)
 npm run check            # lint, test, verify and check:db, as CI runs them
 npm run pipeline -- <cmd>  # the pipeline CLI (pipelines/cli.js)
@@ -289,12 +289,18 @@ duplicates usage, `replaceWith`'s preview, `listCollections`' `inViews` and the 
 - `write.db-check.mjs` checks that reach equals the resolver's `reached`, with no filter, on every
   view it builds.
 
-**The vocabulary's structure comes from its migrations, and startup writes nothing to it**
-(ADR-0003). `src/vocabulary/migrations/` lists them in order (`MIGRATIONS`), and the ledger
-`vocab_migrations` records each one a database has had. `0000-indexes` creates the indexes,
-`0001-facet-seeds` the seed facets, `0002-dictionaries` the Dictionaries. A new database is built by
-applying all of them, as `checkDatabase()` does for every check; at boot the server only warns of
-any the database lacks.
+**Every database's structure comes from its migrations, and startup writes nothing** (ADR-0003).
+Each database has a set of migrations and a ledger recording which it has had, all on one runner
+(`src/migrations.js`), listed together in `src/migrationSets.js` and applied in that order:
+
+| Database | Set | Ledger | Migrations |
+|---|---|---|---|
+| `vocabulary` | `src/vocabulary/migrations/` | `vocab_migrations` | `0000-indexes`, `0001-facet-seeds`, `0002-dictionaries` |
+| `model` | `src/model/migrations/` | `model_migrations` | `0000-indexes` |
+| `app_config` | `src/app/migrations.js` | `labkoat_api_migrations` | `0000-indexes` (edges and user settings) |
+
+A new database is built by applying all of them, as `checkDatabase()` does for every check; at boot
+the server only warns of any a database lacks (`migrationsStatus`).
 
 ```bash
 npm run migrate -- status                    # applied and pending, read-only
@@ -302,19 +308,23 @@ npm run migrate -- rehearse                  # apply to an in-memory copy; repor
 npm run migrate -- apply --write [--nobody-editing]
 ```
 
-- **A migration** is `{ id, title, compatible, up }`; `up({ work })` makes its changes through the
-  unit of work it is given, as actor `migration:<id>`, and returns a summary. Applying commits that
-  work and the ledger entry in one transaction, and settles membership in it. A record changed while
-  it runs refuses it whole; apply it again.
+- **A migration** is `{ id, title, compatible, up }`, and returns a summary for the ledger.
+  - **A vocabulary migration** gets `up({ work })` and makes its changes through that unit of work,
+    as actor `migration:<id>`. Applying commits that work and the ledger entry in one transaction,
+    and settles membership in it. A record changed while it runs refuses it whole; apply it again.
+  - **The others' `up` is called directly**, and its ledger entry written after. It is not
+    all-or-nothing, so it must be safe to run again.
+  - **A model migration shapes the database.** A change a Version's records need is a Version
+    migration (`store/migrations.js`, `tools/model/version-migrate.mjs`).
 - **`compatible: false`** (the code deployed cannot read the data afterwards, or before) needs
   `--nobody-editing`.
 - **An applied migration is history.** Change what it did by adding another. A change to
   `FACET_SEEDS` reaches an existing store by a new migration calling `addFacetSeeds(work)`.
-- **Rehearse before applying, and read the report.** It lists every record each migration changes.
-- Only the vocabulary is on the ledger. The edges', model's and user settings' indexes are still
-  created at boot (`prepareDatabase`).
-- `migrations.db-check.mjs` checks the ledger, all-or-nothing application, the incompatible gate and
-  `0002` on data from before it.
+- **Rehearse before applying, and read the report.** It copies what each set names (`copied`), and
+  lists every vocabulary record each migration changes and every index each creates.
+- `src/vocabulary/migrations/migrations.db-check.mjs` checks the ledger, all-or-nothing application,
+  the incompatible gate and `0002` on data from before it; `src/migrations.db-check.mjs` each
+  database's set, and a direct migration recorded only when it succeeds.
 
 **A one-off script against the store** wraps its work in `withVocabDb` from
 `tools/vocab/withVocabDb.mjs`, which connects with the server's credentials and closes after, and hands

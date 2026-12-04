@@ -124,8 +124,7 @@ const settingsCollection = (() => {
 });
 
 /**
- * The index the collection relies on: one row per user, project and setting. Idempotent, so it runs
- * at every boot.
+ * The index the collection relies on: one row per user, project and setting. Idempotent.
  *
  * @returns {Promise<void>}
  */

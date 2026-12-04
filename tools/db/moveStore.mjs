@@ -24,7 +24,7 @@ export const STORES = {
         shared: { [VOCAB_COUNTERS]: ['term'] },
     },
     model: {
-        whole: ['model_records'],
+        whole: ['model_records', 'model_migrations'],
         shared: {},
     },
 };

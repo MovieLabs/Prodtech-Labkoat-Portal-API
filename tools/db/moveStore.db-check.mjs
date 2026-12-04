@@ -71,7 +71,7 @@ try {
 
     const model = to.client.db(`${app.databaseName}_model_target`);
     const modelCopy = await moveStore({ store: 'model', from, to: model, write: true });
-    is('the model\'s records go', [modelCopy.copied, modelCopy.target], [true, { model_records: 2 }]);
+    is('the model\'s records and ledger go', [modelCopy.copied, modelCopy.target], [true, { model_records: 2, model_migrations: 0 }]);
     is('and nothing of the vocabulary', (await model.listCollections().toArray()).map((one) => one.name), ['model_records']);
 
     is('a store not known is refused', (await thrown(() => moveStore({ store: 'edges', from, to })))?.message.startsWith('No store'), true);

@@ -26,7 +26,7 @@ export const EDGE_PREDICATES = 'vocab_edge_predicates';
 export const EDGE_SETTINGS = 'vocab_settings';
 
 /** The counters edge and predicate ids are minted from. */
-const COUNTERS = 'vocab_counters';
+export const EDGE_COUNTERS = 'vocab_counters';
 
 /** @type {import('mongodb').Db|null} */
 let database = null;
@@ -79,7 +79,7 @@ export async function createEdgeIndexes() {
  * @returns {Promise<string[]>}
  */
 async function mintIds(counter, prefix, count) {
-    const reserved = await edgeCollection(COUNTERS).findOneAndUpdate(
+    const reserved = await edgeCollection(EDGE_COUNTERS).findOneAndUpdate(
         { _id: counter },
         { $inc: { seq: count } },
         { upsert: true, returnDocument: 'after' },
