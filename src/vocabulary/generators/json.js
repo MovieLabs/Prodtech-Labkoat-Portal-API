@@ -39,9 +39,8 @@ function node(resolution, placement, words) {
         prefLabel: prefLabel(term, language),
         definition: localised(term.definition, language),
         status: term.status,
-        // Which collection *declares* this placement, as distinct from the schemes enclosing it.
-        // An editor forking a term needs this: a fork repoints one collection's placements and
-        // leaves every other collection on the original, so it has to name the right one.
+        // Which collection declares this placement, as distinct from the schemes enclosing it: a
+        // fork repoints one collection's placements, so an editor forking a term needs it.
         collection: placement.collectionId,
         mid: placement.mid,
         children: [],
@@ -86,14 +85,8 @@ export function toViewJson(resolution, facets = []) {
     const { view, language } = resolution;
     const words = tagWords(facets, language);
 
-    // Rebuild the nesting from the flat list. Every path entry is a term, so a placement's parent is
-    // simply the last one and a single pass gives the whole tree.
-    //
-    // **Keyed by the path, not by the term id.** A term sits in several places, and its children
-    // belong under the copy they were declared beneath; keying by id alone gathers all of them under
-    // whichever copy happened to be built first. The one case a path cannot separate — two
-    // placements of one term under one parent — is the same ambiguity the editor's published tree
-    // documents, and it is rare enough to state rather than solve.
+    // Rebuild the nesting from the flat list, keyed by path rather than term id, so each copy of a
+    // term keeps its own children. Two placements of one term under one parent share a path.
     const byPath = new Map();
     const roots = [];
     const heads = schemeHeads(resolution);
@@ -103,8 +96,7 @@ export function toViewJson(resolution, facets = []) {
     resolution.placements.forEach((placement) => {
         const entry = node(resolution, placement, words);
         entry.kind = 'term';
-        // The vocabulary this term heads, where a view attaches it. A consumer reading the JSON gets
-        // the same answer the SKOS gives without having to know how the identifier is derived.
+        // The scheme this term heads, where a view attaches it: the same id the SKOS gives.
         if (!placement.path.length && heads.has(placement.termId)) {
             entry.scheme = heads.get(placement.termId);
         }
@@ -119,18 +111,14 @@ export function toViewJson(resolution, facets = []) {
             id: view._id,
             label: prefLabel(view, language),
             definition: localised(view.definition, language),
-            // The ontology this view publishes under, which anything deriving RDF from this document
-            // needs to name what the terms belong to. The **effective** one: a view that states none
-            // still publishes somewhere, and asking `ontologyFor` is what keeps this and the SKOS
-            // saying the same thing.
+            // The ontology this view publishes under, as `ontologyFor` gives it for the SKOS too,
+            // whether or not the view states one.
             publishedAs: ontologyFor(view),
             labelStyle: view.labelStyle ?? 'plain',
             status: resolution.status,
         },
         generated: null, // Stamped by the caller; this module must stay deterministic
-        // Two counts, because they differ and the difference is the point of the model: a term in
-        // three collections is one term and three placements. Reporting only the larger reads as
-        // more vocabulary than there is; only the smaller hides the reuse.
+        // Two counts: a term in three collections is one term and three placements.
         terms: new Set(resolution.placements.map((placement) => placement.termId)).size,
         placements: resolution.placements.length,
         tree: roots,

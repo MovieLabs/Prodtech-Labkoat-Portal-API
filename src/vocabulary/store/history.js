@@ -7,14 +7,10 @@
  * The write module (`vocabularyWrite.js`) makes its entries with `historyEntry` and writes them in
  * the same transaction as the records, so a write and its history land together.
  *
- * The entries of one action share a `batch` id: one commit's always do, and an action that commits
- * more than once shares one by running inside `inBatch`.
+ * The entries of one commit share a `batch` id.
  *
  * @module vocabulary/store/history
  */
-
-import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomUUID } from 'node:crypto';
 
 import {
     VOCAB_FACETS, VOCAB_HISTORY, VOCAB_TERMS, VOCAB_VIEWS, vocabCollection,
@@ -29,23 +25,6 @@ const KIND_OF = new Map([
 
 /** Fields every write changes, which say nothing about what was edited. */
 const STAMPS = new Set(['_id', 'modified', 'modifiedBy']);
-
-const batches = new AsyncLocalStorage();
-
-/**
- * Run an action so every history entry its writes make shares one batch id.
- *
- * A nested call joins the batch already open rather than starting another.
- *
- * @template T
- * @param {function(): Promise<T>} action
- * @param {string} [batch] - The id to use when no batch is open; a new one by default
- * @returns {Promise<T>}
- */
-export function inBatch(action, batch = randomUUID()) {
-    if (batches.getStore()) return action();
-    return batches.run(batch, action);
-}
 
 /**
  * The top-level fields that differ between two states of a record, stamps aside.
@@ -94,9 +73,6 @@ export function historyEntry(store, before, after, actor, batch) {
         ...(batch ? { batch } : {}),
     };
 }
-
-/** The batch the current action's history entries share, if one is open. */
-export const currentBatch = (() => batches.getStore());
 
 /**
  * A record's history, newest first.

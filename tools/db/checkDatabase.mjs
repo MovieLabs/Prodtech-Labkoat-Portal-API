@@ -48,10 +48,12 @@ export function startCheckServer() {
  * Three new databases, the vocabulary's, the model's and the app's as in production, built by every
  * migration and handed to the stores.
  *
+ * @param {object} [options]
+ * @param {boolean} [options.migrate=true] - Apply every migration; without it the databases are empty
  * @returns {Promise<{vocabulary: import('mongodb').Db, model: import('mongodb').Db,
  *   app: import('mongodb').Db, close: function(): Promise<void>}>}
  */
-export async function checkDatabase() {
+export async function checkDatabase({ migrate = true } = {}) {
     const server = process.env.CHECK_DB_URI ? null : await startCheckServer();
     const client = new MongoClient(process.env.CHECK_DB_URI ?? server.getUri());
     await client.connect();
@@ -61,7 +63,7 @@ export async function checkDatabase() {
     };
     useDatabases(databases);
     // Built as any new environment is: by every migration.
-    for (const set of MIGRATION_SETS) await set.applyPending({ nobodyEditing: true });
+    if (migrate) for (const set of MIGRATION_SETS) await set.applyPending({ nobodyEditing: true });
     return {
         ...databases,
         close: async () => {

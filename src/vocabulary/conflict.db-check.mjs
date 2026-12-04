@@ -8,6 +8,7 @@
  */
 
 import { checkDatabase } from '../../tools/db/checkDatabase.mjs';
+import { checks } from '../../tools/db/checks.mjs';
 
 import { vocabCollection, VOCAB_FACETS, VOCAB_TERMS, VOCAB_VIEWS } from './store/collections.js';
 import { listFacets } from './store/read.js';
@@ -22,13 +23,7 @@ import {
 
 const ACTOR = 'conflict.db-check';
 
-let checked = 0;
-const is = ((what, got, wanted) => {
-    if (got !== wanted) {
-        throw new Error(`${what}\n  got:    ${JSON.stringify(got)}\n  wanted: ${JSON.stringify(wanted)}`);
-    }
-    checked += 1;
-});
+const { is, passed } = checks('conflict.db-check');
 
 /** Runs `fn`, reporting what it threw rather than letting it stop the run. */
 const attempt = (async (fn) => {
@@ -130,4 +125,4 @@ try {
     await close();
 }
 
-console.log(`conflict.db-check: ${checked} checks passed`);
+passed();

@@ -11,6 +11,7 @@ frozen at seed time while a term's is read live.
 ## Consequences
 
 - Until the move, the edges use none of the vocabulary's internals: its write helpers, its id
-  counter, or its collection constants. Only `edges/store.js` needs to change for that.
+  counters, or its collection constants. `edges/collections.js` owns their collections, id
+  counters and stale-write refusal.
 - The design of the move is still to be decided: naming, spread, how the editor picks a Version,
   and one projection to JSON and RDF.

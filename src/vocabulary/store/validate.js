@@ -1,16 +1,8 @@
 /**
  * What a term, collection or view must satisfy before it is written.
  *
- * ## Why this is a module and not a few `if`s at the call site
- *
- * The old store enforced almost nothing, and the failures that produced were not loud ones. A
- * duplicate id silently overwrote, because the write was a `MERGE`. An edge to a node that was never
- * created matched nothing and returned success. A scheme missing its label node voided every
- * membership in it on the next reload. In each case the write was accepted and something was quietly
- * wrong afterwards.
- *
- * So every rule here is a rule some past bug would have been caught by, and validation runs before
- * anything is written rather than being spread through the code that writes it.
+ * Validation runs before anything is written, in one place rather than spread through the code
+ * that writes.
  *
  * ## Errors and warnings are different
  *
@@ -71,9 +63,7 @@ export const fail = ((into, message) => {
 /**
  * The allowed values for each faceted field, from the facets as stored.
  *
- * Read rather than hardcoded: the whole point of holding the lists in `vocab_facets` is that an
- * editor can add "trade name" as a kind of label without a deploy. A validator with its own copy
- * would refuse the value the editor just created.
+ * Read from the store, so a value an editor adds is accepted without a deploy.
  *
  * @returns {Promise<Map<string, Set<string>>>} `appliesTo` → allowed values
  */
@@ -116,10 +106,8 @@ export function validateTerm(term, allowed) {
         fail(found, 'A term must have at least one label — a term with no name cannot be used or found');
     }
 
-    // The invariant that pays for collapsing prefLabel into the label array. Exactly one preferred
-    // label per language: none and the term has no name in that language, two and every consumer
-    // has to guess which one is meant, including the SKOS export, where `skos:prefLabel` is
-    // specified as at most one per language.
+    // Exactly one preferred label per language: SKOS allows at most one, and with none the term
+    // has no name in that language.
     const prefByLanguage = new Map();
     labels.forEach((label) => {
         if (!label.value) fail(found, 'A label must have a value');
@@ -218,21 +206,15 @@ function validateMembers(members, found, where) {
 
         if (!member.term) fail(found, `Member "${member.mid}" names no term`);
 
-        // Which arrangement this placement brings. Absent is the term's default; `none` takes its
-        // children from the rows around it instead; anything else names one of the term's forks.
-        //
-        // **Whether that fork exists is not checked here**, and deliberately: it is a fact about
-        // another document, so a write would have to read the term to answer it and would still race
-        // anyone deleting the fork. The resolver reports it instead, in `missingArrangements`, where
-        // every arrangement is already in hand. What is checked is the shape.
+        // Absent brings the term's default arrangement, `none` brings none, any other names a fork.
+        // Only the shape: the resolver reports a missing fork, in `missingArrangements`.
         if (member.arrangement !== undefined && typeof member.arrangement !== 'string') {
             fail(found, `Member "${member.mid}" names an arrangement that is not a string`);
         }
     });
 
-    // A parent outside the list would break the walk that derives dotted labels and the
-    // broader/narrower projection, and it would do it at read time, far from the write that
-    // caused it.
+    // A parent outside the list would break the walk that derives dotted labels and
+    // broader/narrower, at read time, far from the write that caused it.
     members.forEach((member) => {
         if (member.parent && !mids.has(member.parent)) {
             fail(found, `Member "${member.mid}" has a parent "${member.parent}" that is not in ${where}`);
@@ -266,9 +248,8 @@ function validateMembers(members, found, where) {
  * @param {ValidationResult} found - Accumulated into
  */
 function checkArrangement(term, found) {
-    // A term whose arrangement reaches itself, directly. Indirect cycles need every arrangement in
-    // hand to check, so those are caught at resolve time and reported there — this catches the
-    // common case cheaply, at the write that caused it.
+    // A term whose arrangement reaches itself directly. Indirect cycles need every arrangement in
+    // hand, so the resolver reports those.
     const checkRows = ((rows, where) => {
         validateMembers(rows, found, where);
         rows.forEach((member) => {
@@ -295,9 +276,8 @@ function checkArrangement(term, found) {
         return;
     }
 
-    // **A fork id is what a placement points at**, so it has to exist and be unique within the term
-    // — the container id is built from it, and two forks answering to one id would put a row's
-    // children in whichever was found first.
+    // A fork id is what a placement points at and what the container id is built from, so it must
+    // exist and be unique within the term.
     const ids = new Set();
     term.fork.forEach((fork) => {
         if (!fork?.id) {
@@ -392,17 +372,14 @@ export function validateView(view, allowed) {
         fail(found, 'perspective must be type or tag');
     }
 
-    // Whether this view is offered to a reader rather than only to whoever maintains it. It governs
-    // what the SKOS Explore tab lists and nothing else: a view is still resolved, exported and
-    // reachable by identifier whatever this says, so it is a claim about where a view is *offered*
-    // and never a permission.
+    // Whether the SKOS Explore tab lists this view. Not a permission: the view is still resolved,
+    // exported and reachable by identifier.
     if (view?.public !== undefined && typeof view.public !== 'boolean') {
         fail(found, 'public must be true or false');
     }
 
-    // How wide the editor draws a pill for this view. Bounded rather than free: below about 120 a
-    // pill cannot hold a word, and past 800 one node fills the canvas — both are ways of making the
-    // graph unusable by typing a number into a form.
+    // How wide the editor draws a pill for this view: below 120 it cannot hold a word, and past 800
+    // one node fills the canvas.
     if (view?.nodeWidth !== undefined && view.nodeWidth !== null) {
         const width = Number(view.nodeWidth);
         if (!Number.isFinite(width) || width < 120 || width > 800) {
@@ -410,10 +387,8 @@ export function validateView(view, allowed) {
         }
     }
 
-    // What every export of this view is called, before its format's extension. Refused rather than
-    // sanitised where it is plainly not a filename: the generator sanitises whatever it is given,
-    // but silently rewriting somebody's typing means the file arrives under a name they did not
-    // choose and were never told about.
+    // What every export of this view is called, before its extension. Refused rather than sanitised
+    // where it is plainly not a filename, so a file never arrives under a name nobody chose.
     if (view?.filename !== undefined && view.filename !== null && view.filename !== '') {
         if (typeof view.filename !== 'string') {
             fail(found, 'filename must be text');
@@ -424,9 +399,8 @@ export function validateView(view, allowed) {
         }
     }
 
-    // Which kind of name this view publishes. Controlled for the same reason a term's label types
-    // are: a view asking for `omcTokn` renders every name from the preferred-label fallback and
-    // looks like it worked, because a substituted name is a name.
+    // Which kind of name this view publishes. Controlled, because an unknown type falls back to
+    // the preferred label for every name and looks as though it worked.
     const permittedLabels = allowed.get('label');
     if (view?.labelType && permittedLabels && !permittedLabels.has(view.labelType)) {
         fail(found, `"${view.labelType}" is not a known label type. Use one of: ${[...permittedLabels].join(', ')}`);
@@ -570,9 +544,8 @@ function validateSkosProfile(profile, facetDocs, found) {
             if (known.size && !known.has(type)) {
                 fail(found, `"${type}" is not a known ${appliesTo} type, so this view cannot say where it projects. Add it to the controlled set first.`);
             }
-            // `null` is the whole point: it says this view does not publish that type. Anything else
-            // has to be a predicate SKOS actually defines, because a triple naming an invented one
-            // is a document a validator rejects and nobody reads twice.
+            // `null` says this view does not publish that type; anything else must be a predicate
+            // SKOS defines.
             if (predicate !== null && !SKOS_PREDICATES.includes(predicate)) {
                 fail(found, `"${predicate}" is not a SKOS predicate. Use one of: ${SKOS_PREDICATES.join(', ')}, or null to leave ${type} out of this view.`);
             }
@@ -598,8 +571,7 @@ function validateTabularProfile(profile, facetDocs, found) {
 
     if (profile.columns === undefined) return;
     if (!Array.isArray(profile.columns) || !profile.columns.length) {
-        // A profile with no columns publishes a file of nothing, which is never what was meant and
-        // is indistinguishable from an empty vocabulary once it has been downloaded.
+        // A file of no columns is indistinguishable from an empty vocabulary once downloaded.
         fail(found, 'A profile must keep at least one column');
         return;
     }

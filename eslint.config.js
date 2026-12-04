@@ -90,9 +90,8 @@ export default [
         },
     },
 
-    // The boundary between the gateway and the pipelines, both ways. The service reaches pipelines
-    // only through their two entry points, so a pipeline can be deleted with its folder and its
-    // registry line; a pipeline knows nothing of the service that hosts it.
+    // The boundary between the gateway and the pipelines, both ways: the service reaches pipelines
+    // only through their two entry points, and a pipeline knows nothing of the service.
     {
         files: ['src/**', 'app.js'],
         rules: {
@@ -110,9 +109,8 @@ export default [
             }],
         },
     },
-    // The edges belong to the meta-model (docs/adr/0002) and read the vocabulary only through its
-    // declared reads, so the vocabulary's store can change without reaching them. A check script may
-    // set up vocabulary data through the vocabulary's own writes.
+    // The edges (docs/adr/0002) read the vocabulary only through its declared reads. A check
+    // script may set up vocabulary data through the vocabulary's own writes.
     {
         files: ['src/vocabulary/edges/**'],
         ignores: ['**/*.verify.mjs', '**/*.db-check.mjs'],

@@ -8,9 +8,8 @@
  * have several, so each value declares **its own projection**: a synonym and an abbreviation both
  * become `skos:altLabel` on export, and stay distinguishable everywhere else.
  *
- * A value with `skos: null` is dropped from SKOS output **by declaration** rather than by accident.
- * That distinction is the whole point: today's serializers silently omit whatever they were not
- * written to handle, and nothing records that a decision was made.
+ * A value with `skos: null` is left out of SKOS output **by declaration**; a value missing from its
+ * set is left out too, but reported.
  *
  * ## These are seeds, not a schema
  *
@@ -46,27 +45,16 @@ export const FACET_SEEDS = [
         label: { en: 'Label' },
         definition: { en: 'The set of allowed labels.' },
         values: [
-            // Exactly one `pref` per language per term — enforced on write, not here. This is the
-            // one cost of collapsing prefLabel into the label array, and it is worth paying: a
-            // preferred name is a kind of name, not a different field.
+            // Exactly one `pref` per language per term, enforced on write.
             { labelType: 'pref', label: { en: 'Preferred' }, skos: 'skos:prefLabel' },
             { labelType: 'alternate', label: { en: 'Alternate' }, skos: 'skos:altLabel' },
             { labelType: 'synonym', label: { en: 'Synonym' }, skos: 'skos:altLabel' },
             { labelType: 'abbreviation', label: { en: 'Abbreviation' }, skos: 'skos:altLabel' },
             { labelType: 'acronym', label: { en: 'Acronym' }, skos: 'skos:altLabel' },
-            // The token OMC-JSON uses for this term — `audio` where the preferred name is `Audio`.
-            // A view that publishes controlled values renders from this kind instead of the
-            // preferred one.
-            //
-            // **`skos: null`, so it is omitted from SKOS by declaration.** It was `altLabel`, which
-            // is defensible — it is a genuine alternative name — but it put a lowercase echo of the
-            // preferred label on nearly every concept, which reads as noise rather than as a name
-            // anyone would search for. Declaring the omission is the supported way to say that: the
-            // generator drops it silently, where a type missing from the facet altogether is dropped
-            // *and reported*, and blocks editing every term still carrying one.
+            // The token OMC-JSON uses for this term (`audio` for `Audio`). Left out of SKOS, where
+            // it would put a lowercase echo of the preferred label on nearly every concept.
             { labelType: 'omcToken', label: { en: 'OMC Token' }, skos: null },
-            // A known-wrong spelling, recorded so a search can find it. `hiddenLabel` is exactly
-            // what SKOS provides for this and the old model had no way to say it.
+            // A known-wrong spelling, recorded so a search can find it.
             { labelType: 'misspelling', label: { en: 'Misspelling' }, skos: 'skos:hiddenLabel' },
         ],
     },
@@ -83,7 +71,7 @@ export const FACET_SEEDS = [
             { noteType: 'scope', label: { en: 'Scope' }, skos: 'skos:scopeNote' },
             { noteType: 'history', label: { en: 'History' }, skos: 'skos:historyNote' },
             { noteType: 'change', label: { en: 'Change' }, skos: 'skos:changeNote' },
-            // An open question about the term, deleted once resolved. Working state, never published.
+            // An open question about the term, deleted once resolved. Left out of SKOS.
             { noteType: 'issue', label: { en: 'Issue' }, skos: null },
         ],
     },
@@ -93,8 +81,8 @@ export const FACET_SEEDS = [
         key: 'linkType',
         label: { en: 'Link' },
         definition: { en: 'The kinds of link one term can make to another.' },
-        // Kept in the store and not published: no SKOS predicate on any of them. Publishing one
-        // (`dct:isReplacedBy`, `skos:closeMatch`) is setting its SKOS predicate in the facet editor.
+        // No SKOS predicate on any of them, so SKOS leaves them out. Setting one in the facet
+        // editor (`dct:isReplacedBy`, `skos:closeMatch`) publishes it.
         values: [
             { linkType: 'replacedBy', label: { en: 'Replaced by' }, skos: null },
             // Recorded so the duplicate check stops pairing two terms that share a name on purpose.
@@ -111,7 +99,7 @@ export const FACET_SEEDS = [
             en: 'The named sets of terms the vocabulary is organised into, each with its own tags '
                 + 'and views.',
         },
-        // Seeded empty for the reason the tag list is: a seeded value cannot be deleted.
+        // Seeded empty, as the tag list is.
         values: [],
     },
     {
@@ -134,9 +122,8 @@ export const FACET_SEEDS = [
             en: 'The tags a term can be given, each a single word. A view chooses which of these '
                 + 'it offers.',
         },
-        // **Seeded empty**, because `reconcileFacetValues` puts back any seeded value missing from
-        // the store — so a seeded tag could never be deleted. No `skos` either: a tag has no SKOS
-        // projection.
+        // Seeded empty, since a migration running `addFacetSeeds` would restore a deleted seeded tag.
+        // No `skos`: a tag has no SKOS projection.
         values: [],
     },
     {
@@ -148,11 +135,7 @@ export const FACET_SEEDS = [
             en: 'The set of allowed statuses. How settled a term is; a view publishes some of '
                 + 'these and not others.',
         },
-        // Held as data for the same reason the rest are: the old serializers each carried their own
-        // copy of this list (`const status = ['published','review']`, twice) and an editor could not
-        // see it, let alone change it. **Not yet enforced on write** — every migrated term already
-        // carries a status, and turning validation on before checking the store against this list
-        // would refuse edits to terms nobody has touched.
+        // Held as data so an editor can see and change it. Not enforced on write.
         values: [
             { status: 'published', label: { en: 'Published' }, skos: null },
             { status: 'review', label: { en: 'In review' }, skos: null },
@@ -196,7 +179,8 @@ export async function addFacetSeeds(work) {
 }
 
 /**
- * Index the seeds by the value each carries, so a projection can be looked up without a scan.
+ * Index the stored facets by the value each carries, so a projection can be looked up without a
+ * scan.
  *
  * @param {Array<object>} facetDocs - Facet documents, as stored
  * @returns {Map<string, Map<string, (string|null)>>} `appliesTo` → value → SKOS predicate

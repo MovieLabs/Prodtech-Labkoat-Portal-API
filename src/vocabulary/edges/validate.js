@@ -102,11 +102,8 @@ export function validatePair(pair, others) {
         fail(found, `A ${pair.kind} pair has no reverse verb`);
     }
 
-    // A verb may pair with more than one other — `usedBy` against `realizedBy` for a Realization and
-    // against `depictedBy` for a Depiction. The properties those publish are named for the class they
-    // point at, so they stay distinct; what cannot be shared is one property having two inverses, and
-    // that depends on the edges rather than the pairs. `checkEdges` reports it, and the RDF generator
-    // states the inverse between the specific properties instead of between the verbs.
+    // A verb may pair with more than one other (`usedBy` with `realizedBy` and with `depictedBy`).
+    // One property with two inverses depends on the edges, not the pairs: `checkEdges` reports it.
     const verbs = [pair.forward?.verb, pair.reverse?.verb].filter(Boolean);
     others.filter((other) => other._id !== pair._id).forEach((other) => {
         [other.forward?.verb, other.reverse?.verb].filter(Boolean).forEach((verb) => {
@@ -158,9 +155,8 @@ export function validateEdge(edge, {
         if (!entry) refuseOrWarn(changed, `${termId} is not a class in the entity structure`);
         else if (!isEdgeClass(entry)) refuseOrWarn(changed, `"${entry.label}" is not tagged as an entity or an abstract class`);
 
-        // A narrowing is refused here rather than reported later: it reaches the published ontology
-        // as a class name, and a wrong one surfaces a long way from this form, as a dangling
-        // reference in another repository's build.
+        // A narrowing is refused here rather than reported later: it reaches the published
+        // ontology as a class name, and a wrong one surfaces far from this form.
         const narrowing = edge[end]?.qualifier;
         if (!narrowing) return;
         const narrowed = qualifierFor(qualifiers, narrowing);
@@ -217,10 +213,8 @@ export function validateEdge(edge, {
         });
     });
 
-    // Two edges between the same classes may share a pair when they publish different predicates —
-    // Slate `has` Participant, and Slate `Director`, which names that relationship more narrowly.
-    // A narrowing distinguishes them the same way: a Creative Work has an Asset(Script) and an
-    // Asset(Reference Material), which are one OMC-JSON row and two RDF properties.
+    // Two edges between the same classes may share a pair when they publish different predicates
+    // (Slate `has` Participant, Slate `Director`) or narrow an end differently (Asset(Script)).
     const sameEnd = ((other, end) => other[end]?.term === edge[end]?.term
         && (other[end]?.qualifier ?? null) === (edge[end]?.qualifier ?? null));
     const duplicate = edges.find((other) => other._id !== edge._id && other.pair === edge.pair

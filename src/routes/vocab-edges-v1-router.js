@@ -195,7 +195,7 @@ router.post('/edges/preview', authenticated, async (req, res, next) => {
     }
 });
 
-/** Every edge the vocabulary has moved out from under, with a sentence for each problem. */
+/** Every edge the check finds a problem with, with a sentence for each problem. */
 router.get('/edges/check', authenticated, async (req, res, next) => {
     try {
         const report = await edgeReport();

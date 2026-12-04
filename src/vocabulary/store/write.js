@@ -176,7 +176,7 @@ export async function deleteTerm(id, force = false, actor) {
  * @returns {Promise<{deleted: boolean, warnings: string[], removedFrom: string[]}>}
  * @throws {ValidationError} When the term is in use and `force` is not set
  */
-export async function removeTerm(work, id, force) {
+async function removeTerm(work, id, force) {
     const usage = await termUsage(id);
     const check = checkTermDeletion(usage);
     if (check.warnings.length && !force) {
@@ -184,6 +184,8 @@ export async function removeTerm(work, id, force) {
     }
 
     const drop = ((rows) => promoteOrphans((rows ?? []).filter((row) => row.term !== id)));
+    work.hold('term', usage.collections);
+    work.hold('view', usage.views);
     const containers = [
         ...usage.collections.map((doc) => ['term', doc._id]),
         ...usage.views.map((doc) => ['view', doc._id]),

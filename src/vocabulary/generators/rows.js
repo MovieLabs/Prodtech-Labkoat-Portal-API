@@ -8,11 +8,9 @@
  * ## Hierarchy is not expressed, deliberately
  *
  * A row has no depth and no indentation. A vocabulary is a graph — a term sits in several
- * arrangements at once — and every way of drawing that in a flat table either repeats the term
- * until it is unreadable or picks one position and lies about the rest. So structure is carried as
- * *data* instead, in whatever columns the profile asks for: `scheme`, `broader`, `display` for the
- * dotted path. A reader who wants the shape sorts on those; nobody is misled by an indent that
- * shows one of three homes.
+ * arrangements at once — and a flat table cannot draw that without repeating the term or picking
+ * one position. So structure is carried as *data*, in whatever columns the profile asks for:
+ * `scheme`, `broader`, and the label a view names terms by, dotted where the view is.
  *
  * @module vocabulary/generators/rows
  */
@@ -39,9 +37,8 @@ export function buildRows(resolution, profile, facets = []) {
     const columns = profile.columns ?? [];
     const perPlacement = profile.rows === 'placement';
 
-    // Each entry is the term and the placements the row speaks for: every placement of the term when
-    // rows are terms, and exactly one when rows are placements. That difference is the whole of the
-    // grain setting — everything downstream reads `placements` and does not care which it got.
+    // Each entry is a term and the placements its row speaks for: all of them when rows are terms,
+    // one when rows are placements.
     const entries = [];
     if (perPlacement) {
         resolution.placements.forEach((placement) => {
@@ -55,13 +52,8 @@ export function buildRows(resolution, profile, facets = []) {
         });
     }
 
-    // **Left in the order the view resolves them**, which is the order the graph draws and the
-    // order the arrangements are written in. An export is a rendering of the view, and a view is an
-    // arrangement somebody built deliberately — alphabetising it throws that away and puts a
-    // vocabulary's own structure behind the accident of its spelling.
-    //
-    // This is deterministic, which was the worry the old sort answered: the order comes from walking
-    // stored `member[]` arrays, not from the order Mongo returns documents in.
+    // Left in the order the view resolves them, the order its arrangements are written in, which
+    // is deterministic: it comes from the stored `member` arrays. Do not alphabetise.
 
     const cellsFor = ((entry) => columns.map((column) => valueAt(column.source, {
         term: entry.term,
@@ -103,8 +95,7 @@ export function buildRows(resolution, profile, facets = []) {
     entries.forEach((entry) => {
         const schemes = [...new Set(entry.placements.flatMap((placement) => schemesOf(placement)))];
         if (!schemes.length) {
-            // A view can publish terms that sit under no scheme at all — one built entirely of
-            // groupings has no scheme heads, and every row would vanish if these were dropped.
+            // Terms under no scheme, which a view built only of groupings publishes entirely.
             unscoped.push(entry);
             return;
         }
@@ -129,8 +120,7 @@ export function buildRows(resolution, profile, facets = []) {
     return {
         groups,
         columns,
-        // Said rather than left to be noticed. A split export that produced one table is usually a
-        // view with no scheme heads, which looks identical to a broken split once it is downloaded.
+        // Reported, since a split with no scheme heads looks like a broken split once downloaded.
         problems: groups.length ? {} : { noSchemes: 1 },
     };
 }

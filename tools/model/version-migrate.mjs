@@ -81,12 +81,9 @@ if (mode === 'snapshot') {
     const done = runAll(fromSnapshot(files), `snapshot ${target}`);
     Object.entries(toSnapshot(done.records)).forEach(([file, text]) => writeFileSync(join(target, file), text));
 } else {
-    const { awsSecrets } = await import('mlHelpers');
-    const { default: config } = await import('../../src/config.js');
-    const { closeDatabase, connectDatabase, mongoLogin } = await import('../../src/database.js');
+    const { closeDatabase, connectLive } = await import('../../src/database.js');
     const { mongoModelStore } = await import('../../src/model/store/collections.js');
-    const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-    await connectDatabase(mongoLogin(secrets));
+    await connectLive();
     try {
         const store = mongoModelStore();
         const done = runAll(fromSnapshot(await store.snapshot(target)), `Version ${target}`);

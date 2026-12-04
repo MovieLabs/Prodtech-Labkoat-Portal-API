@@ -22,15 +22,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { MongoClient } from 'mongodb';
-
-import { useDatabases } from '../../src/database.js';
+import { withDatabases } from '../../src/database.js';
 import { migrationActor } from '../../src/migrations.js';
 import { MIGRATION_SETS } from '../../src/migrationSets.js';
 import { VOCAB_HISTORY } from '../../src/vocabulary/store/collections.js';
-import { withVocabDb } from '../vocab/withVocabDb.mjs';
 
-import { startCheckServer } from './checkDatabase.mjs';
+import { checkDatabase } from './checkDatabase.mjs';
 
 const args = process.argv.slice(2).filter((arg) => !arg.startsWith('env='));
 const command = args[0];
@@ -85,11 +82,7 @@ async function vocabularyChanges(db, migration) {
  * @returns {Promise<string>} The report, as Markdown
  */
 async function rehearseOn(copy) {
-    const server = await startCheckServer();
-    const client = new MongoClient(server.getUri());
-    await client.connect();
-    const memory = Object.fromEntries(MIGRATION_SETS.map((set) => [set.store, client.db(`rehearsal_${set.store}`)]));
-    useDatabases(memory);
+    const { close, ...memory } = await checkDatabase({ migrate: false });
     const lines = [`# Migration rehearsal, ${new Date().toISOString()}`, ''];
     const say = ((...more) => lines.push(...more));
     try {
@@ -139,15 +132,13 @@ async function rehearseOn(copy) {
             say(`Indexes created: ${created.join(', ') || 'none'}.`, '');
         }
     } finally {
-        useDatabases({ vocabulary: null, model: null, app: null });
-        await client.close();
-        await server.stop();
+        await close();
     }
     return `${lines.join('\n')}\n`;
 }
 
 if (command === 'status') {
-    await withVocabDb(async () => {
+    await withDatabases(async () => {
         for (const set of MIGRATION_SETS) {
             const { applied, pending, unknown } = await set.status();
             console.log(`The ${set.store} database:`);
@@ -157,7 +148,7 @@ if (command === 'status') {
         }
     });
 } else if (command === 'rehearse') {
-    const copy = await withVocabDb(copyOut);
+    const copy = await withDatabases(copyOut);
     const report = await rehearseOn(copy);
     mkdirSync(folder, { recursive: true });
     const path = join(folder, 'migrate-rehearsal.md');
@@ -166,7 +157,7 @@ if (command === 'status') {
 } else if (command === 'apply') {
     const write = args.includes('--write');
     const nobodyEditing = args.includes('--nobody-editing');
-    await withVocabDb(async () => {
+    await withDatabases(async () => {
         const statuses = [];
         for (const set of MIGRATION_SETS) statuses.push({ set, ...await set.status() });
         const ahead = statuses.filter(({ unknown }) => unknown.length);

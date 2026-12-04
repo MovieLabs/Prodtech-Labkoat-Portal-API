@@ -6,6 +6,7 @@
  */
 
 import { checkDatabase } from '../../../tools/db/checkDatabase.mjs';
+import { checks } from '../../../tools/db/checks.mjs';
 import { ConflictError, ValidationError } from '../../concurrency.js';
 import { resolveView } from '../resolve.js';
 
@@ -34,23 +35,7 @@ import {
 
 const ACTOR = 'write.db-check';
 
-let checked = 0;
-const is = ((what, got, wanted) => {
-    if (JSON.stringify(got) !== JSON.stringify(wanted)) {
-        throw new Error(`${what}\n  got:    ${JSON.stringify(got)}\n  wanted: ${JSON.stringify(wanted)}`);
-    }
-    checked += 1;
-});
-
-/** What `fn` threw, or null. */
-const thrown = (async (fn) => {
-    try {
-        await fn();
-        return null;
-    } catch (err) {
-        return err;
-    }
-});
+const { is, thrown, passed } = checks('write.db-check');
 
 const named = ((value) => ({ label: [{ value, language: 'en', labelType: 'pref' }], definition: { en: `${value}.` } }));
 const term = ((id) => vocabCollection(VOCAB_TERMS).findOne({ _id: id }));
@@ -346,4 +331,4 @@ try {
     await close();
 }
 
-console.log(`write.db-check: ${checked} checks passed`);
+passed();

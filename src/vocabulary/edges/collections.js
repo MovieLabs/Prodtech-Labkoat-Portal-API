@@ -3,7 +3,7 @@
  *
  * The edges belong to the meta-model (ADR-0002) and use none of the vocabulary's own store code;
  * they read the vocabulary only through `vocabulary/index.js`. They live in the app database, not the
- * vocabulary's, and their collections keep the `vocab_` names they were created with:
+ * vocabulary's, and their collections are named `vocab_`:
  * `vocab_settings` holds only the edges' settings, and the edges' id counters are the `edge` and
  * `predicate` documents in that database's `vocab_counters`.
  *

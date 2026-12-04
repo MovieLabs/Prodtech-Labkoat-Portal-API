@@ -86,10 +86,9 @@ export function tokenFromName(name) {
  * two different tokens, so nothing can derive it. One authored token even corrects a misspelling in
  * the preferred label, which deriving would faithfully repeat.
  *
- * So an authored label always wins. What deriving replaces is the **other** fallback — naming the
- * term by its preferred label, which put `Set Dressing` into a schema expecting `setDressing`. A
- * derived token is a good guess where there was previously a certain mistake, and `problems.untyped`
- * reports every one so a guess can be checked before it is published.
+ * So an authored label always wins. A derived token is a guess, closer than the preferred label
+ * (`setDressing`, not `Set Dressing`), and `problems.untyped` reports every one so it can be
+ * checked before it is published.
  *
  * @type {Object<string, function(object): string>}
  */
@@ -138,9 +137,8 @@ export function labelOfType(term, labelType = 'pref', language = DEFAULT_LANGUAG
     const typed = (term?.label ?? []).filter((entry) => entry.labelType === labelType);
     const found = (typed.find((entry) => entry.language === language) ?? typed[0])?.value;
     if (found) return found;
-    // Deliberately here and not in `otherLabels`: this answers "what does *this view* call the
-    // term", where that one lists the labels a term actually carries. Deriving there would give
-    // every term in the vocabulary a `skos:altLabel` it was never given.
+    // Derived here and not in `otherLabels`, which lists only the labels a term carries: deriving
+    // there would give every term a `skos:altLabel` it was never given.
     return DERIVABLE[labelType]?.(term) ?? prefLabel(term, language);
 }
 
@@ -222,7 +220,7 @@ export async function listViews() {
     return views.map((view) => withOfferedTags(view, sources));
 }
 
-/** One term. A term carrying a `member` array is what used to be a collection. */
+/** One term. A term carrying a `member` array is a collection. */
 export const getTerm = ((id) => vocabCollection(VOCAB_TERMS).findOne({ _id: id }));
 
 /**
@@ -248,9 +246,8 @@ export async function getTerms(ids) {
  * interactive path — hence the `member.term` index. It answers with documents rather than ids
  * because the caller is about to show them to somebody.
  *
- * **One query now answers "where is this term placed" and "where is this collection included".**
- * They were two, against two Mongo collections, and they collapsed into one the moment a collection
- * stopped being a document: including an arrangement *is* placing the term that carries it.
+ * **One query answers "where is this term placed" and "where is this collection included"**:
+ * including an arrangement *is* placing the term that carries it.
  *
  * A view reaching the term at depth is not reported — answering that exactly means resolving every
  * view, so this gives the direct case and the caller can resolve if it needs certainty.
@@ -324,9 +321,8 @@ export async function listCollections() {
         return { ...rest, includes: reaches.filter((id) => arranged.has(id)) };
     });
 
-    // **Which views each arrangement actually reaches**, which is the only reliable way to tell two
-    // forks of one term apart: they share a label by design. Only the arranged terms are needed,
-    // since a plain term reaches no arrangement.
+    // Which views each arrangement reaches: the only way to tell two forks of one term apart, as
+    // they share a label. Only arranged terms are needed.
     const carrying = new Map(carriers.map((term) => [term._id, term]));
     const views = await vocabCollection(VOCAB_VIEWS).find({}).toArray();
     const inViews = new Map();
@@ -346,13 +342,11 @@ export async function listCollections() {
 /**
  * Every term.
  *
- * For an editor, not for a picker. The table has to be able to list terms that sit in **no
- * collection** — 96 do — and those appear in no view, because a view publishes a collection. Search
- * cannot reach them either without knowing their names first.
+ * For an editor, not for a picker: the table lists terms that sit in **no collection**, which
+ * appear in no view and which search cannot reach without knowing their names.
  *
- * Uncapped on purpose. The store holds hundreds and this is one request that loads it, the same way
- * the SKOS editor loads its whole dictionary at boot. If it ever grows past what a browser should
- * hold, the answer is a paged table, not a silent cap here.
+ * Uncapped on purpose: the store holds hundreds. Past what a browser should hold, page the table
+ * rather than cap this.
  *
  * @returns {Promise<Array<object>>}
  */
@@ -361,10 +355,8 @@ export const allTerms = (() => vocabCollection(VOCAB_TERMS).find({}).toArray());
 /**
  * Terms that nothing places.
  *
- * **Computed, never stored.** The migration gathered the scheme-less terms into `coll:unplaced`, and
- * that was right for a one-way import — but it is a snapshot, not a fact. Place one of those terms
- * and it stays in `coll:unplaced` for ever, and the collection slowly becomes a list of what *used*
- * to be unplaced. Asking the question instead means the answer is true when it is asked.
+ * **Computed, never stored**, so the answer is true when it is asked; a stored list would go stale
+ * the moment one of its terms was placed.
  *
  * **Views count as placing.** A term attached straight to a view — which is how every published
  * vocabulary begins — sits in no other term's arrangement, so looking only at terms would report

@@ -34,11 +34,9 @@ const app = express();
  * trailing slash — with one, nothing matches. Vite also falls back to 5174 when 5173 is taken, so
  * both dev ports are listed.
  *
- * **The scheme is part of the origin.** `https://localhost:5173` and `http://localhost:5173` are
- * two different origins and both have to be listed: the Portal's dev server moved to HTTPS because
- * Adobe IMS refuses a plain-http redirect URI, and the http entries are kept so an older checkout
- * still works. This is the one that catches people out, because nothing else about the application
- * changes when the dev server switches scheme.
+ * **The scheme is part of the origin**, so `https://localhost:5173` and `http://localhost:5173`
+ * are listed separately. The Portal's dev server runs on HTTPS because Adobe IMS refuses a
+ * plain-http redirect URI.
  */
 const ALLOWED_ORIGINS = [
     'https://staging.labkoat.media',
@@ -53,23 +51,16 @@ const ALLOWED_ORIGINS = [
 /**
  * CORS configuration.
  *
- * `cors()` takes an options object. It was previously handed a bare array, which it read as
- * options with no `origin` key — so it fell through to the default of `*` and every origin was
- * allowed. The list below is now actually enforced, which is a real change in behaviour: an origin
- * that is not on it will start being refused.
- *
- * A rejected origin is logged rather than failing silently, because the browser reports it only as
- * an opaque CORS error with nothing to say about which origin was refused.
+ * An origin not in `ALLOWED_ORIGINS` is refused, and logged: the browser reports it only as an
+ * opaque CORS error that does not say which origin was refused.
  *
  * No `credentials: true`: the Portal authenticates with a bearer token, not cookies, and enabling
  * credentialled requests would also forbid the `*` fallback these routes do not rely on.
  *
  * **`exposedHeaders` is what lets a browser read a custom response header at all.** Without it a
  * cross-origin caller sees only the CORS-safelisted set, whatever the server sent. `X-Vocab-Problems`
- * carries what a vocabulary export could not express — a Turtle document has nowhere to put it — and
- * was unreadable from the Portal, so the warning it exists to deliver never arrived.
- * `Content-Disposition` is here for the same reason: it is how a download learns its own filename,
- * which matters as soon as a format decides its own extension.
+ * carries what a vocabulary export could not express, since a Turtle document has nowhere to put
+ * it. `Content-Disposition` is how a download learns its own filename.
  */
 const corsOptions = {
     exposedHeaders: ['Content-Disposition', 'X-Vocab-Problems'],
@@ -89,8 +80,8 @@ export default async function apiServer() {
         region: config.AWS_REGION,
         arn: config.SECRET_ARN,
     });
-    // A failure here must not stop the service booting: every other route is unaffected, and the
-    // vocabulary reporting its own unavailability is more useful than the gateway refusing to start.
+    // A Mongo failure must not stop the service booting: the routes that need no database still
+    // work, and those that do report it.
     try {
         await connectDatabase(mongoLogin(secrets));
         for (const { store, pending, unknown } of await migrationsStatus()) {
@@ -98,7 +89,7 @@ export default async function apiServer() {
             if (unknown.length) console.warn(`Migrations in the ${store} database this code does not know: ${unknown.join(', ')}. The database is ahead of this code.`);
         }
     } catch (err) {
-        console.error('Vocabulary Mongo unavailable; /api/vocab/v1, /api/model/v1 and /api/user/v1 will fail:', err.message);
+        console.error('Mongo unavailable; /api/vocab/v1, /api/model/v1 and /api/user/v1 will fail:', err.message);
     }
     setPipelineSecrets(secrets); // So pipeline dispatch can hand a run only what it declared
     // await serviceSetup(secrets);
@@ -143,7 +134,7 @@ export default async function apiServer() {
     }));
 
     app.use('/api/admin', adminRouter); // Add the route controllers for the Admin page
-    app.use('/api/omc/v1', omcRouter); // Add the route controllers for the OPA policy tests using Aserto
+    app.use('/api/omc/v1', omcRouter); // OMC entities and GraphQL, proxied to fMam
     app.use('/api/vocab/v1', vocabV1Router); // The vocabulary: views, generators, usage
     app.use('/api/vocab/v1', vocabEdgesV1Router); // Edge definitions beside it: pairs, edges, check, publish
     app.use('/api/model/v1', modelV1Router); // The meta-model: Versions, their records, model.json, snapshots
@@ -153,35 +144,23 @@ export default async function apiServer() {
     app.use('/api/templates', templatesRouter); // Saved templates: CSV mappings, queries, projections
     app.use('/api/user/v1', userV1Router); // The signed-in user's remembered preferences
 
-    // Where pipeline uploads go is the first thing anyone asks when a run behaves unexpectedly,
-    // and it is not visible from outside the process. Say it once, at startup.
+    // Where pipeline uploads go, which is not visible from outside the process.
     const localRoot = localStorageRoot();
     console.log(localRoot
         ? `Pipeline storage: PIPELINE_STORAGE=local, writing to ${localRoot}`
         : `Pipeline storage: PIPELINE_STORAGE=s3, bucket ${config.PIPELINE_BUCKET}, `
             + 'one prefix per project');
 
-    // **Unauthenticated, deliberately.** It serves the shape of the API, never any vocabulary: a
-    // consumer writing a client needs to read it before they have a token, and every route it
-    // describes still refuses one without.
+    // Unauthenticated, deliberately: it serves the API's shape, never its data, and a client needs
+    // it before it has a token.
     app.use('/api-docs', swaggerUi.serve, swaggerSetup);
 
     // Error handling
     app.use('/:universalURL', (req, res, next) => next(new InvalidRoute())); // Catch all invalid routes
     app.use(errorHandler); // Send error messages to the client
 
-    // A gateway must not die because one request went wrong. Express catches what reaches its
-    // handlers, but not a promise rejected with nothing attached to it yet, nor an 'error' event on
-    // a stream nobody is listening to — and since Node 15 an unhandled rejection ends the process
-    // by default. That is how a missing S3 bucket on a file upload took the whole API down and left
-    // every other route refusing connections.
-    //
-    // These are a net, not a fix: the cause is always worth finding and repairing at its source, so
-    // they log loudly rather than quietly. Note the difference between the two — a rejection is
-    // localised to the work that rejected and is safe to survive, whereas an uncaught exception
-    // leaves the process in a state nobody has reasoned about. Surviving it is the lesser evil for
-    // a development gateway with no supervisor to restart it, but under a process manager it would
-    // be better to log and exit.
+    // A net so one failed request cannot end the process, which Node does by default on an
+    // unhandled rejection. They log loudly: the cause still needs fixing where it arises.
     process.on('unhandledRejection', (reason) => {
         console.error('Unhandled promise rejection — the API is still up, but this needs fixing:', reason);
     });
@@ -196,16 +175,8 @@ export default async function apiServer() {
         console.log(`Listening on port: ${PORT}`);
     });
 
-    // **A failure to bind is not survivable, and must not reach the net above.** `listen` reports it
-    // as an `error` event, and an `error` event nobody is listening for becomes an uncaught
-    // exception — so without this the handler above catches it and keeps the process alive, leaving
-    // a gateway that is running, logs "state is now suspect", and can never serve a request. The
-    // common cause is an API already running on this port, and the message says so, because
-    // "EADDRINUSE" above a stack trace does not.
-    //
-    // Scoped to the listening socket rather than to every server error: these arrive at startup and
-    // mean this process has no socket at all, which is the case where exiting is the only honest
-    // answer.
+    // A failure to bind exits: without this handler it would reach the net above and leave a
+    // process running that can never serve a request.
     server.on('error', (err) => {
         if (err.code === 'EADDRINUSE') console.error(`Port ${PORT} is already in use — is the API already running?`);
         else if (err.code === 'EACCES') console.error(`Not permitted to bind port ${PORT}.`);

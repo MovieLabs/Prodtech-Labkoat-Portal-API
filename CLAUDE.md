@@ -13,9 +13,8 @@ Guidance for Claude Code (claude.ai/code) working in this repository.
 browser needs goes through here: it proxies OMC reads and writes to fMam, serves the vocabulary out
 of MongoDB, and **runs the processing pipelines in worker threads**.
 
-The directory was renamed from `Prodtech-Labkoat-Portal-API-2` on 2026-07-29, but nothing else was:
-the package is named `service`, the GitHub remote is still `Prodtech-Labkoat-Portal-API`, and the
-ECR image is `ml-prodtech-portal-api`. Do not "fix" those strings.
+The package is `service`, the GitHub remote `Prodtech-Labkoat-Portal-API`, the ECR image
+`ml-prodtech-portal-api`. Do not "fix" those strings.
 
 ES modules (`"type": "module"`), plain `.js` throughout.
 
@@ -32,7 +31,6 @@ npm test                 # the pipeline tests — PIPELINE_FIXTURES=.. to includ
 npm run verify           # every *.verify.mjs under src, pipelines and tools, offline
 npm run check:db         # every *.db-check.mjs, against an in-memory Mongo
 npm run migrate -- status | rehearse | apply --write  # every database's migrations (see below)
-npm run move-store -- vocabulary|model [--write [--replace]]  # copy a store out of app_config (counts by default)
 npm run check            # lint, test, verify and check:db, as CI runs them
 npm run pipeline -- <cmd>  # the pipeline CLI (pipelines/cli.js)
 npm run greenlight -- post <file.json> | list | publish <id>  # SRP login, then the submission routes
@@ -51,17 +49,10 @@ the live database. The `mongod` binary is downloaded on first use into `~/.cache
 on Windows on ARM it is the x64 build. See `pipelines/CLAUDE.md` for the fixtures.
 
 **The stores are handed their database** (ADR-0004). `src/database.js` opens one Atlas connection
-as the service's own Atlas user, `labkoat-api` (`mongoLogin`), and hands each store its database:
-the vocabulary its own (`VOCABULARY_DB`, `vocabulary`), the
-model store its own (`MODEL_DB`, `model`), and the edges and the user settings the app's
-(`APP_CONFIG_DB`, `app_config`). A store never opens one itself. The checks give each run three
-databases, so a store reading another's fails there.
-
-**Moving a store out of `app_config`** is `npm run move-store -- vocabulary` or `-- model`: a count
-by default, `--write` to copy (refusing a target holding any of it), `--replace` to copy over it.
-What each store takes is `STORES` in `tools/db/moveStore.mjs`. It only reads `app_config`, so going
-back is deploying the code from before. Edits land in whichever database the running code uses, so
-copy while nobody is editing and deploy straight after. A script that needs the live database uses `withVocabDb` (`tools/vocab/withVocabDb.mjs`).
+as the Atlas user `labkoat-api` (`mongoLogin`) and hands the vocabulary `vocabulary`, the model
+store `model`, and the edges and user settings `app_config`. A store never opens one itself. A
+script that needs the live databases uses `withDatabases` (`src/database.js`), which
+connects, passes its work all three, and closes.
 
 `app.js` is the entry point; it imports `src/api-server.js`.
 
@@ -96,9 +87,11 @@ npm run link:local
 | `/api/omc/v1` | `omc-router` | OMC entities + GraphQL — mostly a proxy to fMam |
 | `/api/vocab/v1` | `vocab-v1-router` | Terms, collections, views, facets, generators and usage — read *and write*, backed by Mongo |
 | `/api/vocab/v1` | `vocab-edges-v1-router` | **The same mount**: `/edge-settings`, `/edge-classes`, `/edge-predicates`, `/edges`, plus the edges' own `/edges/check`, `/edges/accept`, `/edges/formats`, `/edges/publish` |
+| `/api/model/v1` | `model-v1-router` | the meta-model: Versions, their records, model.json, snapshots |
 | `/api/greenlight` | `greenlight-router` | the Portal's Greenlight tab: `POST /ping` echoes the body and the caller; `/submissions` holds JSON a script posts until its sender publishes it from the Portal |
 | `/api/pipeline/v1` | `pipeline-router` | catalog, upload, run, run status, cancel |
 | `/api/ingest/v1` | `ingest-router` | upload, process, process status — files as OMC assets |
+| `/api/templates` | `templates-router` | saved templates: CSV mappings, queries, projections |
 | `/api/user/v1` | `user-v1-router` | `GET`/`PATCH /settings`: the signed-in user's remembered preferences |
 
 Every route is guarded by `awsJwtValidator` (Cognito) from `mlHelpers` except two, deliberately:
@@ -227,23 +220,20 @@ instead.
 `Labkoat-Portal/src/Components/Omc/Import/Pipeline/CONTRACTS.md` and `…/Ingest/CONTRACTS.md`, and the
 Portal's mocks implement them exactly. Both routers carry a JSDoc pointer to their file. **Change a
 shape here and change it there**; ingest is a separate namespace over the same storage, job-store and
-worker modules purely so the built ingest UI stayed untouched.
+worker modules, so the ingest UI keeps its own contract.
 
 ### The vocabulary — one store, in Mongo
 
 **`/api/vocab/v1` is the vocabulary.** It reads and writes terms, views and facets. **There is no
-collection store**: a collection is a `member` array on the term that carries it, so
-`vocab_collections` is gone and an arrangement has no identifier of its own. See the Portal's
+collection store**: a collection is a `member` array on the term that carries it, and an
+arrangement has no identifier of its own. See the Portal's
 `src/Components/Vocabulary/CLAUDE.md`.
 
 *The store:* `src/vocabulary/{store,generators}/`, `resolve.js`, `generate.js`, `driftReport.js`,
 `drift.js`, `skosCheck.js` and `src/routes/vocab-v1-router.js`. The three top-level `.js` files with
 a usage block at the top — `generate.js`, `drift.js`, `skosCheck.js` — are command-line tools, not
-modules the router imports. **The vocabulary has a database of its own, `vocabulary`**:
-`vocab_terms`, `vocab_views`, `vocab_facets`, `vocab_history`, `vocab_counters` (the `term`
-counter) and the ledger `vocab_migrations`, on the same cluster as fMam. The edges' collections (`vocab_edges`, `vocab_edge_predicates`,
-`vocab_settings` and their own `vocab_counters`) stay in `app_config` and keep their prefix,
-because the cluster is shared and users name their own collections there.
+modules the router imports. **The vocabulary's database is `vocabulary`**: `vocab_terms`,
+`vocab_views`, `vocab_facets`, `vocab_history`, `vocab_counters` and the ledger `vocab_migrations`.
 
 ```bash
 node src/vocabulary/generate.js --view view:media-creation --format skos-ttl --out vocab.ttl
@@ -295,7 +285,7 @@ Each database has a set of migrations and a ledger recording which it has had, a
 
 | Database | Set | Ledger | Migrations |
 |---|---|---|---|
-| `vocabulary` | `src/vocabulary/migrations/` | `vocab_migrations` | `0000-indexes`, `0001-facet-seeds`, `0002-dictionaries` |
+| `vocabulary` | `src/vocabulary/migrations/` | `vocab_migrations` | `0000-indexes`, `0001-facet-seeds`, `0002-dictionaries`, `0003-reference-indexes` |
 | `model` | `src/model/migrations/` | `model_migrations` | `0000-indexes` |
 | `app_config` | `src/app/migrations.js` | `labkoat_api_migrations` | `0000-indexes` (edges and user settings) |
 
@@ -322,13 +312,6 @@ npm run migrate -- apply --write [--nobody-editing]
   `FACET_SEEDS` reaches an existing store by a new migration calling `addFacetSeeds(work)`.
 - **Rehearse before applying, and read the report.** It copies what each set names (`copied`), and
   lists every vocabulary record each migration changes and every index each creates.
-- `src/vocabulary/migrations/migrations.db-check.mjs` checks the ledger, all-or-nothing application,
-  the incompatible gate and `0002` on data from before it; `src/migrations.db-check.mjs` each
-  database's set, and a direct migration recorded only when it succeeds.
-
-**A one-off script against the store** wraps its work in `withVocabDb` from
-`tools/vocab/withVocabDb.mjs`, which connects with the server's credentials and closes after, and hands
-the work both databases. They are the live ones.
 
 ### The edges — one stored edge, two projections
 
@@ -372,8 +355,7 @@ simply be re-pointed at one. `classes.js` reads the trees out of the view; `qual
   assertion beside it.
 - **The narrowing supplies `{Range}` in the generated name**, so moving it changes what the name would
   be generated as. Anything holding a name in a form has to let go of it when the narrowing moves, or
-  it posts the old name back as a hand-set override — which is how the Portal's edit form briefly
-  reported a drift it had caused itself.
+  it posts the old name back as a hand-set override.
 - Duplicate detection counts the qualifier as **part of the end** (`validate.js`), so `Asset` and
   `Asset(Script)` are different ends of otherwise identical edges.
 - Three problem codes cover a tree that moves underneath a stored narrowing: `qualifierGone`,
@@ -388,8 +370,7 @@ rather than writing out a row per pairing. A concrete edge the spread already co
 `redundantInherited` with `spread: true`.
 
 **The edges generate no Turtle or SHACL.** Their four formats are `json`, `csv`, `matrix-csv` and
-`markdown`, which is why `generators/owl.js` and `edges/handoff/` were deleted. RDF and SHACL are
-generated from a Version's model.json, by the meta-model below. See the parent `CLAUDE.md` and, for
+`markdown`. RDF and SHACL are generated from a Version's model.json, by the meta-model below. See the parent `CLAUDE.md` and, for
 what the Portal's tab draws, `Labkoat-Portal/src/Components/Vocabulary/CLAUDE.md`.
 
 ### The meta-model — Versions of records, model.json assembled from them
@@ -444,9 +425,8 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 - **What a class is follows from where it sits, never from a field**: an Entity at or beneath the
   root Entity the Version names (`version.entity`), and otherwise a Property class (`propertyClass`). v3.0's Entity
   Properties (its `allOf` base, which the seed's reader calls `base`) are the root Entity's own rows.
-- **The model has no Mixins.** v3.0 has none, so the field and its code were taken out (2026-11-13;
-  the plan doc says how they worked). Bringing LinkML's `mixins` back means a format change, its
-  code in every serialization, and a migration, not reviving a dormant field.
+- **The model has no Mixins.** Adding LinkML's `mixins` means a format change, code in every
+  serialization, and a migration.
 - **A row says `required`, and a list says `cardinality: {minItems, maxItems}`**; with none it holds
   one value. A required list holds at least one, in JSON as in SHACL.
 - **A record's only status is `deprecated`.** A term's status belongs to the vocabulary, and the
@@ -522,21 +502,38 @@ CURIEs exactly as stored, so changing it is a migration of the store, never just
 - **A view can name which kind of label it publishes** (`view.labelType`, default `pref`).
   **`view:asset-function-values` is the only one that does** — `omcToken` with
   `labelStyle: 'dotted'`, so `capture` + `witnessCamera` renders `capture.witnessCamera`, the string
-  the schema actually holds. (There is no `view:omc-controlled-values`; that name is what this view
-  used to be called, and the docs said it long after it stopped being true.)
+  the schema actually holds.
   - **Every substituted name is counted in `problems.untyped`, and a CSV column cannot show you
     one.** Where a term carries no authored `omcToken`, `DERIVABLE` in `store/read.js` derives one
     from the preferred label, so the exported column is filled either way — a derived guess and an
     authored value are indistinguishable in the artifact. `problems.untyped` is the only thing that
     tells them apart, which is why it is worth reading rather than the file.
   - It should be zero for that view, because a wrong controlled value looks exactly like a right
-    one. **It is not, and has not been for a long time** — most of that view's tokens are derived
+    one. **It is not**: most of that view's tokens are derived
     guesses rather than authored values. Check the count before trusting the view's output; do not
     read a filled column as a settled one.
 - **A seed value must reach a facet that already exists.** A value missing from its set fails
   quietly and downstream: the SKOS export drops labels using it and the validator refuses the next
   edit to any term carrying one. So `addFacetSeeds` adds missing values to stored facets as well
   as missing facets, and a new seed value needs a migration that runs it.
+
+### How exports read the facets
+
+An export's label, note, example and link types come from the stored facets, read on every export
+(`listFacets()` in `generators/index.js`). Nothing in a generator lists them.
+
+- **A facet value** carries its type name (`value[facet.key]`, e.g. `labelType: 'synonym'`), a
+  heading (`label`), and `skos`: the SKOS property it is written as, or `null` to leave it out of
+  SKOS. A value a user adds reaches every format that way.
+- **SKOS** maps each type through `skosProjectionIndex` (`store/facetSeeds.js`), with a view's
+  `export.skos` overrides applied (`exportProfiles.js`). A type with no facet value is left out
+  and reported in `problems.unknownTypes`. **`pref` is the exception**: it is always
+  `skos:prefLabel`, since a concept has one.
+- **CSV, XLSX and Markdown** take their columns from the view's profile (`exportProfiles.js`). The
+  CSV/XLSX default is one column per label, note and example type, from the facets; a view that has
+  saved its own columns gets those instead, so a type added later needs adding to it. Markdown's
+  default is three fixed columns. Links appear in no table.
+- **JSON** writes each entry with its type name, whatever the facets say.
 
 ### The drift report
 
@@ -558,8 +555,7 @@ Things that will bite:
   owns this, and `schemeHeads` decides which terms are schemes at all.
 - **Filtering promotes, it does not strand.** A kept term under a filtered one attaches to the
   nearest surviving ancestor.
-- **Unplaced terms are computed, never stored.** `coll:unplaced` was a snapshot that went stale the
-  moment one of its terms was placed. `unplacedTerms()` asks the question instead — a term nothing
+- **Unplaced terms are computed, never stored.** `unplacedTerms()` returns each term nothing
   places, counting views as placing, since a term attached straight to a view sits in no other term's
   arrangement and is not unplaced.
 - `/api/vocab/v1` accepts **either** a Cognito user token or a Cognito machine token — the Portal and
@@ -598,10 +594,9 @@ presents to fMam (a client_credentials grant; `serviceToken.setup` in `api-serve
   readable), `PIPELINE_MAX_UPLOAD_BYTES` (2 GB)
 - Storage: `PIPELINE_STORAGE` (`s3` in aws, `local` in local mode), `PIPELINE_BUCKET`
   (`labkoat-project`), `PIPELINE_LOCAL_ROOT`
-- `SECRET_ARN.LABKOAT` — AWS Secrets Manager, read at startup. It holds the service's own Atlas
-  login, `LABKOAT_MONGO_USER` and `LABKOAT_MONGO_PASSWORD` (user `labkoat-api`, `readWrite` on
-  `vocabulary`, `model` and `app_config` only), which `mongoLogin` reads for every connection. The
-  service does not read fMam's secret.
+- `SECRET_ARN.LABKOAT` — AWS Secrets Manager, read at startup: the Cognito machine secret, and
+  `LABKOAT_MONGO_USER`/`LABKOAT_MONGO_PASSWORD` (Atlas user `labkoat-api`, `readWrite` on
+  `vocabulary`, `model` and `app_config` only).
 
 ---
 

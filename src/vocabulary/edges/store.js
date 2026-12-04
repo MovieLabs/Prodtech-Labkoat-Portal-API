@@ -32,9 +32,8 @@ export const DEFAULT_SETTINGS = {
     statuses: null,
     tagWords: DEFAULT_CLASS_TAGS,
     jsonNames: {},
-    // The terms whose own structure narrows an edge end: Asset Function, so an edge can point at an
-    // Asset(Script) rather than any Asset at all. A default in the same sense `viewId` is one — the
-    // vocabulary decides what these are, and this is where the first of them was found.
+    // The terms whose own structure narrows an edge end: Asset Function, so an edge can point at
+    // an Asset(Script) rather than any Asset. A default, as `viewId` is.
     qualifiers: ['mlv:c-00004D'],
     // The abstract class the RDF build makes every entity class a subclass of, without the entity
     // structure placing them under it. A spread edge drawn at it reaches every entity class.
@@ -300,10 +299,7 @@ const normaliseDirection = ((input) => ({
     json: { include: input?.json?.include !== false },
     rdf: { include: input?.rdf?.include !== false },
     names: Object.fromEntries(NAME_FIELDS.map((field) => [field, { value: null, override: text(input?.names?.[field]?.override) }])),
-    // `rdfMap` used to be stored here: curated notes naming the v2.8 omc.ttl property that
-    // expressed the same relationship, seeded in from omcUtil's edges.js before this tool existed.
-    // The published `rdf` projection is the model now, so the notes are no longer normalised,
-    // published or displayed. A document written before this keeps its copy until it is saved again.
+    // A field not listed here is dropped when the edge is saved.
     ...(input?.legacy ? { legacy: input.legacy } : {}),
 }));
 

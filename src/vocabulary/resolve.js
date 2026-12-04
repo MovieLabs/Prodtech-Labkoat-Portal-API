@@ -250,12 +250,8 @@ function walkMembers({
     const childUnder = new Map();
 
     /** Members in an order where a parent is always seen before its children. */
-    // A key for rows with no parent, which cannot collide with a `mid` because no string a caller
-    // supplies can contain a NUL.
-    //
-    // **Written as the escape, not as the byte.** The literal control character this used to carry
-    // produced the same string at runtime and made the module read as binary: grep skipped it, and
-    // an editor that decided to clean it up would have changed the key silently.
+    // The key for rows with no parent; no `mid` a caller supplies can contain a NUL. Keep it
+    // written as the escape: the literal byte makes the module read as binary.
     const ROOT_KEY = '\u0000root';
 
     const ordered = [];
@@ -299,10 +295,8 @@ function walkMembers({
          * @param {PathEntry[]} to
          */
         const descend = ((to, beneath) => {
-            // **This placement wants none of it.** The term keeps its arrangements and every other
-            // placement still brings one; this one takes its children from the container it sits in,
-            // through the `parent` rows the walk above already handles. Asked here rather than at
-            // the call sites so a hidden placement answers it the same way.
+            // This placement brings no arrangement: its children come from the `parent` rows of the
+            // container it sits in. Asked here so a hidden placement answers it the same way.
             if (member.arrangement === ARRANGEMENT_NONE) return;
 
             // Which of the term's arrangements this row asks for: the default, or a named fork.
@@ -310,12 +304,8 @@ function walkMembers({
             const intoId = arrangementContainer(member.term, forkId);
             const rows = arrangementOf(term, forkId);
             if (rows === null) {
-                // **Absent means two different things, and only one of them is wrong.** For the
-                // default it means a plain term, which is most terms and has nothing to descend
-                // into. For a named fork it means the row points at one the term does not have —
-                // deleted, or a typo that reached the store — and that is reported rather than
-                // quietly resolved as the default, because publishing the wrong hierarchy is worse
-                // than publishing none.
+                // No default arrangement is a plain term. A named fork the term lacks is reported,
+                // not resolved as the default: the wrong hierarchy is worse than none.
                 if (forkId) {
                     ctx.problems.missingArrangements.push({
                         collection: containerId,
@@ -346,9 +336,8 @@ function walkMembers({
             });
         });
 
-        // A heading this view does not publish. Asked before the status filter because it is a
-        // decision about this view rather than a consequence of one, and an editor drawing what was
-        // left out has to be able to say which of the two happened.
+        // A heading this view does not publish. Asked before the status filter, so an editor can
+        // tell a hidden heading from a filtered one.
         if (ctx.hidden.has(placementKey(containerId, member.mid))) {
             childPath.set(member.mid, inherited);
             childUnder.set(member.mid, inheritedUnder);
@@ -356,11 +345,8 @@ function walkMembers({
                 termId: member.term, mid: member.mid, collectionId: containerId, path: inherited,
             });
             ctx.problems.hidden += 1;
-            // **The heading goes, its contents stay.** A heading is hidden so that what it groups
-            // reads one level up, and that has to hold however the grouping is stored: the rows
-            // parented to this one are promoted by `childPath` above, and the term's own
-            // arrangement by descending onto the same inherited path. Removing a branch outright is
-            // hiding everything in it, which is a different gesture and still available.
+            // The heading goes, its contents stay: its child rows are promoted by `childPath`
+            // above, and its own arrangement by descending onto the same inherited path.
             descend(inherited, inheritedUnder);
             return;
         }
@@ -380,13 +366,11 @@ function walkMembers({
             mid: member.mid,
             collectionId: containerId,
             path: inherited,
-            // The placement this one hangs from, by row rather than by path. What `divergentChildren`
-            // groups on, and the only thing that tells two placements of one term apart when they
-            // sit under the same parent.
+            // The placement this one hangs from, by row: what `divergentChildren` groups on, and
+            // what tells apart two placements of one term under one parent.
             under: inheritedUnder,
-            // Which of the term's arrangements this placement named — `null` for the term's own,
-            // `'none'` for one that declined them all. The row's word, because the resolution below
-            // looks the same either way and only this says whether a hierarchy came with it.
+            // Which of the term's arrangements this placement named: `null` for the default,
+            // `'none'` for none, or a fork id.
             arrangement: member.arrangement ?? null,
         });
 
@@ -398,14 +382,12 @@ function walkMembers({
             : arrangementOf(term, member.arrangement ?? null);
         if (containerId === ctx.viewId && brings?.length) {
             entry.scheme = true;
-            // Minted here and carried on the entry, because the identifier is scoped to the view and
-            // the readers below are given a placement, which knows nothing about which view it
-            // belongs to.
+            // Carried on the entry because the id is scoped to the view, which a placement does not
+            // know.
             entry.schemeId = schemeIdFor(member.term, ctx.viewId);
         }
-        // Where this view starts counting a dotted name from. Marked on the entry rather than
-        // handled here, because the name is built afterwards over whatever path survived — the same
-        // reason hiding a heading shortens the names below it without anything shortening them.
+        // Where this view starts counting a dotted name from. Marked on the entry, because the name
+        // is built afterwards over whatever path survived.
         if (ctx.dotFrom.has(placementKey(containerId, member.mid))) entry.dotFrom = true;
 
         const below = [...inherited, entry];
@@ -421,7 +403,7 @@ function walkMembers({
  * The name a view gives a term at a placement.
  *
  * `dotted` joins the preferred labels of every term in the path with the term's own — which is how
- * `capture.audio.wild` is built, and the same walk `omcTable.js` does over `hasSubValue` today.
+ * `capture.audio.wild` is built.
  *
  * **The consequence worth stating:** with `dotted`, the rendered name depends on the arrangement, so
  * renaming an ancestor changes every name beneath it. Where that name is a controlled value in a
@@ -482,9 +464,8 @@ export async function resolveView({ viewId, status = null, language = DEFAULT_LA
     // decide whether to keep it, and its `member` array to decide whether to descend.
     const terms = await loadReachable(attached.map((member) => member.term).filter(Boolean));
 
-    // The requested statuses, the view's default, or everything. An explicit empty array means
-    // "no filter" rather than "nothing", because a caller asking for no filter should not get an
-    // empty document.
+    // The requested statuses, the view's default, or everything. An empty array means no filter,
+    // not nothing.
     const effectiveStatus = status?.length ? status : (view.publish?.status ?? null);
     const keep = effectiveStatus
         ? ((term) => effectiveStatus.includes(term.status))
@@ -506,14 +487,11 @@ export async function resolveView({ viewId, status = null, language = DEFAULT_LA
             missingTerms: [],
             filtered: 0,
             promoted: 0,
-            // Headings left out by `arrange.hide`. Counted apart from `filtered` because the two
-            // are different facts, and deliberately not added to `promoted`: promotion is what
-            // hiding is *for*, so counting it there would bury the surprises that number reports.
+            // Headings left out by `arrange.hide`. Not counted in `promoted`: promotion is what
+            // hiding is for, and that number reports surprises.
             hidden: 0,
-            // Terms carrying no label of the kind the view asked for, whose name was therefore
-            // derived or substituted. Reported rather than silent: for a view whose names *are* the
-            // artifact — controlled values in a schema — a name that was worked out is a guess, and
-            // it looks identical to one somebody decided.
+            // Terms carrying no label of the kind the view asked for, whose name was derived or
+            // substituted: a guess that looks identical to an authored name.
             untyped: [],
             // Terms this view publishes with more than one set of children. See `divergentChildren`.
             divergent: [],
@@ -666,10 +644,8 @@ export function schemeHeads(resolution) {
         placement.path.forEach((entry) => {
             if (entry.scheme) heads.set(entry.id, entry.schemeId);
         });
-        // A head is normally found in its children's paths, but one whose children were all filtered
-        // out by status appears in none — and it is still the vocabulary the view attached. Read off
-        // the placement instead: an empty path means the view attached it, and an arrangement is
-        // what makes it a scheme rather than a concept.
+        // A head whose children were all filtered out appears in no path. An empty path means the
+        // view attached it, and an arrangement makes it a scheme.
         if (placement.path.length) return;
         const term = resolution.terms.get(placement.termId);
         if (term?.member?.length) {

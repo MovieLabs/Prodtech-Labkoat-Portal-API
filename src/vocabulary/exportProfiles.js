@@ -43,11 +43,8 @@ export function profileKindOf(format) {
  * A comma, because that is what a reader expects between three synonyms and every cell in the CSV
  * is quoted anyway — so a comma inside one cannot end it early.
  *
- * It was a pipe, chosen to match what the importer splits `altLabel` on. That column no longer
- * exists: every label type now has its own, so there is nothing left for the pipe to line up with.
- *
- * The cost is real and is why this is a setting: a comma **inside** a value is indistinguishable
- * from the separator, so a vocabulary whose labels contain commas should choose something else.
+ * It is a setting because a comma **inside** a value is indistinguishable from the separator, so a
+ * vocabulary whose labels contain commas should choose something else.
  */
 export const DEFAULT_MULTI = ', ';
 
@@ -55,13 +52,7 @@ export const DEFAULT_MULTI = ', ';
  * The columns a table publishes when the view has not chosen any.
  *
  * **Derived from the controlled sets, not written down here.** Every label, note and example type
- * the vocabulary declares gets its own column, named after itself. A static list could only name the
- * types that existed when it was written, and would go on naming one after it was removed.
- *
- * This replaced a fixed fourteen carried over from the hardcoded exporter, which lumped every
- * non-preferred label into one `altLabel` cell with their kinds in a parallel column. A column per
- * type says the same thing and says which is which, so the spreadsheet round trip gains rather than
- * loses by it.
+ * the vocabulary declares gets its own column, headed by its name in the set.
  *
  * `id` is first because it is what makes a re-import an update rather than a duplicate: the importer
  * reads a blank id as a new term and a present one as an edit.
@@ -101,7 +92,7 @@ function defaultTableColumns(facetDocs = []) {
  * What each kind publishes when the view has not said.
  *
  * The SKOS default is an empty override map, which resolves to the projections the controlled sets
- * declare — which is what SKOS export did before a view could override anything.
+ * declare.
  *
  * @type {Object<string, object>}
  */
@@ -109,9 +100,7 @@ export const DEFAULT_PROFILES = {
     skos: { labels: {}, notes: {}, examples: {} },
     table: {
         rows: 'term',
-        // `none` rather than `per-scheme`, which is what a CSV has always produced. A workbook would
-        // arguably rather open on a sheet per scheme, but one profile has one answer and this is the
-        // one that leaves an unconfigured view publishing what it published before.
+        // One file or sheet, unless the view asks for one per scheme.
         split: 'none',
         // Read by CSV and ignored by the workbook, which has no separator to choose.
         delimiter: ',',
@@ -123,8 +112,7 @@ export const DEFAULT_PROFILES = {
         rows: 'term',
         split: 'none',
         multi: DEFAULT_MULTI,
-        // A markdown table is read rather than parsed, and fourteen columns is unreadable. The
-        // default is what somebody scanning a vocabulary actually wants to see.
+        // A markdown table is read rather than parsed, so its default is three columns.
         columns: [
             { source: 'label:pref', header: 'Term' },
             { source: 'definition', header: 'Definition' },

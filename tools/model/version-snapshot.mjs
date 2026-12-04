@@ -45,12 +45,9 @@ if (command === 'from-model' && first && second) {
     const records = fromSnapshot(files);
     const version = records[0].version;
 
-    const { awsSecrets } = await import('mlHelpers');
-    const { default: config } = await import('../../src/config.js');
-    const { closeDatabase, connectDatabase, mongoLogin } = await import('../../src/database.js');
+    const { closeDatabase, connectLive } = await import('../../src/database.js');
     const { getTerms } = await import('../../src/vocabulary/store/read.js');
-    const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-    await connectDatabase(mongoLogin(secrets));
+    await connectLive();
     try {
         const exists = await modelRecords().findOne({ _id: recordId(version, 'version', version) });
         const [{ raw, missing }] = await assembleFrom([records], getTerms);

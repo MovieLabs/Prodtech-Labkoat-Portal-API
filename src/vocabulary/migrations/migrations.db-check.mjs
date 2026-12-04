@@ -7,6 +7,7 @@
  */
 
 import { checkDatabase } from '../../../tools/db/checkDatabase.mjs';
+import { checks } from '../../../tools/db/checks.mjs';
 import { ValidationError } from '../../concurrency.js';
 import { DICTIONARY_FACET_ID } from '../dictionaries.js';
 import {
@@ -17,27 +18,11 @@ import { TAG_FACET_ID } from '../tags.js';
 
 import dictionaries from './0002-dictionaries.js';
 
-import {
-    MIGRATIONS, applyMigration, applyPending, migrationStatus,
-} from './index.js';
+import { MIGRATIONS, vocabularyMigrations } from './index.js';
 
-let checked = 0;
-const is = ((what, got, wanted) => {
-    if (JSON.stringify(got) !== JSON.stringify(wanted)) {
-        throw new Error(`${what}\n  got:    ${JSON.stringify(got)}\n  wanted: ${JSON.stringify(wanted)}`);
-    }
-    checked += 1;
-});
+const { applyMigration, applyPending, status: migrationStatus } = vocabularyMigrations;
 
-/** What `fn` threw, or null. */
-const thrown = (async (fn) => {
-    try {
-        await fn();
-        return null;
-    } catch (err) {
-        return err;
-    }
-});
+const { is, thrown, passed } = checks('migrations.db-check');
 
 const facet = ((id) => vocabCollection(VOCAB_FACETS).findOne({ _id: id }));
 const term = ((id) => vocabCollection(VOCAB_TERMS).findOne({ _id: id }));
@@ -127,4 +112,4 @@ try {
     await close();
 }
 
-console.log(`migrations.db-check: ${checked} checks passed`);
+passed();

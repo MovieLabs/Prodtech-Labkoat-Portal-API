@@ -1,27 +1,11 @@
 /**
  * Minting identifiers for terms and views, and deriving the scheme id a published term takes.
  *
- * ## Why this moved to the server, and became atomic
+ * Ids are minted from counters with `findOneAndUpdate` and `$inc`, which is atomic in Mongo: two
+ * callers cannot receive the same number, and a batch is minted in one round trip.
  *
- * Ids used to be minted in the browser: `generateId` took every node of a type out of the local
- * cache, string-sorted them, took the last, parsed its hex suffix and added one. Three things
- * followed from that, and all three go away here.
- *
- * - A batch could not be planned up front, because every row would mint the same id. That is why
- *   the CSV import commits one row at a time and stops dead on the first failure.
- * - A **string** sort is not a numeric sort. It happens to agree while the ids are the same width
- *   and zero-padded, and stops agreeing the moment one is not.
- * - Two people editing at once mint the same id, and the write is a `MERGE`, so the second silently
- *   overwrites the first.
- *
- * `findOneAndUpdate` with `$inc` is atomic in Mongo. Two callers cannot receive the same number, a
- * batch can be minted in one round trip, and nothing depends on a cache being current.
- *
- * ## The formats are the ones already in use
- *
- * Existing ids are kept exactly as they are through the migration, because they are the identifiers
- * external consumers key on — the whole point of the vocabulary is that `mlv:c-0000b8` means the
- * same thing tomorrow. New ids continue the same sequences.
+ * An id never changes once minted, because external consumers key on it: `mlv:c-0000b8` means the
+ * same thing tomorrow.
  *
  * @module vocabulary/store/ids
  */
@@ -110,11 +94,7 @@ export async function mintTermId() {
 }
 
 /**
- * Set the term counter to at least `value`.
- *
- * The migration needs this: it preserves every existing id rather than reminting, so the counter
- * has to be advanced past the highest one it imported, or the first new term would collide with an
- * old one. `$max` rather than `$set` so running the migration twice cannot wind the counter back.
+ * Set the term counter to at least `value`, never lowering it.
  *
  * @param {number} value - The highest numeric suffix in use
  * @returns {Promise<void>}
@@ -149,11 +129,10 @@ export function termIdNumber(id) {
  * A slug rather than a counter: a view id is meant to be recognisable in an export and in a URL.
  *
  * **The consequence to know:** the id is derived from the name, so it does not survive a rename.
- * There is no rename path today, and adding one has to mean "keep the id, change the label" rather
- * than "mint a new id". Callers must check for an existing id before creating.
+ * Callers must check for an existing id before creating.
  *
  * @param {string} name
- * @returns {string} e.g. `view:omc-controlled-values`
+ * @returns {string} e.g. `view:media-creation`
  */
 export function viewId(name) {
     const slug = String(name)
@@ -203,10 +182,9 @@ export const ONTOLOGY_BASE = `https://mc.movielabs.com/${NAMESPACE}`;
 /**
  * The ontology a view's artifact declares itself under — its *Published as*.
  *
- * **Derived per view, never shared.** A blank one used to fall back to the base alone, so every view
- * that had not been given one declared `owl:Ontology` at the same subject: load two such documents
- * together and they merge into one ontology carrying both labels and both sets of imports. The slug
- * makes each its own subject, and it is what the editor's form has always offered as the default.
+ * **Derived per view, never shared**: two views declaring `owl:Ontology` at one subject would merge
+ * into one ontology when their documents are loaded together. Unset, it is the base and the view's
+ * slug.
  *
  * Asked through here by every generator, so the JSON and the SKOS cannot name one view differently.
  *

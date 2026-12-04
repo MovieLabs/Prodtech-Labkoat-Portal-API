@@ -19,11 +19,10 @@ import { vocabularyWrite } from '../store/vocabularyWrite.js';
 import indexes from './0000-indexes.js';
 import facetSeeds from './0001-facet-seeds.js';
 import dictionaries from './0002-dictionaries.js';
+import referenceIndexes from './0003-reference-indexes.js';
 
 /** Every migration, in the order they apply. */
-export const MIGRATIONS = [indexes, facetSeeds, dictionaries];
-
-export { migrationActor };
+export const MIGRATIONS = [indexes, facetSeeds, dictionaries, referenceIndexes];
 
 /** The vocabulary's set. A rehearsal copies its records, id counters and ledger, not its history. */
 export const vocabularyMigrations = migrationSet({
@@ -40,6 +39,3 @@ export const vocabularyMigrations = migrationSet({
         return { written: outcome.written.length, removed: outcome.removed.length, joined: outcome.joined.length };
     },
 });
-
-export const migrationStatus = vocabularyMigrations.status;
-export const { applyMigration, applyPending } = vocabularyMigrations;

@@ -139,12 +139,9 @@ if (mode === 'snapshot' && target) {
         }
     }
 } else if (mode === 'db') {
-    const { awsSecrets } = await import('mlHelpers');
-    const { default: config } = await import('../../src/config.js');
-    const { closeDatabase, connectDatabase, mongoLogin } = await import('../../src/database.js');
+    const { closeDatabase, connectLive } = await import('../../src/database.js');
     const { modelRecords } = await import('../../src/model/store/collections.js');
-    const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-    await connectDatabase(mongoLogin(secrets));
+    await connectLive();
     try {
         const collection = modelRecords();
         const byVersion = (async (field) => collection.aggregate([

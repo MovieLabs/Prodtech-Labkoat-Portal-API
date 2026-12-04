@@ -1,18 +1,18 @@
-# The vocabulary's structure comes from recorded migrations; startup never writes
+# Every database's structure comes from recorded migrations; startup never writes
 
-A database's structure is built only by numbered migrations, starting with index creation (#0)
-and the facet seed (#1). A migration ledger in the database records each one applied, so "this
-database is at migration N" describes it completely, and a new environment is built by running
-every migration. The service writes nothing at startup, because a deploy would otherwise change
-production data with no record of it.
+A database's structure is built only by numbered migrations, each database with its own set. A
+migration ledger in each database records the migrations applied to it, so "this database is at
+migration N" describes it completely, and a new environment is built by running every migration.
+The service writes nothing at startup, because a deploy would otherwise change production data with
+no record of it.
 
 ## Running a migration
 
-- **Rehearse first.** A rehearsal runs the migration against an in-memory copy of production and
-  reports what it would change.
-- **Apply in one transaction.** In production a migration runs as one transaction, together with
-  its ledger entry and its history, so it is applied all or nothing. Migrations therefore need not
-  be safe to run twice.
+- **Rehearse first.** A rehearsal runs the migrations against an in-memory copy of production and
+  reports what they would change.
+- **A vocabulary migration is applied in one transaction**, with its ledger entry and its history,
+  so it lands whole and need not be safe to run twice. The other databases' migrations run directly
+  and are recorded after, so they must be safe to run again.
 - **Declare compatibility.** Each migration says whether the code already deployed can work with
   the data before and after it. A compatible migration can run either side of a deploy. An
   incompatible one is run when nobody is editing.

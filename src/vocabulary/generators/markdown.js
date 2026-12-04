@@ -2,12 +2,10 @@
  * A view as Markdown tables.
  *
  * For the places the vocabulary is read rather than parsed — a repository's documentation, a wiki
- * page, a pull request. The point is that it can be regenerated: a table pasted in by hand goes
- * stale the day after it is written, and nothing says when.
+ * page, a pull request.
  *
- * A Markdown table is **read**, so the default profile carries three columns rather than the
- * fourteen CSV publishes. A table wide enough to need horizontal scrolling communicates less than
- * no table.
+ * A Markdown table is **read**, so the default profile carries three columns rather than every
+ * column CSV publishes.
  *
  * @module vocabulary/generators/markdown
  */
@@ -63,9 +61,7 @@ export async function toMarkdown(resolution, profile, facets) {
         return { body: `${table(columns, joinCells(only.rows, multi))}\n`, problems };
     }
 
-    // Split, but still one document: a `##` per scheme. Markdown has headings, so it can hold what
-    // a CSV needs separate files for — and one page somebody can scroll beats a zip they have to
-    // unpack to read three tables.
+    // Split, but still one document: a `##` per scheme, where a CSV needs separate files.
     const body = groups
         .map((group) => `## ${group.name}\n\n${table(columns, joinCells(group.rows, multi))}\n`)
         .join('\n');

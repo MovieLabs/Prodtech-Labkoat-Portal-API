@@ -433,7 +433,7 @@ router.get('/collections/:id/usage', authenticated, async (req, res, next) => {
  */
 router.post('/drift', authenticated, async (req, res, next) => {
     try {
-        const { schema, viewId = 'view:omc-controlled-values', status = null } = req.body ?? {};
+        const { schema, viewId = 'view:omc-controlled-vocabularies', status = null } = req.body ?? {};
         if (!schema || typeof schema !== 'object') {
             res.status(422).json({
                 message: 'A schema document is required',

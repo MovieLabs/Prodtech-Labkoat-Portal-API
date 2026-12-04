@@ -17,6 +17,7 @@
 
 import dns from 'dns';
 
+import { awsSecrets } from 'mlHelpers';
 import { MongoClient } from 'mongodb';
 
 import { useAppMigrationsDatabase } from './app/migrations.js';
@@ -27,9 +28,8 @@ import { useSettingsDatabase } from './user/settings.js';
 import { useEdgesDatabase } from './vocabulary/edges/collections.js';
 import { useVocabDatabase } from './vocabulary/store/collections.js';
 
-// Atlas is reached through a `mongodb+srv://` URL, which needs an SRV lookup, and the default
-// resolver here refuses SRV queries (`querySrv ECONNREFUSED`). These match fMam. They govern only
-// the `dns.resolve*` family; ordinary hostname lookups still use the OS resolver.
+// Public resolvers for the SRV lookup a `mongodb+srv://` URL needs, which the default resolver here
+// refuses. They govern only `dns.resolve*`; hostname lookups still use the OS resolver.
 dns.setDefaultResultOrder('ipv4first');
 dns.setServers(['8.8.8.8', '8.8.4.4', '1.1.1.1']);
 
@@ -120,6 +120,37 @@ export async function closeDatabase() {
     useDatabases({ vocabulary: null, model: null, app: null });
     await client.close();
     client = null;
+}
+
+/**
+ * Read the service's secret and connect to the live databases with its login.
+ *
+ * @returns {Promise<Databases>}
+ */
+export async function connectLive() {
+    const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
+    return connectDatabase(mongoLogin(secrets));
+}
+
+/**
+ * Connect to the live databases with the service's login, run `work`, and close.
+ *
+ * ```js
+ * import { withDatabases } from '../src/database.js';
+ * const terms = await withDatabases(() => allTerms());
+ * ```
+ *
+ * @template T
+ * @param {function(Databases): Promise<T>|T} work - Given the three databases
+ * @returns {Promise<T>} What `work` returned
+ */
+export async function withDatabases(work) {
+    const databases = await connectLive();
+    try {
+        return await work(databases);
+    } finally {
+        await closeDatabase();
+    }
 }
 
 /**

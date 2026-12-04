@@ -1,14 +1,8 @@
 /**
  * A view as flat CSV.
  *
- * The old tool could **import** a spreadsheet of terms and could not export one, which made the
- * round trip impossible: you could not pull the vocabulary into a sheet, work on it, and put it
- * back. The default columns are the ones `skosCsvImport.js` reads, plus what the richer model adds,
- * so an exported sheet is close to a sheet the importer would accept.
- *
- * What the columns are, what they are called and what order they come in is the view's decision now
- * — see `exportProfiles.js`. A view that has not made one publishes the list this file used to
- * hardcode, unchanged.
+ * What the columns are, what they are called and what order they come in is the view's profile
+ * (`exportProfiles.js`). A view without one publishes the default columns, derived from the facets.
  *
  * One row per **term** by default, not per placement. A term in three collections is one row whose
  * `paths` cell names all three: a person editing a sheet wants one row to edit, and a term repeated
@@ -52,9 +46,8 @@ export async function toCsv(resolution, profile, facets) {
         return { body: document(columns, joinCells(groups[0].rows, multi), delimiter), problems };
     }
 
-    // **A zip, and the artifact says so.** One CSV cannot hold several tables, so a split export is
-    // several files; the generator overriding its own extension is what lets the caller stay
-    // ignorant of that — the browser reads the name off `Content-Disposition`.
+    // One CSV cannot hold several tables, so a split export is a zip of several files, and says so
+    // in its extension.
     const files = groups.map((group) => ({
         name: `${fileSafe(group.name)}.csv`,
         body: document(columns, joinCells(group.rows, multi), delimiter),

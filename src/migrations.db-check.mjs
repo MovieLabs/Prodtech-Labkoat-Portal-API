@@ -7,6 +7,7 @@
  */
 
 import { checkDatabase } from '../tools/db/checkDatabase.mjs';
+import { checks } from '../tools/db/checks.mjs';
 
 import { APP_MIGRATIONS } from './app/migrations.js';
 import { migrationsStatus } from './database.js';
@@ -15,23 +16,7 @@ import { MODEL_MIGRATIONS, MODEL_RECORDS } from './model/store/collections.js';
 import { USER_SETTINGS } from './user/settings.js';
 import { EDGES } from './vocabulary/edges/collections.js';
 
-let checked = 0;
-const is = ((what, got, wanted) => {
-    if (JSON.stringify(got) !== JSON.stringify(wanted)) {
-        throw new Error(`${what}\n  got:    ${JSON.stringify(got)}\n  wanted: ${JSON.stringify(wanted)}`);
-    }
-    checked += 1;
-});
-
-/** What `fn` threw, or null. */
-const thrown = (async (fn) => {
-    try {
-        await fn();
-        return null;
-    } catch (err) {
-        return err;
-    }
-});
+const { is, thrown, passed } = checks('migrations.db-check');
 
 const indexKeys = (async (db, name) => (await db.collection(name).indexes()).map((index) => Object.keys(index.key).join('+')));
 
@@ -59,4 +44,4 @@ try {
     await close();
 }
 
-console.log(`migrations.db-check: ${checked} checks passed`);
+passed();

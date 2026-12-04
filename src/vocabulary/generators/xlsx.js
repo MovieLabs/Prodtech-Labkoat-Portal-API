@@ -20,9 +20,8 @@
  * ## Every cell is written as text
  *
  * A vocabulary is text. Left to guess, a spreadsheet reads `16E-1` as scientific notation and `12-1`
- * as a date — which is exactly how 42 identifiers were destroyed in a Frame.io sample, and the same
- * hazard the CSV importer already had to be taught about. Writing cells as strings and setting the
- * column format to text is what stops Excel re-interpreting them on open.
+ * as a date. Writing cells as strings and setting the column format to text stops Excel
+ * re-interpreting them on open.
  *
  * @module vocabulary/generators/xlsx
  */
@@ -129,10 +128,8 @@ function describe(head, profile, facets, language) {
     const labelHeading = headingsFor(facets, 'label', language);
     const noteHeading = headingsFor(facets, 'note', language);
 
-    // One row per kind of name, in the order the term holds them. Under a single `Synonyms` title
-    // every other kind was reported as a synonym — most often the OMC token, since that is the kind
-    // most terms actually carry. The preferred label is not among them: `otherLabels` leaves it out,
-    // and it is already the sheet's title.
+    // One row per kind of name, in the order the term holds them. The preferred label is the
+    // sheet's title, and `otherLabels` leaves it out.
     const wantedNames = selectedTypes(profile, 'label');
     const byType = new Map();
     otherLabels(head)
@@ -157,8 +154,7 @@ function describe(head, profile, facets, language) {
     const definition = localised(head.definition, language);
 
     return {
-        // Titled the way the names and the notes are, so the rows above the table read as a list of
-        // what is known about the scheme rather than as one loose sentence and two lists.
+        // Titled the way the names and the notes are.
         definition: definition ? `Definition: ${definition}` : '',
         names,
         notes,
@@ -177,22 +173,15 @@ export async function toXlsx(resolution, profile, facets) {
         resolution, { ...profile, split: 'per-scheme' }, facets,
     );
 
-    // **No Ungrouped sheet.** What lands there is the scheme heads: a head is attached to the view
-    // directly, so it sits under no scheme and falls out of every group. In a workbook each one is
-    // already the heading block of its own sheet — its label, definition, other labels and notes —
-    // so the sheet repeats what the reader has just looked at.
-    //
-    // Kept when it is the only group, because a view with no scheme heads has nothing else, and a
-    // workbook with no sheets is a file Excel refuses to open.
+    // No Ungrouped sheet: it holds the scheme heads, each already the heading block of its own
+    // sheet. Kept when it is the only group, since Excel refuses a workbook with no sheets.
     const groups = built.length > 1 ? built.filter((group) => group.key !== 'unscoped') : built;
     const multi = profile.multi ?? ' | ';
     const { language } = resolution;
 
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'MovieLabs Vocabulary';
-    // Fixed rather than "now", for the reason the zip dates are fixed: two exports of an unchanged
-    // vocabulary must not differ, or the check that says whether a published artifact moved is worth
-    // nothing.
+    // Fixed rather than "now", so two exports of an unchanged vocabulary are identical.
     workbook.created = new Date(0);
     workbook.modified = new Date(0);
 
@@ -211,9 +200,8 @@ export async function toXlsx(resolution, profile, facets) {
         // that is almost always worth reading.
         sheet.getCell(`A${DEFINITION_ROW}`).value = definition;
 
-        // A3 onwards — the names it also goes by, a row per kind and titled so none is mistaken for
-        // the scheme's own label repeated, then one row per note of the kinds this profile
-        // publishes. No row is reserved for a kind the scheme has none of.
+        // A3 onwards — the names it also goes by, a titled row per kind, then a row per note of
+        // the kinds this profile publishes.
         const description = [...names, ...notes];
         description.forEach((line, index) => {
             sheet.getCell(`A${DESCRIPTION_ROW + index}`).value = line;

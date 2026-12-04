@@ -7,6 +7,7 @@
  */
 
 import { checkDatabase } from '../../../tools/db/checkDatabase.mjs';
+import { checks } from '../../../tools/db/checks.mjs';
 import { ConflictError, ValidationError } from '../../concurrency.js';
 import { createView } from '../store/write.js';
 
@@ -17,23 +18,7 @@ import {
 
 const ACTOR = 'edges.db-check';
 
-let checked = 0;
-const is = ((what, got, wanted) => {
-    if (JSON.stringify(got) !== JSON.stringify(wanted)) {
-        throw new Error(`${what}\n  got:    ${JSON.stringify(got)}\n  wanted: ${JSON.stringify(wanted)}`);
-    }
-    checked += 1;
-});
-
-/** What `fn` threw, or null. */
-const thrown = (async (fn) => {
-    try {
-        await fn();
-        return null;
-    } catch (err) {
-        return err;
-    }
-});
+const { is, thrown, passed } = checks('edges.db-check');
 
 const side = ((verb) => ({ verb, label: { en: verb }, json: { placement: 'edges' } }));
 
@@ -94,4 +79,4 @@ try {
     await close();
 }
 
-console.log(`edges.db-check: ${checked} checks passed`);
+passed();

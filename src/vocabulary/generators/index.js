@@ -45,16 +45,12 @@ const UNSAFE_IN_FILENAME = /[\\/:*?"'<>|]/g;
  * its output ships a zip, whatever format was asked for. The browser reads the whole name off
  * `Content-Disposition`.
  *
- * The **stem** is the view's, where it has said. A vocabulary published into another repository is
- * often expected under a particular filename, and deriving one from the identifier meant renaming
- * the view to change it — which cannot be done, because the identifier is minted once and fixed.
- * Unset falls back to the identifier without its prefix, which is what every export was called
- * before a view could name itself.
+ * The **stem** is the view's `filename`, where it has one, and otherwise its identifier without
+ * the `view:` prefix.
  *
  * The stem is sanitised whatever is stored: it reaches a response header and somebody's filesystem.
- * Control characters go by code rather than through a character class, because a newline among them
- * would let a stored value inject a second header, and an escape for that range is exactly the kind
- * of thing that survives being written down wrong.
+ * Control characters go by code rather than through a character class, since a newline among them
+ * would let a stored value inject a second header.
  *
  * @param {object} view
  * @param {string} extension
@@ -66,8 +62,7 @@ export function filenameFor(view, extension) {
         .filter((character) => character.charCodeAt(0) > 31)
         .join('')
         .replace(UNSAFE_IN_FILENAME, '-')
-        // A leading dot hides the file on a Unix filesystem, and a trailing dot or space is dropped
-        // silently by Windows — so the name written would not be the name that was asked for.
+        // A leading dot hides the file on Unix; Windows drops a trailing dot or space.
         .replace(/^[.\s]+|[.\s]+$/g, '')
         .slice(0, 120);
 
@@ -99,12 +94,11 @@ const GENERATORS = {
             view: resolution.view,
             status: resolution.status,
             placements: resolution.placements,
-            // What `arrange.hide` left out. Only this format carries them: an editor showing what a
-            // view publishes has to draw the headings it does not, or there is no way to see what
-            // was left out and no way to put it back.
+            // What `arrange.hide` left out, which only this format carries, so an editor can draw
+            // the headings a view does not publish.
             suppressed: resolution.suppressed,
-            // Every term the view reaches, arrangements included — a term carrying `member` is
-            // what used to be a separate collection document, so one map holds both.
+            // Every term the view reaches, arrangements included: a term carrying `member` is a
+            // collection.
             terms: Object.fromEntries(resolution.terms),
             problems: resolution.problems,
         }),
@@ -214,28 +208,15 @@ export async function generate({ viewId, format = 'json', status = null, languag
     ]);
     const projections = skosProjectionIndex(facets);
 
-    // **No format refuses a divergent term, SKOS included**, and what comes out is worth knowing.
-    // `skos.js` accumulates each term's `broader` across every placement into a set, so a term
-    // published as a *concept* in two places comes out with the union of both sets of children,
-    // asserted once. A placement where the same term heads a **scheme** does not merge into that:
-    // `broaderOf` steps over a scheme, so those children are published as the scheme's
-    // `hasTopConcept` instead — two structures, separately, both true.
-    //
-    // Either way the document is well-formed and nothing is dropped. What SKOS cannot say is that
-    // one concept has different children in different places, which is a limitation of the format
-    // rather than a fault in the vocabulary — so it is reported and never refused.
-    // `problems.divergent` travels out with every format, and `GET /views/:id/problems` says which
-    // terms and where.
+    // No format refuses a divergent term: SKOS publishes the union of a concept's children, and
+    // `problems.divergent` reports it with every format.
 
     const generator = GENERATORS[format];
 
-    // What this view publishes this format as, its own decisions over the built-in defaults. A view
-    // that has never been configured gets the defaults, which reproduce what each generator did when
-    // its choices were hardcoded.
+    // What this view publishes this format as: its own choices over the defaults.
     const profile = profileFor(resolution.view, format, facets);
 
-    // A generator may be asynchronous — anything that splits its output has to pack a zip — so this
-    // is awaited whether or not the one that ran needed it.
+    // A generator may be asynchronous (one that splits its output packs a zip).
     const produced = await generator.run({
         resolution,
         projections: projectionsWithOverrides(projections, profile),
@@ -243,15 +224,12 @@ export async function generate({ viewId, format = 'json', status = null, languag
         facets,
     });
 
-    // A generator may return a bare body or `{ body, problems }`. Both the resolver's problems and
-    // the generator's are carried out to the caller: a view that silently dropped a hundred terms
-    // and one that dropped none produce the same-looking document otherwise.
+    // A generator returns a bare body or `{ body, problems }`. The resolver's problems and the
+    // generator's both reach the caller, since the document alone does not show what was dropped.
     const body = produced?.body !== undefined ? produced.body : produced;
     const problems = { ...resolution.problems, ...(produced?.problems ?? {}) };
 
-    // A generator may also override what it is calling itself, because a format that splits its
-    // output ships a zip rather than the thing that was asked for. The registry entry is the
-    // default and stays right for every format that produces one document.
+    // A generator may override its content type and extension (a split export is a zip).
     const contentType = produced?.contentType ?? generator.contentType;
     const extension = produced?.extension ?? generator.extension;
 

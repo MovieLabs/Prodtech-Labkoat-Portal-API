@@ -16,10 +16,7 @@
 
 import fs from 'fs/promises';
 
-import { awsSecrets } from 'mlHelpers';
-
-import config from '../../config.js';
-import { closeDatabase, connectDatabase, mongoLogin } from '../../database.js';
+import { closeDatabase, connectLive } from '../../database.js';
 
 import { edgeFormats, generateEdges } from './generators/index.js';
 
@@ -40,8 +37,7 @@ function args() {
 }
 
 async function connect() {
-    const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-    await connectDatabase(mongoLogin(secrets));
+    await connectLive();
 }
 
 async function main() {

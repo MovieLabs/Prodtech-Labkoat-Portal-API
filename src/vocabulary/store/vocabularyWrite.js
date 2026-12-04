@@ -43,7 +43,7 @@ import { readArrangements } from './arrangements.js';
 import {
     VOCAB_FACETS, VOCAB_HISTORY, VOCAB_TERMS, VOCAB_VIEWS, inVocabTransaction, vocabCollection,
 } from './collections.js';
-import { changedFields, currentBatch, historyEntry } from './history.js';
+import { changedFields, historyEntry } from './history.js';
 import { allowedFrom, validateTerm, validateView } from './validate.js';
 
 /** The collection each kind of record is kept in. */
@@ -98,14 +98,18 @@ export function vocabularyWrite(actor, { onConflict = 'refuse', settle = false }
         if (committed) throw new Error('This write has been committed; open another');
     });
 
+    /** The held entry for a record already read; an entry this write holds is kept as it is. */
+    const holdRead = ((kind, id, base) => {
+        const key = `${kind}|${id}`;
+        if (!held.has(key)) held.set(key, { kind, id, base, next: base });
+        return held.get(key);
+    });
+
     /** The held entry for a record, read from the store the first time. */
     const entry = (async (kind, id) => {
         const key = `${kind}|${id}`;
-        if (!held.has(key)) {
-            const base = await vocabCollection(storeOf(kind)).findOne({ _id: id });
-            if (!held.has(key)) held.set(key, { kind, id, base, next: base });
-        }
-        return held.get(key);
+        if (held.has(key)) return held.get(key);
+        return holdRead(kind, id, await vocabCollection(storeOf(kind)).findOne({ _id: id }));
     });
 
     /** @namespace VocabularyWrite */
@@ -130,13 +134,20 @@ export function vocabularyWrite(actor, { onConflict = 'refuse', settle = false }
          * @returns {Promise<Array<object>>}
          */
         async find(kind, filter) {
-            const ids = await vocabCollection(storeOf(kind)).find(filter, { projection: { _id: 1 } }).toArray();
-            const found = [];
-            for (const { _id: id } of ids) {
-                const doc = await this.read(kind, id);
-                if (doc) found.push(doc);
-            }
-            return found;
+            const docs = await vocabCollection(storeOf(kind)).find(filter).toArray();
+            return docs.map((doc) => holdRead(kind, doc._id, doc).next).filter(Boolean);
+        },
+
+        /**
+         * Take records the caller has already read as this write's starting point, so they are not
+         * read again. A record the write already holds keeps what it has.
+         *
+         * @param {'term'|'view'|'facet'} kind
+         * @param {Array<object>} docs - As read from the store
+         */
+        hold(kind, docs) {
+            open();
+            docs.forEach((doc) => holdRead(kind, doc._id, doc));
         },
 
         /**
@@ -260,10 +271,17 @@ export function vocabularyWrite(actor, { onConflict = 'refuse', settle = false }
             const errors = await problemsIntroduced(pending, allowed);
             if (errors.length) throw new ValidationError(errors);
 
-            const batch = currentBatch() ?? randomUUID();
+            const batch = randomUUID();
             const conflicts = [];
+            const prepared = pending.map((one) => one.next);
             const { landed, joined } = await inVocabTransaction(async (session) => {
+                // The driver retries this body: start each attempt from what was prepared.
                 conflicts.length = 0;
+                pending.forEach((one, at) => {
+                    one.next = prepared[at];
+                    delete one.joined;
+                    delete one.intended;
+                });
                 const written = await writeAll(pending, session, onConflict, conflicts);
                 const joins = settle || written.some(reshapes) ? await joinDictionaries(written, session) : [];
                 const entries = [
@@ -373,20 +391,23 @@ async function joinDictionaries(written, session) {
     if (!missing.size) return [];
 
     const store = vocabCollection(VOCAB_TERMS);
+    await store.bulkWrite([...missing].map(([id, dictionaries]) => ({
+        updateOne: { filter: { _id: id }, update: { $addToSet: { dictionary: { $each: dictionaries } } } },
+    })), { session, ordered: false });
+
     const ours = new Map(written.filter((one) => one.kind === 'term' && one.next).map((one) => [one.id, one]));
-    const others = [];
-    for (const [id, dictionaries] of missing) {
-        await store.updateOne({ _id: id }, { $addToSet: { dictionary: { $each: dictionaries } } }, { session });
-        const one = ours.get(id);
-        if (one) {
-            one.next = { ...one.next, dictionary: [...(one.next.dictionary ?? []), ...dictionaries] };
-            one.joined = true;
-        } else {
-            const after = await store.findOne({ _id: id }, { session });
-            others.push({ before: { ...after, dictionary: (after.dictionary ?? []).filter((key) => !dictionaries.includes(key)) }, after });
-        }
-    }
-    return others;
+    ours.forEach((one, id) => {
+        if (!missing.has(id)) return;
+        one.next = { ...one.next, dictionary: [...(one.next.dictionary ?? []), ...missing.get(id)] };
+        one.joined = true;
+    });
+    const otherIds = [...missing.keys()].filter((id) => !ours.has(id));
+    if (!otherIds.length) return [];
+    const afters = await store.find({ _id: { $in: otherIds } }, { session }).toArray();
+    return afters.map((after) => {
+        const dictionaries = missing.get(after._id);
+        return { before: { ...after, dictionary: (after.dictionary ?? []).filter((key) => !dictionaries.includes(key)) }, after };
+    });
 }
 
 /**

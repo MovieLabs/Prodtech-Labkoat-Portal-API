@@ -30,9 +30,8 @@ export async function toZip(files) {
     const zip = new JSZip();
     const date = new Date(0);
 
-    // A scheme can legitimately share a name with another — two vocabularies may each hold a
-    // `Camera` — and a zip with two identical entry names is a file that loses one of them
-    // silently, in the unzipper rather than here.
+    // Two schemes may share a name, and an unzipper silently drops one of two identical entries,
+    // so a repeated name is numbered.
     const used = new Map();
     files.forEach((file) => {
         const seen = used.get(file.name) ?? 0;

@@ -159,10 +159,8 @@ export async function bulkUpdate(request, actor) {
 
     // Written from the copies read above, so a term changed meanwhile is a conflict, not overwritten.
     const work = vocabularyWrite(actor, { onConflict: 'skip' });
-    for (const { was, next } of changes) {
-        await work.expect('term', was._id, was.modified);
-        await work.put('term', next);
-    }
+    work.hold('term', changes.map(({ was }) => was));
+    for (const { next } of changes) await work.put('term', next);
     const { conflicts } = await work.commit();
     return { ...outcome, changed: changes.length - conflicts.length, conflicts, applied: true };
 }

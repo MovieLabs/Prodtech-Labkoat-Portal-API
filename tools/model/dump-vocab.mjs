@@ -13,10 +13,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { awsSecrets } from 'mlHelpers';
-
-import config from '../../src/config.js';
-import { closeDatabase, connectDatabase, mongoLogin } from '../../src/database.js';
+import { closeDatabase, connectLive } from '../../src/database.js';
 import { EDGES, EDGE_PREDICATES, edgeCollection } from '../../src/vocabulary/edges/collections.js';
 import { toViewJson } from '../../src/vocabulary/generators/json.js';
 import { resolveView } from '../../src/vocabulary/resolve.js';
@@ -29,8 +26,7 @@ const folder = process.argv[2] ?? '.scratchpad';
 mkdirSync(folder, { recursive: true });
 const write = ((name, value) => writeFileSync(join(folder, name), JSON.stringify(value, null, 1)));
 
-const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-await connectDatabase(mongoLogin(secrets));
+await connectLive();
 try {
     const [terms, views, edges, predicates, facets] = await Promise.all([
         allTerms(),

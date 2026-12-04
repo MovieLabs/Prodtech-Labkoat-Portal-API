@@ -1,10 +1,7 @@
 /**
  * The vocabulary's collections in Mongo, and the indexes they need.
  *
- * **Every collection this system creates is prefixed `vocab_`.** The cluster is shared with fMam and
- * users create and name their own collections in it, so the prefix is what makes ownership legible
- * at a glance — and what lets a future collision guard be one rule rather than a list somebody has
- * to keep up to date.
+ * Every collection is prefixed `vocab_`.
  *
  * @module vocabulary/store/collections
  */
@@ -25,9 +22,8 @@ export function useVocabDatabase(db) {
 /**
  * Terms: meaning, and arrangement where a term has one.
  *
- * A term carrying a `member` array is what used to be a collection. There is no separate document
- * and no separate identifier — an arrangement is a property of the term it belongs to, so making a
- * term reusable no longer changes what it is called.
+ * A term carrying a `member` array is a collection. There is no separate document and no separate
+ * identifier: an arrangement is a property of the term it belongs to.
  */
 export const VOCAB_TERMS = 'vocab_terms';
 
@@ -38,13 +34,8 @@ export const VOCAB_VIEWS = 'vocab_views';
 export const VOCAB_FACETS = 'vocab_facets';
 
 /**
- * Counters, for atomic id minting.
- *
- * Not in the original design, and worth saying why it earned a place. Ids used to be minted in the
- * browser by reading the highest id in a local cache and adding one — which is why the CSV import
- * has to commit one row at a time (`skosCsvImport.js`), and why a failed write left every
- * subsequent id a guess against data the database did not have. A `findOneAndUpdate` with `$inc` is
- * atomic in Mongo, so two callers can mint at once and a batch can be written in one go.
+ * Counters, for atomic id minting: a `findOneAndUpdate` with `$inc`, so two callers can mint at
+ * once and a batch can be written in one go.
  */
 export const VOCAB_COUNTERS = 'vocab_counters';
 
@@ -57,7 +48,7 @@ export const VOCAB_HISTORY = 'vocab_history';
 /** The migration ledger: one document per migration applied to this database (ADR-0003). */
 export const VOCAB_MIGRATIONS = 'vocab_migrations';
 
-/** Every collection this subsystem owns, for setup and for teardown in tests. */
+/** Every collection the vocabulary owns. */
 export const ALL_VOCAB_COLLECTIONS = [
     VOCAB_TERMS,
     VOCAB_VIEWS,
@@ -113,8 +104,7 @@ export async function inVocabTransaction(work) {
  *   That question is asked before every edit, to offer the change-everywhere / separate-copy choice,
  *   so it is on the interactive path. It is needed on views as well as terms, because a view holds
  *   its members the same way.
- * - **`label.value`** backs the duplicate check when a term is created or renamed. The old code
- *   walked every label in memory on each call.
+ * - **`label.value`** backs the duplicate check when a term is created or renamed.
  *
  * @returns {Promise<void>}
  */

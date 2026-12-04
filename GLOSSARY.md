@@ -14,7 +14,7 @@ _Avoid_: concept, entry, word
 
 **Arrangement**:
 The ordered members a term holds, which make it the head of a list or tree of other terms.
-_Avoid_: collection (there is no separate collection store), hierarchy
+_Avoid_: collection, hierarchy
 
 **View**:
 A published selection of the vocabulary, starting from chosen terms and following their
@@ -37,7 +37,7 @@ the Dictionary list.
 _Avoid_: enum, picklist
 
 **Edge**:
-A relationship between two classes. Edges belong to the meta-model (ADR-0002); the vocabulary is
+A relationship between two classes. Edges belong to the meta-model; the vocabulary is
 only where their classes come from.
 _Avoid_: vocabulary edge
 
@@ -50,7 +50,7 @@ _Avoid_: save, update (when meaning the whole act)
 
 **Migration**:
 A numbered, recorded change to the structure or shape of a database's data.
-_Avoid_: script, fix-up, seed (a seed is migration #1)
+_Avoid_: script, fix-up, seed
 
 **Migration ledger**:
 The record, held in the database itself, of which migrations have been applied to it.
@@ -67,4 +67,4 @@ _Avoid_: safe migration, additive migration
 
 **Environment**:
 One deployment and its own databases and login: test, staging or production.
-_Avoid_: stage, tier, `env=local` (which picks a configuration, not an environment)
+_Avoid_: stage, tier

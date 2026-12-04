@@ -1,4 +1,5 @@
-/** * What a column can hold, and how it is filled.
+/**
+ * What a column can hold, and how it is filled.
  *
  * A tabular profile names its columns by a **source** — `id`, `definition`, `label:acronym`. This
  * module owns both halves of that: which sources exist, and what each one produces for a term.
@@ -9,25 +10,20 @@
  * suffix is the type within it, so a source says where its value comes from without anybody having
  * to learn a second vocabulary for it.
  *
- * **Every typed source names a type the controlled set declares, and nothing else.** There were
- * aggregates once — `label:*` for every non-preferred label at once, with `labelType:*` giving their
- * kinds in a parallel column — carried over from the CSV the hardcoded exporter produced. They are
- * gone: a reader choosing columns should see the label types this vocabulary has, and an entry
- * standing for "the others, lumped together" is not one of them.
+ * **Every typed source names a type the controlled set declares, and nothing else**: there is no
+ * aggregate source standing for several types at once.
  *
  * A source that is not one of the typed arrays is written plainly: `id`, `status`, `broader`,
  * `tags` — one column, since there is one tag list and a view decides which of it applies. There
- * is no source for the name a view renders a term under — the dotted compound the graph draws. It
- * was offered as `displayLabel` and is not a thing the model has: a term has labels, of the types
- * the controlled set declares, and nothing else.
+ * is no source for the name a view renders a term under, the dotted compound the graph draws: a
+ * term has labels, of the types the controlled set declares, and nothing else.
  *
  * ## Why the catalogue is computed and served
  *
  * Half the sources are not knowable in advance. `label:acronym` exists because somebody added
- * *acronym* to the label set; adding *trade name* tomorrow has to make `label:tradeName` selectable
- * with no deploy of anything. So the catalogue is derived from the facets and handed to clients,
- * rather than restated in each of them — the same rule that keeps the controlled sets the only place
- * a type is declared.
+ * *acronym* to the label set, and adding *trade name* makes `label:tradeName` selectable with no
+ * deploy. So the catalogue is derived from the facets and handed to clients, rather than restated
+ * in each of them.
  *
  * ## Every source returns an array
  *
@@ -66,8 +62,7 @@ function schemeLabels(resolution, language) {
     const labels = new Map();
     schemeHeads(resolution).forEach((schemeId, termId) => {
         const head = resolution.terms.get(termId);
-        // The identifier only where the head is missing, which means a term was deleted while a view
-        // still attached it — a state worth seeing rather than blanking.
+        // The identifier where the head is missing: a view attaches a term that no longer exists.
         labels.set(schemeId, head ? prefLabel(head, language) : schemeId);
     });
 
@@ -110,9 +105,8 @@ export function fieldCatalogue(facetDocs = []) {
             const type = value[facet.key];
             return {
                 source: `${prefix}:${type}`,
-                // **The set decides.** A value's heading in the controlled set is what a column of
-                // it is called by default, so renaming one there renames it in every export that
-                // has not overridden it — which is what makes that column worth its name.
+                // A value's heading in the controlled set is a column's default name, so renaming
+                // it there renames it in every export that has not overridden it.
                 heading: value.label?.en ?? type,
                 describes: `${facet.label?.en ?? facet.appliesTo}: ${value.label?.en ?? type}`,
                 group: { label: 'Labels', note: 'Notes', example: 'Examples' }[facet.appliesTo],
@@ -168,43 +162,24 @@ export function valueAt(source, { term, placements, resolution, facets = [], lan
 
     const [prefix, type] = source.split(/:(.*)/s);
 
-    // **A column is a stated property, not a name, and the difference matters here.**
-    // `labelOfType` falls back to the preferred label, because everywhere it is normally used a
-    // term *must* end up called something. A column headed `Acronym` is a claim about the term, so
-    // that same fallback would fill it with preferred labels for every term carrying no acronym —
-    // which is not a gap in the data but a false statement about it.
-    //
-    // Derivation is kept, because a derived `omcToken` is genuinely that term's token; only the
-    // fallback to the preferred label is dropped.
+    // A column states a property, so it never falls back to the preferred label as `labelOfType`
+    // does; a derived label (`omcToken`) is still used.
     if (prefix === 'label') {
         const view = resolution?.view ?? {};
         const names = view.labelType ?? 'pref';
 
-        // **The column holding the label this view names terms by is rendered the way the view
-        // renders it** — joined to its ancestors' where the view is dotted, giving
-        // `assetFunction.capture` rather than `capture`.
-        //
-        // The same call the graph draws from, so the two cannot disagree: `labelStyle` says once
-        // whether this view's names are compound, and both the canvas and the export read it. A
-        // per-column setting would be a second place to say it, and the place that goes stale.
-        //
-        // One value per placement, because a term placed twice sits under two paths. Any other
-        // label type is the term's own and has no compound form — a synonym is a synonym wherever
-        // the term appears.
+        // The label type this view names terms by is rendered as the view renders it (dotted per
+        // `labelStyle`, as the graph draws it), one value per placement.
         if ((type || 'pref') === names) {
             return unique(placements.map((placement) => displayName(
                 placement, resolution.terms, view.labelStyle ?? 'plain', names, language,
             )));
         }
 
-        // Exactly one preferred label per language is an invariant the whole label array rests on,
-        // so that one is asked for by name.
+        // Exactly one preferred label per language, so it is asked for by name.
         if (!type || type === 'pref') return [labelOfType(term, 'pref', language)];
 
-        // **Every label of the type, not the first.** A term with three synonyms has three, and
-        // `labelOfType` answers "what does this view call it" — one value — which is the wrong
-        // question for a column that states what the term carries. Notes and examples already did
-        // this; labels were the one that quietly published the first and dropped the rest.
+        // Every label of the type, not the first: a term with three synonyms has three.
         const carried = (term?.label ?? [])
             .filter((entry) => entry.labelType === type)
             .filter((entry) => !entry.language || entry.language === language)
@@ -221,8 +196,7 @@ export function valueAt(source, { term, placements, resolution, facets = [], lan
     if (prefix === 'example') {
         return (term.example ?? []).filter((entry) => entry.exampleType === type).map((entry) => entry.value);
     }
-    // An unknown source is refused at the point a profile is saved, so reaching here means a set
-    // value was removed after the fact. Empty rather than thrown: one blank column is a better
-    // answer than no export at all, and it is reported alongside.
+    // A set value removed after the profile was saved. Empty rather than thrown, so the export
+    // still runs; it is reported alongside.
     return [];
 }

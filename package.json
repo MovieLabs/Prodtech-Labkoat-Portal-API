@@ -16,7 +16,6 @@
     "check": "npm run lint && npm test && npm run verify && npm run check:db",
     "check:db": "node tools/verify.mjs --db",
     "migrate": "node tools/db/migrate.mjs",
-    "move-store": "node tools/db/move-store.mjs",
     "pipeline": "node pipelines/cli.js",
     "fixtures:record": "node pipelines/test/golden.js record",
     "greenlight": "node tools/greenlight/greenlight.mjs",

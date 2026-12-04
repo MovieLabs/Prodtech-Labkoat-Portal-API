@@ -22,7 +22,6 @@ import { VOCAB_TERMS, vocabCollection } from './collections.js';
 import { viewsByTerm } from './membership.js';
 import { prefLabel, termUsage } from './read.js';
 import { vocabularyWrite } from './vocabularyWrite.js';
-import { removeTerm } from './write.js';
 
 export const REMOVE_MODES = ['delete', 'deprecate'];
 
@@ -103,9 +102,7 @@ export async function replaceWith(fromId, intoId, actor, { copyLabels = true, re
         ...usage.collections.map((doc) => ({ doc, kind: 'term' })),
         ...usage.views.map((doc) => ({ doc, kind: 'view' })),
     ];
-    const linkers = await vocabCollection(VOCAB_TERMS)
-        .find({ 'link.term': fromId, '_id': { $ne: fromId } }, { projection: { _id: 1 } })
-        .toArray();
+    const linkers = await vocabCollection(VOCAB_TERMS).find({ 'link.term': fromId, '_id': { $ne: fromId } }).toArray();
     const held = new Set((into.label ?? []).map((label) => label.value.toLowerCase()));
     const copied = copyLabels
         ? (from.label ?? []).filter((label) => label.labelType !== 'omcToken' && !held.has(label.value.toLowerCase()))
@@ -131,6 +128,8 @@ export async function replaceWith(fromId, intoId, actor, { copyLabels = true, re
     };
     if (dryRun) return outcome;
 
+    work.hold('term', [...usage.collections, ...linkers]);
+    work.hold('view', usage.views);
     for (const { doc, kind } of containers) {
         await work.change(kind, doc._id, (was) => withEveryRowList(was, (rows) => repointed(rows, fromId, intoId)));
     }
@@ -164,7 +163,8 @@ export async function replaceWith(fromId, intoId, actor, { copyLabels = true, re
     });
 
     if (remove === 'delete') {
-        await removeTerm(work, fromId, true);
+        // Every placement and link was repointed above, so nothing is left to detach.
+        await work.remove('term', fromId);
     } else {
         await work.change('term', fromId, (was) => ({
             ...was,

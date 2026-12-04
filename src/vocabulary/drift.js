@@ -4,7 +4,7 @@
  * ```
  * node src/vocabulary/drift.js --schema ../omcUtil/src/omc/validation/schema/OMC-JSON-v3.0.schema.json
  * node src/vocabulary/drift.js --schema <path> --json --out drift.json
- * node src/vocabulary/drift.js --schema <path> --view view:omc-controlled-values
+ * node src/vocabulary/drift.js --schema <path> --view view:omc-controlled-vocabularies
  * ```
  *
  * **The schema is a path, not an import.** This system never depends on `omc-util`; the schema is a
@@ -18,10 +18,7 @@
 
 import fs from 'fs/promises';
 
-import { awsSecrets } from 'mlHelpers';
-
-import config from '../config.js';
-import { closeDatabase, connectDatabase, mongoLogin } from '../database.js';
+import { closeDatabase, connectLive } from '../database.js';
 
 import { driftReport, formatDrift } from './driftReport.js';
 
@@ -50,11 +47,10 @@ async function main() {
 
     const schema = JSON.parse(await fs.readFile(options.schema, 'utf8'));
 
-    const secrets = await awsSecrets({ region: config.AWS_REGION, arn: config.SECRET_ARN });
-    await connectDatabase(mongoLogin(secrets));
+    await connectLive();
 
     const report = await driftReport({
-        viewId: typeof options.view === 'string' ? options.view : 'view:omc-controlled-values',
+        viewId: typeof options.view === 'string' ? options.view : 'view:omc-controlled-vocabularies',
         schema,
         status: typeof options.status === 'string' ? options.status.split(',') : null,
     });
