@@ -1,22 +1,23 @@
 /**
  * One change applied to many terms: add or remove a tag, set a status, or take terms out of a
- * Dictionary. Every write shares one history batch.
+ * Dictionary. It is one unit of work: a term somebody changed since it was read is left alone and
+ * reported, and the rest land together.
  *
  * A dry run answers what the change would do, so the editor can show the count before applying it.
  *
  * @module vocabulary/store/bulk
  */
 
-import { ValidationError, basedOn, stamped } from '../../concurrency.js';
+import { ValidationError } from '../../concurrency.js';
 import {
     dictionaryMap, membershipOf, tagPairsOf, withDictionaryInvariants, withoutDictionary,
 } from '../dictionaries.js';
 
 import { VOCAB_TERMS, vocabCollection } from './collections.js';
-import { inBatch, recordHistory } from './history.js';
 import { shownByDictionary } from './membership.js';
 import { listFacets } from './read.js';
 import { allowedFacetValues } from './validate.js';
+import { vocabularyWrite } from './vocabularyWrite.js';
 
 export const BULK_OPS = ['addTag', 'removeTag', 'setStatus', 'removeFromDictionary'];
 
@@ -156,19 +157,12 @@ export async function bulkUpdate(request, actor) {
         ]);
     }
 
-    // Each write is conditional on the term being as read, so one changed meanwhile is left alone
-    // and reported rather than overwritten.
-    const conflicts = [];
-    await inBatch(async () => {
-        for (const { was, next } of changes) {
-            const stored = stamped(next, actor);
-            const written = await vocabCollection(VOCAB_TERMS).replaceOne(basedOn(was._id, was.modified), stored);
-            if (written.matchedCount) {
-                await recordHistory(VOCAB_TERMS, was, stored, actor);
-            } else {
-                conflicts.push(was._id);
-            }
-        }
-    });
+    // Written from the copies read above, so a term changed meanwhile is a conflict, not overwritten.
+    const work = vocabularyWrite(actor, { onConflict: 'skip' });
+    for (const { was, next } of changes) {
+        await work.expect('term', was._id, was.modified);
+        await work.put('term', next);
+    }
+    const { conflicts } = await work.commit();
     return { ...outcome, changed: changes.length - conflicts.length, conflicts, applied: true };
 }

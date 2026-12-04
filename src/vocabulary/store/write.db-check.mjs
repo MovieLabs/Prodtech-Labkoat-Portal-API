@@ -1,0 +1,307 @@
+/**
+ * Check what every vocabulary write does to the store: terms, arrangements, forks, views, facets,
+ * bulk changes and replacing one term with another, and the history each leaves.
+ *
+ * `npm run check:db`. Throws on failure; prints a summary on success.
+ */
+
+import { checkDatabase } from '../../../tools/db/checkDatabase.mjs';
+import { ConflictError, ValidationError } from '../../concurrency.js';
+
+import { bulkUpdate } from './bulk.js';
+import { VOCAB_FACETS, VOCAB_HISTORY, VOCAB_TERMS, VOCAB_VIEWS, vocabCollection } from './collections.js';
+import { SEED_ACTOR, ensureFacetSeeds } from './facetSeeds.js';
+import { membershipSettled } from './membership.js';
+import { replaceWith } from './replaceWith.js';
+import { vocabularyWrite } from './vocabularyWrite.js';
+import {
+    arrangeSubtree,
+    createFork,
+    createTerms,
+    createView,
+    deleteFork,
+    deleteTableConfig,
+    deleteTerm,
+    deleteView,
+    movePlacement,
+    renameArrangement,
+    replaceTerm,
+    saveFacet,
+    saveTableConfig,
+    saveView,
+    unarrangeSubtree,
+} from './write.js';
+
+const ACTOR = 'write.db-check';
+
+let checked = 0;
+const is = ((what, got, wanted) => {
+    if (JSON.stringify(got) !== JSON.stringify(wanted)) {
+        throw new Error(`${what}\n  got:    ${JSON.stringify(got)}\n  wanted: ${JSON.stringify(wanted)}`);
+    }
+    checked += 1;
+});
+
+/** What `fn` threw, or null. */
+const thrown = (async (fn) => {
+    try {
+        await fn();
+        return null;
+    } catch (err) {
+        return err;
+    }
+});
+
+const named = ((value) => ({ label: [{ value, language: 'en', labelType: 'pref' }], definition: { en: `${value}.` } }));
+const term = ((id) => vocabCollection(VOCAB_TERMS).findOne({ _id: id }));
+const view = ((id) => vocabCollection(VOCAB_VIEWS).findOne({ _id: id }));
+const rows = ((members) => (members ?? []).map((row) => [row.mid, row.term, row.parent ?? null, row.arrangement ?? null]));
+const historyOf = ((id) => vocabCollection(VOCAB_HISTORY).find({ recordId: id }).sort({ at: 1, _id: 1 }).toArray());
+
+/** Fresh terms, by name. */
+const make = (async (...names) => {
+    const { terms } = await createTerms(names.map(named), ACTOR);
+    return Object.fromEntries(terms.map((one, at) => [names[at], one._id]));
+});
+
+const { close } = await checkDatabase();
+
+try {
+    // ---- creating terms ----
+
+    const { terms: created, warnings: firstWarnings } = await createTerms([named('Camera'), named('Lens')], ACTOR);
+    is('created terms are minted ids in order', created.map((one) => one._id), ['mlv:c-000001', 'mlv:c-000002']);
+    is('a new term is proposed', created[0].status, 'proposed');
+    is('and stamped by its actor', created[0].modifiedBy, ACTOR);
+    is('no warnings for new names', firstWarnings, []);
+    const createdHistory = await vocabCollection(VOCAB_HISTORY).find({ recordId: { $in: created.map((one) => one._id) } }).toArray();
+    is('each created term has a create entry', createdHistory.map((entry) => entry.op), ['create', 'create']);
+    is('sharing one batch', new Set(createdHistory.map((entry) => entry.batch)).size, 1);
+
+    const { warnings: dupWarnings } = await createTerms([named('Camera')], ACTOR);
+    is('a second term with a taken name is created, with a warning', dupWarnings.length, 1);
+
+    const badLink = await thrown(() => createTerms([{ ...named('Rig'), link: [{ linkType: 'closeMatch', term: 'mlv:c-0fffff' }] }], ACTOR));
+    is('a link to a term that does not exist is refused', badLink instanceof ValidationError, true);
+
+    const noLabel = await thrown(() => createTerms([{ definition: { en: 'x' } }], ACTOR));
+    is('a term with no label is refused', noLabel instanceof ValidationError, true);
+
+    // ---- replacing a term ----
+
+    const camera = await term('mlv:c-000001');
+    const { term: renamed } = await replaceTerm(camera._id, { ...camera, ...named('Cine Camera'), member: [] }, ACTOR, camera.modified);
+    const cameraNow = await term(camera._id);
+    is('a replace lands', cameraNow.label[0].value, 'Cine Camera');
+    is('and an empty default arrangement is not stored', 'member' in cameraNow, false);
+    is('and answers with the term as sent', renamed._id, camera._id);
+    is('and leaves an update entry naming what changed', (await historyOf(camera._id)).at(-1).changed.includes('label'), true);
+
+    const stale = await thrown(() => replaceTerm(camera._id, { ...camera, ...named('Stale') }, ACTOR, camera.modified));
+    is('a replace from a stale copy is refused', stale instanceof ConflictError, true);
+
+    // ---- arranging a subtree out of a view, and back ----
+
+    const ids = await make('Kit', 'Body', 'Mount', 'Grip');
+    const kitView = await createView({
+        ...named('Kit View'),
+        member: [
+            { mid: 'm1', term: ids.Kit },
+            { mid: 'm2', term: ids.Body, parent: 'm1' },
+            { mid: 'm3', term: ids.Mount, parent: 'm2' },
+            { mid: 'm4', term: ids.Grip },
+        ],
+        arrange: { hide: ['view:kit-view/m2'] },
+    }, ACTOR);
+    is('a view is minted its id from its name', kitView._id, 'view:kit-view');
+
+    const arranged = await arrangeSubtree(kitView._id, 'm1', ACTOR);
+    is('arranging moves the rows under the term onto it', rows((await term(ids.Kit)).member), [['m2', ids.Body, null, null], ['m3', ids.Mount, 'm2', null]]);
+    is('and leaves the term\'s row where it was', rows((await view(kitView._id)).member), [['m1', ids.Kit, null, null], ['m4', ids.Grip, null, null]]);
+    is('and repoints a hide key naming a moved row', (await view(kitView._id)).arrange.hide, [`${ids.Kit}/m2`]);
+    is('and says how many rows moved', arranged.moved, 2);
+
+    await unarrangeSubtree(kitView._id, 'm1', ACTOR);
+    is('reverting gives the rows back under the term\'s row', rows((await view(kitView._id)).member), [['m1', ids.Kit, null, null], ['m2', ids.Body, 'm1', null], ['m3', ids.Mount, 'm2', null], ['m4', ids.Grip, null, null]]);
+    is('and takes the arrangement off the term', 'member' in (await term(ids.Kit)), false);
+    is('and repoints the hide key back', (await view(kitView._id)).arrange.hide, ['view:kit-view/m2']);
+
+    // ---- moving placements ----
+
+    await movePlacement({ fromId: kitView._id, mid: 'm2', toId: kitView._id, toParent: 'm4' }, ACTOR);
+    is('a move within a container re-parents the branch and keeps its mids', rows((await view(kitView._id)).member), [['m1', ids.Kit, null, null], ['m4', ids.Grip, null, null], ['m2', ids.Body, 'm4', null], ['m3', ids.Mount, 'm2', null]]);
+
+    const other = await createView({ ...named('Other View'), member: [{ mid: 'm2', term: ids.Kit }] }, ACTOR);
+    const across = await movePlacement({ fromId: kitView._id, mid: 'm2', toId: other._id, toParent: 'm2' }, ACTOR);
+    const landed = (await view(other._id)).member;
+    const bodyRow = landed.find((row) => row.term === ids.Body);
+    const mountRow = landed.find((row) => row.term === ids.Mount);
+    is('a move across containers remints a colliding mid', [across.mid !== 'm2', across.mid === bodyRow.mid], [true, true]);
+    is('and every mid in the container stays unique', new Set(landed.map((row) => row.mid)).size, landed.length);
+    is('and the branch keeps its shape under the new mids', [bodyRow.parent, mountRow.parent], ['m2', bodyRow.mid]);
+    is('and leaves the source without it', rows((await view(kitView._id)).member), [['m1', ids.Kit, null, null], ['m4', ids.Grip, null, null]]);
+    is('and repoints the hide key to the new container and mid', (await view(kitView._id)).arrange.hide, [`${other._id}/${bodyRow.mid}`]);
+
+    const intoItself = await thrown(() => movePlacement({ fromId: other._id, mid: 'm2', toId: other._id, toParent: bodyRow.mid }, ACTOR));
+    is('a move into its own branch is refused', intoItself instanceof ValidationError, true);
+
+    // ---- forks ----
+
+    await replaceTerm(ids.Grip, { ...(await term(ids.Grip)), member: [{ mid: 'm1', term: ids.Mount }] }, ACTOR);
+    const { fork } = await createFork(ids.Grip, { name: 'Compact' }, ACTOR);
+    is('a fork copies the default arrangement by default', rows(fork.member), [['m1', ids.Mount, null, null]]);
+    is('and is given the next fork id', fork.id, 'f1');
+
+    const emptyFork = await createFork(ids.Grip, { name: 'Bare', empty: true }, ACTOR);
+    is('an empty fork holds no rows', emptyFork.fork.member, []);
+
+    const sameName = await thrown(() => createFork(ids.Grip, { name: 'Compact' }, ACTOR));
+    is('a second fork with a taken name is refused', sameName instanceof ValidationError, true);
+
+    await renameArrangement(ids.Grip, 'f1', 'Small', ACTOR);
+    is('a fork is renamed in place', (await term(ids.Grip)).fork.map((one) => one.name), ['Small', 'Bare']);
+
+    await saveView(kitView._id, { ...(await view(kitView._id)), member: [...(await view(kitView._id)).member.map((row) => (row.mid === 'm4' ? { ...row, arrangement: 'f1' } : row))] }, ACTOR);
+    const placedFork = await thrown(() => deleteFork(ids.Grip, 'f1', false, ACTOR));
+    is('a fork still placed is not deleted unforced', placedFork instanceof ValidationError, true);
+    const forced = await deleteFork(ids.Grip, 'f1', true, ACTOR);
+    is('forced, it is deleted and says how many placements brought it', forced.placements, 1);
+    is('and the row that brought it now declines an arrangement', rows((await view(kitView._id)).member).find((row) => row[0] === 'm4'), ['m4', ids.Grip, null, 'none']);
+
+    // ---- views ----
+
+    const missingMember = await thrown(() => saveView('view:nowhere', { ...named('Nowhere'), member: [{ mid: 'm1', term: 'mlv:c-0fffff' }] }, ACTOR));
+    is('a view placing a term that does not exist is refused', missingMember instanceof ValidationError, true);
+
+    await saveTableConfig(kitView._id, { columns: [{ source: 'id' }] }, ACTOR);
+    is('a table configuration is set on the view alone', (await view(kitView._id)).table.columns.length, 1);
+    await deleteTableConfig(kitView._id, ACTOR);
+    is('and taken off again', 'table' in (await view(kitView._id)), false);
+    is('each leaving a view history entry', (await historyOf(kitView._id)).filter((entry) => entry.changed.includes('table')).length, 2);
+
+    is('deleting a view says what it attached', (await deleteView(other._id, ACTOR)).attached, 3);
+    is('and the view is gone', await view(other._id), null);
+    is('and its terms are not', !!(await term(ids.Kit)), true);
+
+    // ---- deleting a term ----
+
+    const del = await make('Doomed', 'Child', 'Holder', 'Linker');
+    await replaceTerm(del.Holder, {
+        ...(await term(del.Holder)),
+        member: [{ mid: 'm1', term: del.Doomed }, { mid: 'm2', term: del.Child, parent: 'm1' }],
+        fork: [{ id: 'f1', name: 'Alt', member: [{ mid: 'm1', term: del.Doomed }] }],
+    }, ACTOR);
+    await replaceTerm(del.Linker, { ...(await term(del.Linker)), link: [{ linkType: 'closeMatch', term: del.Doomed }] }, ACTOR);
+    await saveView('view:doomed', { ...named('Doomed View'), member: [{ mid: 'm1', term: del.Doomed }] }, ACTOR);
+
+    const unforced = await thrown(() => deleteTerm(del.Doomed, false, ACTOR));
+    is('a term in use is not deleted unforced', unforced instanceof ValidationError, true);
+
+    const gone = await deleteTerm(del.Doomed, true, ACTOR);
+    is('forced, it is deleted', gone.deleted, true);
+    is('and every container it sat in is named', [...gone.removedFrom].sort(), [del.Holder, 'view:doomed'].sort());
+    is('and its rows go from the default arrangement, orphans promoted', rows((await term(del.Holder)).member), [['m2', del.Child, null, null]]);
+    is('and from forks', (await term(del.Holder)).fork[0].member, []);
+    is('and from views', (await view('view:doomed')).member, []);
+    is('and links to it go', (await term(del.Linker)).link ?? [], []);
+    const deleteBatch = (await historyOf(del.Doomed)).at(-1).batch;
+    is('every document the delete changed shares its history batch', [...new Set((await vocabCollection(VOCAB_HISTORY).find({ batch: deleteBatch }).toArray()).map((entry) => entry.recordId))].sort(), [del.Doomed, del.Holder, del.Linker, 'view:doomed'].sort());
+
+    // ---- facets ----
+
+    const labelTypes = await vocabCollection(VOCAB_FACETS).findOne({ appliesTo: 'label' });
+    await replaceTerm(del.Child, { ...(await term(del.Child)), label: [...(await term(del.Child)).label, { value: 'Kid', language: 'en', labelType: 'alternate' }] }, ACTOR);
+    const withoutAlternate = { ...labelTypes, values: labelTypes.values.filter((value) => value[labelTypes.key] !== 'alternate') };
+    const inUse = await thrown(() => saveFacet(labelTypes._id, withoutAlternate, ACTOR));
+    is('removing a facet value terms still carry is refused', inUse instanceof ValidationError, true);
+    const facetForced = await saveFacet(labelTypes._id, withoutAlternate, ACTOR, true);
+    is('forced, it is removed with a warning', facetForced.warnings.length, 1);
+    await saveFacet(labelTypes._id, labelTypes, ACTOR);
+
+    // ---- bulk changes ----
+
+    const bulk = await make('Bulk One', 'Bulk Two');
+    const dry = await bulkUpdate({ ids: [bulk['Bulk One'], bulk['Bulk Two'], 'mlv:c-0fffff'], op: 'setStatus', status: 'review', dryRun: true }, ACTOR);
+    is('a dry run says what would change and changes nothing', [dry.changed, dry.missing, dry.applied, (await term(bulk['Bulk One'])).status], [2, ['mlv:c-0fffff'], false, 'proposed']);
+    const applied = await bulkUpdate({ ids: [bulk['Bulk One'], bulk['Bulk Two']], op: 'setStatus', status: 'review' }, ACTOR);
+    is('applied, every term changes', [applied.changed, (await term(bulk['Bulk Two'])).status], [2, 'review']);
+
+    // ---- replacing one term with another ----
+
+    const swap = await make('Old Name', 'New Name', 'Swap Holder', 'Swap Linker');
+    await replaceTerm(swap['Swap Holder'], { ...(await term(swap['Swap Holder'])), member: [{ mid: 'm1', term: swap['Old Name'] }] }, ACTOR);
+    await replaceTerm(swap['Swap Linker'], { ...(await term(swap['Swap Linker'])), link: [{ linkType: 'closeMatch', term: swap['Old Name'] }] }, ACTOR);
+    const preview = await replaceWith(swap['Old Name'], swap['New Name'], ACTOR, { dryRun: true });
+    is('a dry run counts placements and links and changes nothing', [preview.placements, preview.links, !!(await term(swap['Old Name']))], [1, 1, true]);
+    await replaceWith(swap['Old Name'], swap['New Name'], ACTOR);
+    is('its rows now place the kept term', rows((await term(swap['Swap Holder'])).member), [['m1', swap['New Name'], null, null]]);
+    is('links point at the kept term', (await term(swap['Swap Linker'])).link.map((one) => one.term), [swap['New Name']]);
+    is('the dropped term\'s name is kept as an alternate label', (await term(swap['New Name'])).label.map((one) => [one.value, one.labelType]), [['New Name', 'pref'], ['Old Name', 'alternate']]);
+    is('and the dropped term is deleted', await term(swap['Old Name']), null);
+
+    const deprecate = await make('Retire', 'Successor');
+    await replaceWith(deprecate.Retire, deprecate.Successor, ACTOR, { remove: 'deprecate', copyLabels: false });
+    const retired = await term(deprecate.Retire);
+    is('deprecating keeps the dropped term, deprecated and replaced by the kept one', [retired.status, retired.link], ['deprecated', [{ linkType: 'replacedBy', term: deprecate.Successor }]]);
+
+    // ---- the unit of work ----
+
+    const unit = await make('Unit A', 'Unit B');
+    const both = vocabularyWrite(ACTOR);
+    await both.change('term', unit['Unit A'], (doc) => ({ ...doc, status: 'review' }));
+    await both.change('term', unit['Unit B'], (doc) => ({ ...doc, status: 'review' }));
+    await vocabCollection(VOCAB_TERMS).updateOne({ _id: unit['Unit B'] }, { $set: { modified: '2099-01-01T00:00:00.000Z', modifiedBy: 'someone else' } });
+    const halfStale = await thrown(() => both.commit());
+    is('a commit with one stale record is refused', halfStale instanceof ConflictError, true);
+    is('and writes none of the others', (await term(unit['Unit A'])).status, 'proposed');
+    is('and leaves no history', (await historyOf(unit['Unit A'])).length, 1);
+
+    const composed = vocabularyWrite(ACTOR);
+    await composed.change('term', unit['Unit A'], (doc) => ({ ...doc, status: 'review' }));
+    await composed.change('term', unit['Unit A'], (doc) => ({ ...doc, note: [{ value: 'Checked.', language: 'en', noteType: 'editorial' }] }));
+    is('a read sees the write\'s own earlier change', (await composed.read('term', unit['Unit A'])).status, 'review');
+    await composed.commit();
+    const bothChanges = await term(unit['Unit A']);
+    is('two changes to one record compose', [bothChanges.status, bothChanges.note.length], ['review', 1]);
+    is('as one history entry', (await historyOf(unit['Unit A'])).length, 2);
+
+    const skipping = await make('Skip One', 'Skip Two');
+    const before = await term(skipping['Skip Two']);
+    await vocabCollection(VOCAB_TERMS).updateOne({ _id: skipping['Skip Two'] }, { $set: { modified: '2099-01-01T00:00:00.000Z' } });
+    const skipped = vocabularyWrite(ACTOR, { onConflict: 'skip' });
+    await skipped.put('term', { ...(await term(skipping['Skip One'])), status: 'review' });
+    await skipped.expect('term', before._id, before.modified);
+    await skipped.put('term', { ...before, status: 'review' });
+    is('under skip, a stale record is reported', (await skipped.commit()).conflicts, [skipping['Skip Two']]);
+    is('and the rest land', [(await term(skipping['Skip One'])).status, (await term(skipping['Skip Two'])).status], ['review', 'proposed']);
+
+    // ---- refusing only what a write introduces ----
+
+    const legacy = { ...named('Legacy'), _id: 'mlv:c-0aaaaa', status: 'proposed', label: [{ value: 'Legacy', language: 'en', labelType: 'pref' }, { value: 'Old', language: 'en', labelType: 'retired-kind' }] };
+    await vocabCollection(VOCAB_TERMS).insertOne(legacy);
+    const { term: stillLegacy } = await replaceTerm(legacy._id, { ...legacy, status: 'review' }, ACTOR);
+    is('a term carrying a problem already can still be edited', stillLegacy.status, 'review');
+    const worse = await thrown(() => replaceTerm(legacy._id, { ...stillLegacy, link: [{ linkType: 'not-a-link-kind', term: unit['Unit A'] }] }, ACTOR));
+    is('but a problem the edit brings in is refused', worse instanceof ValidationError, true);
+
+    const dangling = vocabularyWrite(ACTOR);
+    await dangling.remove('term', unit['Unit A']);
+    await replaceTerm(unit['Unit B'], { ...(await term(unit['Unit B'])), link: [{ linkType: 'closeMatch', term: unit['Unit A'] }] }, ACTOR);
+    const leftDangling = await thrown(() => dangling.commit());
+    is('deleting a term something outside the write still links is refused', leftDangling instanceof ValidationError, true);
+    is('and the term stays', !!(await term(unit['Unit A'])), true);
+
+    // ---- the facet seeds ----
+
+    await vocabCollection(VOCAB_FACETS).updateOne({ appliesTo: 'label' }, { $pull: { values: { labelType: 'alternate' } } });
+    const reseeded = await ensureFacetSeeds();
+    is('a seed value missing from a stored facet is added back', reseeded.added.map((one) => one.value), ['alternate']);
+    is('by the seed actor, with history', (await historyOf(labelTypes._id)).at(-1).actor, SEED_ACTOR);
+    is('and a second run adds nothing', await ensureFacetSeeds(), { inserted: 0, added: [] });
+
+    await membershipSettled();
+} finally {
+    await close();
+}
+
+console.log(`write.db-check: ${checked} checks passed`);

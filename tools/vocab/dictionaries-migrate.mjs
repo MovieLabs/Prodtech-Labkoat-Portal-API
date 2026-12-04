@@ -17,19 +17,19 @@ import { join } from 'node:path';
 
 import { awsSecrets } from 'mlHelpers';
 
-import { basedOn, stamped } from '../../src/concurrency.js';
 import config from '../../src/config.js';
 import { closeDatabase, connectDatabase } from '../../src/database.js';
 import {
     DICTIONARY_FACET_ID, LEGACY_TAG_DICTIONARY, dictionaryMap, membershipOf, withDictionaryInvariants,
 } from '../../src/vocabulary/dictionaries.js';
 import {
-    VOCAB_FACETS, VOCAB_TERMS, VOCAB_VIEWS, vocabCollection,
+    VOCAB_FACETS, VOCAB_VIEWS, vocabCollection,
 } from '../../src/vocabulary/store/collections.js';
 import { FACET_SEEDS } from '../../src/vocabulary/store/facetSeeds.js';
-import { inBatch, recordHistory } from '../../src/vocabulary/store/history.js';
+import { inBatch } from '../../src/vocabulary/store/history.js';
 import { membershipSettled, missingMembership, syncMembership, termsShownBy } from '../../src/vocabulary/store/membership.js';
 import { allTerms, listFacets, prefLabel } from '../../src/vocabulary/store/read.js';
+import { vocabularyWrite } from '../../src/vocabulary/store/vocabularyWrite.js';
 import { saveFacet, saveView } from '../../src/vocabulary/store/write.js';
 import { tagKeys } from '../../src/vocabulary/tags.js';
 
@@ -204,15 +204,13 @@ async function write(planned) {
             }
         }
 
+        // A term changed since it was planned is left alone and reported.
+        const work = vocabularyWrite(ACTOR, { onConflict: 'skip' });
         for (const { was, next } of planned.termChanges) {
-            const stamp = stamped(next, ACTOR);
-            const written = await vocabCollection(VOCAB_TERMS).replaceOne(basedOn(was._id, was.modified), stamp);
-            if (written.matchedCount) {
-                await recordHistory(VOCAB_TERMS, was, stamp, ACTOR);
-            } else {
-                conflicts.push(was._id);
-            }
+            await work.expect('term', was._id, was.modified);
+            await work.put('term', next);
         }
+        conflicts.push(...(await work.commit()).conflicts);
 
         await membershipSettled();
         await syncMembership(ACTOR);

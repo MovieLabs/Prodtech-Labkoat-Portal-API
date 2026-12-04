@@ -242,9 +242,29 @@ node src/vocabulary/drift.js --schema ../omcUtil/src/omc/validation/schema/OMC-J
 node src/vocabulary/skosCheck.js --view view:media-creation
 ```
 
+**Every write to a term, view or facet goes through the write module** (`store/vocabularyWrite.js`,
+ADR-0001), seeds and migrations included. A caller opens a unit of work for an actor
+(`vocabularyWrite(actor)`), reads and changes records through it (`read`, `find`, `create`,
+`change`, `put`, `remove`, `expect`), and commits once. A read sees the unit's own earlier changes,
+so two edits to one document compose rather than overwrite. `commit` owns every rule of a write:
+
+- the Dictionary invariants on each term;
+- validation that refuses only the problems a write *introduces*: a record already invalid can
+  still be edited, and a term cannot be deleted while something outside the write places or links it;
+- stamps;
+- stale writes, which refuse the commit (`ConflictError`), or under `{ onConflict: 'skip' }` (bulk
+  changes, migrations) are left alone and returned in `conflicts`;
+- one Mongo transaction for the records and their history entries, all sharing one batch;
+- scheduling the membership sync when what a view reaches may have changed.
+
+`write.js`, `bulk.js` and `replaceWith.js` decide what an edit means and never write to Mongo
+themselves. Nothing else may write `vocab_terms`, `vocab_views` or `vocab_facets`, apart from the
+membership sync's `$addToSet`. `write.db-check.mjs` covers the
+module and every write function, under `npm run check:db`.
+
 **The facets seed themselves at boot.** `ensureFacetSeeds()` in `store/facetSeeds.js` adds any
-missing `FACET_SEEDS` facet or value on startup and never changes one that exists. Terms and views
-have no seed.
+missing `FACET_SEEDS` facet or value on startup, as the actor `seed`, and never changes one that
+exists. Terms and views have no seed.
 
 **A one-off script against the store** wraps its work in `withVocabDb` from
 `tools/vocab/withVocabDb.mjs`, which connects with the server's credentials and closes after. The
@@ -453,10 +473,10 @@ CURIEs exactly as stored, so changing it is a migration of the store, never just
     one. **It is not, and has not been for a long time** — most of that view's tokens are derived
     guesses rather than authored values. Check the count before trusting the view's output; do not
     read a filled column as a settled one.
-- **`seedFacets` cannot add a value to a facet that already exists.** `$setOnInsert` writes a facet
-  whole or not at all, so a new value in `FACET_SEEDS` never reaches a live store — it fails quietly
-  and downstream, where the SKOS export drops labels using it and the validator refuses the next
-  edit to any term carrying one. `reconcileFacetValues` exists for this and both CLIs call it.
+- **A seed value must reach a facet that already exists.** A value missing from its set fails
+  quietly and downstream: the SKOS export drops labels using it and the validator refuses the next
+  edit to any term carrying one. So `ensureFacetSeeds` adds missing values to stored facets as well
+  as missing facets.
 
 ### The drift report
 

@@ -78,7 +78,16 @@ export const fail = ((into, message) => {
  * @returns {Promise<Map<string, Set<string>>>} `appliesTo` → allowed values
  */
 export async function allowedFacetValues() {
-    const facets = await listFacets();
+    return allowedFrom(await listFacets());
+}
+
+/**
+ * The allowed values for each faceted field, from these facets.
+ *
+ * @param {Array<object>} facets
+ * @returns {Map<string, Set<string>>} `appliesTo` → allowed values
+ */
+export function allowedFrom(facets) {
     const allowed = new Map();
     facets.forEach((facet) => {
         const values = new Set((facet.values ?? []).map((value) => value[facet.key]));

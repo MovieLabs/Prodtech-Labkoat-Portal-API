@@ -10,20 +10,18 @@
  *
  * Refused where the dropped term carries an arrangement of its own (combining two arrangements is a
  * decision, not a substitution) or where the kept term places the dropped one (it would contain
- * itself). A dry run says what would move. Every write shares one history batch.
+ * itself). A dry run says what would move. It is one unit of work, so it lands whole or not at all.
  *
  * @module vocabulary/store/replaceWith
  */
 
-import { ValidationError, stamped } from '../../concurrency.js';
+import { ValidationError } from '../../concurrency.js';
 import { resolveView } from '../resolve.js';
 
-import { VOCAB_TERMS, VOCAB_VIEWS, vocabCollection } from './collections.js';
-import { replaceUnchanged } from './concurrency.js';
-import { inBatch } from './history.js';
-import { scheduleMembershipSync } from './membership.js';
+import { VOCAB_TERMS, vocabCollection } from './collections.js';
 import { listViews, prefLabel, termUsage } from './read.js';
-import { deleteTerm } from './write.js';
+import { vocabularyWrite } from './vocabularyWrite.js';
+import { removeTerm } from './write.js';
 
 export const REMOVE_MODES = ['delete', 'deprecate'];
 
@@ -95,78 +93,71 @@ async function viewsShowing(termId) {
  * @returns {Promise<ReplaceOutcome>}
  * @throws {ValidationError|ConflictError}
  */
-export function replaceWith(fromId, intoId, actor, { copyLabels = true, remove = 'delete', dryRun = false } = {}) {
-    return inBatch(async () => {
-        if (!REMOVE_MODES.includes(remove)) throw new ValidationError([`remove must be one of ${REMOVE_MODES.join(', ')}`]);
-        if (!intoId || fromId === intoId) throw new ValidationError(['Choose a different term to replace it with']);
-        const [from, into] = await Promise.all([
-            vocabCollection(VOCAB_TERMS).findOne({ _id: fromId }),
-            vocabCollection(VOCAB_TERMS).findOne({ _id: intoId }),
+export async function replaceWith(fromId, intoId, actor, { copyLabels = true, remove = 'delete', dryRun = false } = {}) {
+    if (!REMOVE_MODES.includes(remove)) throw new ValidationError([`remove must be one of ${REMOVE_MODES.join(', ')}`]);
+    if (!intoId || fromId === intoId) throw new ValidationError(['Choose a different term to replace it with']);
+    const work = vocabularyWrite(actor);
+    const from = await work.read('term', fromId);
+    const into = await work.read('term', intoId);
+    if (!from || !into) throw new ValidationError([`No such term: ${!from ? fromId : intoId}`]);
+    if ((from.member ?? []).length || (from.fork ?? []).length) {
+        throw new ValidationError([
+            `${prefLabel(from)} carries an arrangement of its own. Move or remove what it arranges `
+            + 'first: combining two arrangements is not something a replacement can decide.',
         ]);
-        if (!from || !into) throw new ValidationError([`No such term: ${!from ? fromId : intoId}`]);
-        if ((from.member ?? []).length || (from.fork ?? []).length) {
-            throw new ValidationError([
-                `${prefLabel(from)} carries an arrangement of its own. Move or remove what it arranges `
-                + 'first: combining two arrangements is not something a replacement can decide.',
-            ]);
-        }
+    }
 
-        const usage = await termUsage(fromId);
-        if (usage.collections.some((doc) => doc._id === intoId)) {
-            throw new ValidationError([`${prefLabel(into)} places ${prefLabel(from)}, so it would contain itself.`]);
-        }
+    const usage = await termUsage(fromId);
+    if (usage.collections.some((doc) => doc._id === intoId)) {
+        throw new ValidationError([`${prefLabel(into)} places ${prefLabel(from)}, so it would contain itself.`]);
+    }
 
-        const listsOf = ((doc) => [doc.member, ...(doc.fork ?? []).map((fork) => fork.member)]);
-        const containers = [
-            ...usage.collections.map((doc) => ({ doc, kind: 'term' })),
-            ...usage.views.map((doc) => ({ doc, kind: 'view' })),
-        ];
-        const linkers = await vocabCollection(VOCAB_TERMS)
-            .find({ 'link.term': fromId, '_id': { $ne: fromId } }, { projection: { _id: 1 } })
-            .toArray();
-        const held = new Set((into.label ?? []).map((label) => label.value.toLowerCase()));
-        const copied = copyLabels
-            ? (from.label ?? []).filter((label) => label.labelType !== 'omcToken' && !held.has(label.value.toLowerCase()))
-            : [];
+    const listsOf = ((doc) => [doc.member, ...(doc.fork ?? []).map((fork) => fork.member)]);
+    const containers = [
+        ...usage.collections.map((doc) => ({ doc, kind: 'term' })),
+        ...usage.views.map((doc) => ({ doc, kind: 'view' })),
+    ];
+    const linkers = await vocabCollection(VOCAB_TERMS)
+        .find({ 'link.term': fromId, '_id': { $ne: fromId } }, { projection: { _id: 1 } })
+        .toArray();
+    const held = new Set((into.label ?? []).map((label) => label.value.toLowerCase()));
+    const copied = copyLabels
+        ? (from.label ?? []).filter((label) => label.labelType !== 'omcToken' && !held.has(label.value.toLowerCase()))
+        : [];
 
-        const outcome = {
-            placements: containers.reduce((sum, { doc }) => sum + listsOf(doc)
-                .reduce((n, list) => n + (list ?? []).filter((row) => row.term === fromId).length, 0), 0),
-            containers: containers.map(({ doc, kind }) => ({
-                id: doc._id,
-                kind,
-                label: kind === 'view'
-                    ? (doc.label ?? []).find((label) => label.labelType === 'pref')?.value ?? doc._id
-                    : prefLabel(doc),
-            })),
-            views: await viewsShowing(fromId),
-            doubled: containers.filter(({ doc }) => listsOf(doc).some((list) => holdsBoth(list, fromId, intoId)))
-                .map(({ doc }) => doc._id),
-            links: linkers.length,
-            linkedBy: linkers.map((one) => one._id),
-            labels: copied.map((label) => label.value),
-            remove,
-            applied: false,
-        };
-        if (dryRun) return outcome;
+    const outcome = {
+        placements: containers.reduce((sum, { doc }) => sum + listsOf(doc)
+            .reduce((n, list) => n + (list ?? []).filter((row) => row.term === fromId).length, 0), 0),
+        containers: containers.map(({ doc, kind }) => ({
+            id: doc._id,
+            kind,
+            label: kind === 'view'
+                ? (doc.label ?? []).find((label) => label.labelType === 'pref')?.value ?? doc._id
+                : prefLabel(doc),
+        })),
+        views: await viewsShowing(fromId),
+        doubled: containers.filter(({ doc }) => listsOf(doc).some((list) => holdsBoth(list, fromId, intoId)))
+            .map(({ doc }) => doc._id),
+        links: linkers.length,
+        linkedBy: linkers.map((one) => one._id),
+        labels: copied.map((label) => label.value),
+        remove,
+        applied: false,
+    };
+    if (dryRun) return outcome;
 
-        // Each document is read again just before it is written, so one touched by an earlier step
-        // here is written from its current state.
-        for (const { doc, kind } of containers) {
-            const store = kind === 'view' ? VOCAB_VIEWS : VOCAB_TERMS;
-            const was = await vocabCollection(store).findOne({ _id: doc._id });
-            const next = {
-                ...was,
-                member: repointed(was.member, fromId, intoId),
-                ...(Array.isArray(was.fork)
-                    ? { fork: was.fork.map((fork) => ({ ...fork, member: repointed(fork.member, fromId, intoId) })) }
-                    : {}),
-            };
-            await replaceUnchanged(store, was, stamped(next, actor), kind);
-        }
+    for (const { doc, kind } of containers) {
+        await work.change(kind, doc._id, (was) => ({
+            ...was,
+            member: repointed(was.member, fromId, intoId),
+            ...(Array.isArray(was.fork)
+                ? { fork: was.fork.map((fork) => ({ ...fork, member: repointed(fork.member, fromId, intoId) })) }
+                : {}),
+        }));
+    }
 
-        for (const { _id: id } of linkers) {
-            const was = await vocabCollection(VOCAB_TERMS).findOne({ _id: id });
+    for (const { _id: id } of linkers) {
+        await work.change('term', id, (was) => {
             const seen = new Set();
             const link = (was.link ?? [])
                 .map((one) => (one.term === fromId ? { ...one, term: intoId } : one))
@@ -176,12 +167,13 @@ export function replaceWith(fromId, intoId, actor, { copyLabels = true, remove =
                     seen.add(key);
                     return true;
                 });
-            await replaceUnchanged(VOCAB_TERMS, was, stamped({ ...was, link }, actor), 'term');
-        }
+            return { ...was, link };
+        });
+    }
 
-        const kept = await vocabCollection(VOCAB_TERMS).findOne({ _id: intoId });
+    await work.change('term', intoId, (kept) => {
         const membership = [...new Set([...(kept.dictionary ?? []), ...(from.dictionary ?? [])])];
-        const nextKept = {
+        return {
             ...kept,
             label: [...(kept.label ?? []), ...copied.map((label) => ({
                 value: label.value, language: label.language ?? 'en', labelType: 'alternate',
@@ -190,22 +182,18 @@ export function replaceWith(fromId, intoId, actor, { copyLabels = true, remove =
             // A link the dropped term made to the kept one means nothing once it is gone.
             link: (kept.link ?? []).filter((one) => one.term !== fromId),
         };
-        if (JSON.stringify(nextKept) !== JSON.stringify(kept)) {
-            await replaceUnchanged(VOCAB_TERMS, kept, stamped(nextKept, actor), 'term');
-        }
-
-        if (remove === 'delete') {
-            await deleteTerm(fromId, true, actor);
-        } else {
-            const was = await vocabCollection(VOCAB_TERMS).findOne({ _id: fromId });
-            await replaceUnchanged(VOCAB_TERMS, was, stamped({
-                ...was,
-                status: 'deprecated',
-                link: [...(was.link ?? []).filter((one) => one.term !== intoId), { linkType: 'replacedBy', term: intoId }],
-            }, actor), 'term');
-        }
-
-        scheduleMembershipSync(actor);
-        return { ...outcome, applied: true };
     });
+
+    if (remove === 'delete') {
+        await removeTerm(work, fromId, true);
+    } else {
+        await work.change('term', fromId, (was) => ({
+            ...was,
+            status: 'deprecated',
+            link: [...(was.link ?? []).filter((one) => one.term !== intoId), { linkType: 'replacedBy', term: intoId }],
+        }));
+    }
+
+    await work.commit();
+    return { ...outcome, applied: true };
 }

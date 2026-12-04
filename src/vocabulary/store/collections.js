@@ -74,6 +74,30 @@ export const vocabCollection = ((name) => {
 });
 
 /**
+ * Run `work` in one transaction on the vocabulary's database: every write it makes with the session
+ * it is given lands, or none does. The driver runs `work` again on a transient error, so it must
+ * start from nothing each time.
+ *
+ * @template T
+ * @param {function(import('mongodb').ClientSession): Promise<T>} work
+ * @returns {Promise<T>}
+ * @throws {Error} Before a database has been handed over
+ */
+export async function inVocabTransaction(work) {
+    if (!database) throw new Error('The vocabulary has no database: useVocabDatabase must run first');
+    const session = database.client.startSession();
+    try {
+        let outcome;
+        await session.withTransaction(async () => {
+            outcome = await work(session);
+        });
+        return outcome;
+    } finally {
+        await session.endSession();
+    }
+}
+
+/**
  * Create the indexes the vocabulary relies on.
  *
  * Idempotent — `createIndex` on an index that exists is a no-op, so this runs at every boot rather

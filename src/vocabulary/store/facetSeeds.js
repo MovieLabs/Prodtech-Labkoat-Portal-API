@@ -14,7 +14,7 @@
  *
  * ## These are seeds, not a schema
  *
- * They are written once if absent and never overwritten, because the lists are meant to be edited
+ * A missing facet or value is added and nothing is overwritten, because the lists are meant to be edited
  * in the tool. Adding "trade name" as a kind of label is an editor's job, not a deploy.
  *
  * @module vocabulary/store/facetSeeds
@@ -23,7 +23,10 @@
 import { DICTIONARY_FACET_ID, LINK_TYPE_FACET_ID } from '../dictionaries.js';
 import { TAG_FACET_ID } from '../tags.js';
 
-import { VOCAB_FACETS, vocabCollection } from './collections.js';
+import { vocabularyWrite } from './vocabularyWrite.js';
+
+/** Who the history says wrote a seed. */
+export const SEED_ACTOR = 'seed';
 
 /**
  * @typedef {object} FacetValue
@@ -165,79 +168,37 @@ export const FACET_SEEDS = [
 ];
 
 /**
- * Write any seed facet that is not already present.
+ * Write any seed facet the store is missing, and any seed value a stored facet is missing, as the
+ * actor `seed`.
  *
- * `$setOnInsert` rather than a replace: these lists are editable in the tool, and a boot must never
- * undo an editor's additions.
- *
- * @param {import('mongodb').Collection} facets - The `vocab_facets` collection
- * @returns {Promise<{inserted: number}>}
- */
-export async function seedFacets(facets) {
-    const writes = FACET_SEEDS.map((facet) => ({
-        updateOne: {
-            filter: { _id: facet._id },
-            update: { $setOnInsert: facet },
-            upsert: true,
-        },
-    }));
-    const result = await facets.bulkWrite(writes);
-    return { inserted: result.upsertedCount };
-}
-
-/**
- * Add seed **values** that a facet already in the store is missing.
- *
- * `seedFacets` cannot do this, and the gap is not obvious: `$setOnInsert` writes a whole facet or
- * nothing, so a value added to a seed above never reaches a store that already holds that facet. It
- * fails quietly and downstream — the value is not in the controlled set, so the SKOS export drops
- * every label using it and the validator refuses the next edit to any term carrying one. `omcToken`
- * was added to `facet:labelType` and did exactly that.
- *
- * **This adds and never removes or rewrites.** A value an editor changed keeps their version; a
- * value they deleted does come back, which is the one cost. Worth paying: the alternative is that a
- * seeded value can never reach an existing store, silently.
- *
- * @param {import('mongodb').Collection} facets - The `vocab_facets` collection
- * @returns {Promise<{added: Array<{facet: string, value: string}>}>}
- */
-export async function reconcileFacetValues(facets) {
-    const stored = await facets.find({ _id: { $in: FACET_SEEDS.map((facet) => facet._id) } }).toArray();
-    const byId = new Map(stored.map((facet) => [facet._id, facet]));
-
-    const added = [];
-    const writes = [];
-
-    FACET_SEEDS.forEach((seed) => {
-        const held = byId.get(seed._id);
-        if (!held) return; // `seedFacets` inserts it whole; nothing to reconcile.
-
-        const have = new Set((held.values ?? []).map((value) => value[seed.key]));
-        const missing = (seed.values ?? []).filter((value) => !have.has(value[seed.key]));
-        if (!missing.length) return;
-
-        missing.forEach((value) => added.push({ facet: seed._id, value: value[seed.key] }));
-        writes.push({
-            updateOne: {
-                filter: { _id: seed._id },
-                update: { $push: { values: { $each: missing } } },
-            },
-        });
-    });
-
-    if (writes.length) await facets.bulkWrite(writes);
-    return { added };
-}
-
-/**
- * Write any seed facet or seed value the store is missing. Run at boot; adds and never rewrites.
+ * **This adds and never removes or rewrites.** The lists are editable in the tool, so a value an
+ * editor changed keeps their version; a value they deleted does come back. A whole-facet insert
+ * alone would never reach a store that already holds the facet, and a value missing from its set
+ * makes the SKOS export drop every label using it and the validator refuse the next edit to any term
+ * carrying one.
  *
  * @returns {Promise<{inserted: number, added: Array<{facet: string, value: string}>}>}
  */
 export async function ensureFacetSeeds() {
-    const facets = vocabCollection(VOCAB_FACETS);
-    const { inserted } = await seedFacets(facets);
-    const { added } = await reconcileFacetValues(facets);
+    const work = vocabularyWrite(SEED_ACTOR);
+    let inserted = 0;
+    const added = [];
+
+    for (const seed of FACET_SEEDS) {
+        const held = await work.read('facet', seed._id);
+        if (!held) {
+            work.create('facet', seed);
+            inserted += 1;
+            continue;
+        }
+        const have = new Set((held.values ?? []).map((value) => value[seed.key]));
+        const missing = (seed.values ?? []).filter((value) => !have.has(value[seed.key]));
+        if (!missing.length) continue;
+        missing.forEach((value) => added.push({ facet: seed._id, value: value[seed.key] }));
+        await work.change('facet', seed._id, (facet) => ({ ...facet, values: [...(facet.values ?? []), ...missing] }));
+    }
+
+    await work.commit();
     return { inserted, added };
 }
 
