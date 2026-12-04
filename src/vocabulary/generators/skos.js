@@ -15,11 +15,11 @@
  * omitted **because somebody decided it should be**. A type with no facet entry at all is a
  * different thing: it is unknown, and it is reported rather than dropped in silence.
  *
- * ## A dictionary, and one arrangement of it
+ * ## The Vocabulary, and one arrangement of it
  *
  * The document is written in three blocks, and the split is the point of the shape rather than a
  * formatting preference. The **terms** carry identity and properties and no structure — that is the
- * dictionary, and a term means the same thing in every view that reaches it. The **arrangement**
+ * Vocabulary, and a term means the same thing in every view that reaches it. The **arrangement**
  * says what this view does with them: which terms head schemes, what is broader than what, and that
  * all of it arrived together as one `skos:Collection`.
  *
@@ -69,7 +69,7 @@ const BLOCKS = [
  * purpose, so the union of two structures is not itself a considered structure. Saying so in the
  * document means a consumer merging them has been told, rather than finding out from the result.
  */
-const STANDALONE = 'This is a standalone scheme. Its structure is one view of the term dictionary; '
+const STANDALONE = 'This is a standalone scheme. Its structure is one view of the Vocabulary; '
     + 'the terms carry their own identity and properties independently of it. It may be merged with '
     + 'other schemes, but a merge combines structures that were arranged for different purposes, and '
     + 'the result may not be coherent.';
@@ -231,6 +231,16 @@ export function skosTriples(resolution, projections) {
                 return;
             }
             if (predicate) add(termId, predicate, literal(entry.value, entry.language), 'terms');
+        });
+
+        // Links to other terms, by identifier, whether or not this view publishes the other term.
+        (term.link ?? []).forEach((entry) => {
+            const { predicate, known } = projection(projections, 'link', entry.linkType);
+            if (!known) {
+                problems.unknownTypes.push({ term: termId, target: 'link', type: entry.linkType });
+                return;
+            }
+            if (predicate) add(termId, predicate, ref(entry.term), 'terms');
         });
 
         // Structure. Deduplicated across placements: a term appearing three times in one scheme

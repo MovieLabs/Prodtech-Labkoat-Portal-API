@@ -23,7 +23,9 @@ import { generate, generatorDescriptors, isGenerator } from '../vocabulary/gener
 import { describeProblems } from '../vocabulary/problems.js';
 import { childrenByPlacement, placementKey, resolveView } from '../vocabulary/resolve.js';
 import { hasDefinition, termSnippet } from '../vocabulary/snippet.js';
+import { bulkUpdate } from '../vocabulary/store/bulk.js';
 import { historyOf } from '../vocabulary/store/history.js';
+import { missingMembership } from '../vocabulary/store/membership.js';
 import {
     allTerms,
     getTerm,
@@ -284,6 +286,27 @@ router.get('/history/:id', authenticated, async (req, res, next) => {
         res.json(await historyOf(req.params.id));
     } catch (err) {
         next(err);
+    }
+});
+
+/** Terms a Dictionary's views show that are not stored as its members, by Dictionary. */
+router.get('/dictionaries/missing', authenticated, async (req, res, next) => {
+    try {
+        res.json(await missingMembership());
+    } catch (err) {
+        next(err);
+    }
+});
+
+/**
+ * One change to many terms: add or remove a tag, set a status, or take terms out of a Dictionary.
+ * `dryRun: true` reports what it would do without writing.
+ */
+router.post('/bulk', authenticated, async (req, res, next) => {
+    try {
+        res.json(await bulkUpdate(req.body ?? {}, await actorOf(req)));
+    } catch (err) {
+        writeFailed(err, res, next);
     }
 });
 

@@ -20,6 +20,7 @@
  * @module vocabulary/store/facetSeeds
  */
 
+import { DICTIONARY_FACET_ID, LINK_TYPE_FACET_ID } from '../dictionaries.js';
 import { TAG_FACET_ID } from '../tags.js';
 
 /**
@@ -82,7 +83,34 @@ export const FACET_SEEDS = [
             { noteType: 'scope', label: { en: 'Scope' }, skos: 'skos:scopeNote' },
             { noteType: 'history', label: { en: 'History' }, skos: 'skos:historyNote' },
             { noteType: 'change', label: { en: 'Change' }, skos: 'skos:changeNote' },
+            // An open question about the term, deleted once resolved. Working state, never published.
+            { noteType: 'issue', label: { en: 'Issue' }, skos: null },
         ],
+    },
+    {
+        _id: LINK_TYPE_FACET_ID,
+        appliesTo: 'link',
+        key: 'linkType',
+        label: { en: 'Link' },
+        definition: { en: 'The kinds of link one term can make to another.' },
+        values: [
+            { linkType: 'replacedBy', label: { en: 'Replaced by' }, skos: 'dct:isReplacedBy' },
+            // Recorded so the duplicate check stops pairing two terms that share a name on purpose.
+            { linkType: 'distinctFrom', label: { en: 'Distinct from' }, skos: null },
+            { linkType: 'closeMatch', label: { en: 'Close match' }, skos: 'skos:closeMatch' },
+        ],
+    },
+    {
+        _id: DICTIONARY_FACET_ID,
+        appliesTo: 'dictionary',
+        key: 'dictionary',
+        label: { en: 'Dictionaries' },
+        definition: {
+            en: 'The named sets of terms the vocabulary is organised into, each with its own tags '
+                + 'and views.',
+        },
+        // Seeded empty for the reason the tag list is: a seeded value cannot be deleted.
+        values: [],
     },
     {
         _id: 'facet:exampleType',

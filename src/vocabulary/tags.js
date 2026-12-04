@@ -1,16 +1,17 @@
 /**
- * Tags: one controlled list of single words, carried by terms and offered view by view.
+ * Tags: one controlled list of single words, given to terms within a Dictionary and offered view by
+ * view.
  *
- * ## Three records, three jobs
+ * ## The records
  *
- * - **The list** is a facet with `appliesTo: 'tag'` — one store-wide set, edited under Controlled
+ * - **The list** is a facet with `appliesTo: 'tag'`: one store-wide set, edited under Controlled
  *   sets. Each value is `{ tag: <key>, label: { en: <word> }, colour: <swatch> }`. `colour` names a
- *   swatch the editor draws the tag in, the same in every view; which swatches exist is the
- *   editor's decision, so only its shape is checked here.
- * - **A term** carries the keys it has been given in `tag`, with no regard to any view.
- * - **A view** names the keys it offers in `tags`. It decides both which of a term's tags are shown
- *   with it there and which can be given to it there, and it is how one audience's tags stay out of
- *   another's view.
+ *   swatch the editor draws the tag in, the same everywhere; which swatches exist is the editor's
+ *   decision, so only its shape is checked here.
+ * - **A Dictionary** chooses which of the list it uses. See `dictionaries.js`.
+ * - **A term** carries `tag: [{ dictionary, tag }…]`: each tag is given in one Dictionary.
+ * - **A view** offers its Dictionary's tags, set as `tags` on the view when it is read. A view not
+ *   yet given a Dictionary offers the keys stored in its own `tags`.
  *
  * ## The key is not the word
  *
@@ -20,12 +21,14 @@
  *
  * ## Removal is lazy
  *
- * Deleting a tag from the list rewrites no term and no view. A view's `tags` are filtered against
- * the list whenever the view is read, and a term's `tag` whenever the term is written, so a removed
- * tag stops being shown at once and leaves the stored records the next time each one is saved.
+ * Deleting a tag from the list rewrites no term and no view. A view's tags are filtered against the
+ * list whenever the view is read, and a term's whenever the term is written, so a removed tag stops
+ * being shown at once and leaves the stored records the next time each one is saved.
  *
  * @module vocabulary/tags
  */
+
+import { tagDictionaryOf, tagsInDictionary } from './dictionaries.js';
 
 /** The one tag list. Named here for the seed; nothing else looks it up by id. */
 export const TAG_FACET_ID = 'facet:tag';
@@ -71,14 +74,15 @@ export const knownOnly = ((tags, known) => [...new Set(
 )]);
 
 /**
- * A record with one tag field filtered to the tags that still exist.
+ * A record with one tag field filtered to the tags that still exist. Used for a view's own `tags`;
+ * a term's tags go through `withDictionaryInvariants`.
  *
  * **An emptied list stays, as `[]`.** A term is written over the stored document, so a field left
  * out is a field kept — dropping an empty list here would bring back every tag somebody had just
  * removed.
  *
  * @param {object} doc
- * @param {string} field - `tag` on a term, `tags` on a view
+ * @param {string} field
  * @param {Set<string>} known
  * @returns {object}
  */
@@ -88,15 +92,16 @@ export function withKnownTags(doc, field, known) {
 }
 
 /**
- * The tags a view shows for a term: those the term carries that the view offers.
+ * The tags a view shows for a term: those the term carries in the view's Dictionary that the view
+ * offers, as keys.
  *
  * @param {object} term
- * @param {object} view
+ * @param {object} view - As read, so `tags` holds what it offers
  * @returns {string[]}
  */
 export function viewTagsOf(term, view) {
     const offered = new Set(view?.tags ?? []);
-    return (term?.tag ?? []).filter((tag) => offered.has(tag));
+    return tagsInDictionary(term, tagDictionaryOf(view)).filter((tag) => offered.has(tag));
 }
 
 /**

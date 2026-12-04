@@ -819,6 +819,105 @@ paths:
                 '401':
                     $ref: '#/components/responses/Unauthorized'
 
+    /api/vocab/v1/dictionaries/missing:
+        get:
+            tags: [Terms]
+            summary: Terms a Dictionary's views show that are not stored as its members
+            responses:
+                '200':
+                    description: One entry per Dictionary with any, naming the terms
+                    content:
+                        application/json:
+                            schema:
+                                type: array
+                                items:
+                                    type: object
+                                    properties:
+                                        dictionary:
+                                            type: string
+                                        terms:
+                                            type: array
+                                            items:
+                                                type: string
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+
+    /api/vocab/v1/bulk:
+        post:
+            tags: [Terms]
+            summary: Apply one change to many terms
+            description: |
+                Add or remove a tag in a Dictionary, set a status, or take terms out of a Dictionary.
+                Every write shares one history batch. `dryRun` reports what the change would do
+                without writing. Deprecating is refused, since each deprecated term points at what
+                replaces it; moving published terms to another status needs `confirmPublished`.
+                Taking terms out of a Dictionary skips those one of its views still shows. A term
+                changed by someone else between the read and the write is left alone and listed in
+                `conflicts`.
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [ids, op]
+                            properties:
+                                ids:
+                                    type: array
+                                    items:
+                                        type: string
+                                op:
+                                    type: string
+                                    enum: [addTag, removeTag, setStatus, removeFromDictionary]
+                                dictionary:
+                                    type: string
+                                tag:
+                                    type: string
+                                status:
+                                    type: string
+                                confirmPublished:
+                                    type: boolean
+                                dryRun:
+                                    type: boolean
+            responses:
+                '200':
+                    description: What the change does, or did
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    count:
+                                        type: integer
+                                    changed:
+                                        type: integer
+                                    alsoElsewhere:
+                                        type: array
+                                        items:
+                                            type: string
+                                    published:
+                                        type: array
+                                        items:
+                                            type: string
+                                    skipped:
+                                        type: array
+                                        items:
+                                            type: string
+                                    missing:
+                                        type: array
+                                        items:
+                                            type: string
+                                    conflicts:
+                                        type: array
+                                        items:
+                                            type: string
+                                    applied:
+                                        type: boolean
+                '400':
+                    description: The request is not one the store accepts
+                '401':
+                    $ref: '#/components/responses/Unauthorized'
+
     # ============================================================
     # Arrangements
     # ============================================================
@@ -1888,10 +1987,41 @@ components:
                 tag:
                     type: array
                     items:
+                        oneOf:
+                            - type: object
+                              required: [dictionary, tag]
+                              properties:
+                                  dictionary:
+                                      type: string
+                                  tag:
+                                      type: string
+                            - type: string
+                    description: |
+                        The tags this term carries, each given in a Dictionary as `{dictionary, tag}`.
+                        A plain string is a tag given before Dictionaries existed, read as a tag in
+                        `omc-model`. A pair whose tag is not in its Dictionary's tag set, or no longer
+                        in the tag list, is dropped when the term is saved; a kept pair makes the term
+                        a member of its Dictionary.
+                dictionary:
+                    type: array
+                    items:
                         type: string
                     description: |
-                        The keys of the tags this term carries, whatever view it is seen in. A tag no
-                        longer in the tag list is dropped when the term is saved.
+                        The Dictionaries this term is in. Added to when the term carries one of a
+                        Dictionary's tags or one of its views shows the term; removed from only by the
+                        bulk `removeFromDictionary` action.
+                link:
+                    type: array
+                    items:
+                        type: object
+                        required: [linkType, term]
+                        properties:
+                            linkType:
+                                type: string
+                                description: From the `facet:linkType` set, e.g. replacedBy, distinctFrom, closeMatch
+                            term:
+                                type: string
+                    description: Links to other terms, which must exist
                 member:
                     type: array
                     items:
@@ -2001,8 +2131,14 @@ components:
                         type: string
                     description: |
                         The keys of the tags this view offers — which of a term's tags are shown in
-                        it, and which can be given to a term in it. Filtered against the tag list
-                        on every read. Absent offers none.
+                        it, and which can be given to a term in it. For a view with a `dictionary`,
+                        set on read to that Dictionary's tag set and never stored. Filtered against
+                        the tag list on every read. Absent offers none.
+                dictionary:
+                    type: string
+                    description: |
+                        The Dictionary this view belongs to, from `facet:dictionary`. Terms the view
+                        shows become members of it.
                 arrange:
                     type: object
                     properties:

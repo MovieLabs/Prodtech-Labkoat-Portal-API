@@ -103,7 +103,21 @@ export function normaliseTerm(term) {
                 })),
             }
             : {}),
-        ...(Array.isArray(term.tag) ? { tag: term.tag.map(oneLine) } : {}),
+        ...(Array.isArray(term.tag)
+            ? {
+                tag: term.tag.map((entry) => (entry && typeof entry === 'object'
+                    ? { ...entry, dictionary: oneLine(entry.dictionary), tag: oneLine(entry.tag) }
+                    : oneLine(entry))),
+            }
+            : {}),
+        ...(Array.isArray(term.dictionary) ? { dictionary: term.dictionary.map(oneLine) } : {}),
+        ...(Array.isArray(term.link)
+            ? {
+                link: term.link.map((entry) => ({
+                    ...entry, linkType: oneLine(entry?.linkType), term: oneLine(entry?.term),
+                })),
+            }
+            : {}),
         ...(term.status ? { status: oneLine(term.status) } : {}),
         ...(term.arrangementName ? { arrangementName: oneLine(term.arrangementName) } : {}),
     };
@@ -130,6 +144,7 @@ export function normaliseView(view) {
         ...(view.filename ? { filename: oneLine(view.filename) } : {}),
         ...(view.labelType ? { labelType: oneLine(view.labelType) } : {}),
         ...(Array.isArray(view.tags) ? { tags: view.tags.map(oneLine) } : {}),
+        ...(view.dictionary ? { dictionary: oneLine(view.dictionary) } : {}),
     };
 }
 
@@ -155,6 +170,7 @@ export function normaliseFacet(facet) {
             ...(value.label ? { label: localisedField(value.label, oneLine) } : {}),
             ...(typeof value.skos === 'string' ? { skos: oneLine(value.skos) } : {}),
             ...(typeof value.colour === 'string' ? { colour: oneLine(value.colour) } : {}),
+            ...(Array.isArray(value.tags) ? { tags: value.tags.map(oneLine) } : {}),
         })),
     };
 }

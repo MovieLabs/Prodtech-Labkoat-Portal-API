@@ -21,6 +21,7 @@
  * @module vocabulary/store/validate
  */
 
+import { linkErrors } from '../dictionaries.js';
 import { PROFILE_KINDS, profileKindOf } from '../exportProfiles.js';
 import { fieldCatalogue } from '../fields.js';
 
@@ -145,9 +146,14 @@ export function validateTerm(term, allowed) {
     checkTypes(term?.note, 'note', 'noteType');
     checkTypes(term?.example, 'example', 'exampleType');
 
-    // Shape only. A tag the list no longer holds is filtered out before this is reached, not
-    // refused — see `vocabulary/tags.js`.
-    checkTagList(term?.tag, 'A term’s tags', found);
+    // Shape only. A tag the list or its Dictionary no longer holds is filtered out before this is
+    // reached, not refused — see `vocabulary/dictionaries.js`.
+    checkTermTags(term?.tag, found);
+    if (term?.dictionary !== undefined
+        && (!Array.isArray(term.dictionary) || term.dictionary.some((key) => typeof key !== 'string' || !key))) {
+        fail(found, 'A term’s Dictionaries must be a list of Dictionary keys');
+    }
+    linkErrors(term, allowed.get('link')).forEach((message) => fail(found, message));
 
     checkArrangement(term, found);
 
@@ -166,6 +172,21 @@ function checkTagList(tags, what, found) {
     if (!Array.isArray(tags) || tags.some((tag) => typeof tag !== 'string' || !tag)) {
         fail(found, `${what} must be a list of tag keys`);
     }
+}
+
+/**
+ * Check a term's tags: each a `{dictionary, tag}` pair, or a plain tag key from before Dictionaries.
+ *
+ * @param {*} tags
+ * @param {ValidationResult} found
+ */
+function checkTermTags(tags, found) {
+    if (tags === undefined) return;
+    const ok = Array.isArray(tags) && tags.every((entry) => (typeof entry === 'string'
+        ? !!entry
+        : !!entry && typeof entry.dictionary === 'string' && !!entry.dictionary
+            && typeof entry.tag === 'string' && !!entry.tag));
+    if (!ok) fail(found, 'A term’s tags must be a list of {dictionary, tag} pairs');
 }
 
 /**
@@ -402,9 +423,15 @@ export function validateView(view, allowed) {
         fail(found, `"${view.labelType}" is not a known label type. Use one of: ${[...permittedLabels].join(', ')}`);
     }
 
-    // Which tags this view offers. Shape only, as on a term: one the list no longer holds is filtered
-    // out rather than refused.
+    // Which tags this view offers, for a view not yet given a Dictionary. Shape only, as on a term:
+    // one the list no longer holds is filtered out rather than refused.
     checkTagList(view?.tags, 'The tags a view offers', found);
+
+    // The Dictionary this view belongs to, and so the tags it offers.
+    const dictionaries = allowed.get('dictionary') ?? new Set();
+    if (view?.dictionary !== undefined && view.dictionary !== null && !dictionaries.has(view.dictionary)) {
+        fail(found, `"${view.dictionary}" is not a Dictionary. Use one of: ${[...dictionaries].join(', ') || '(none yet)'}`);
+    }
 
     checkArrange(view, found);
 

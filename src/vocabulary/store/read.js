@@ -10,6 +10,7 @@
  * @module vocabulary/store/read
  */
 
+import { dictionaryMap } from '../dictionaries.js';
 import { tagKeys, withKnownTags } from '../tags.js';
 
 import {
@@ -170,40 +171,54 @@ export function localised(field, language = DEFAULT_LANGUAGE) {
 /** Every facet, for projection lookup and for the editor. */
 export const listFacets = (() => vocabCollection(VOCAB_FACETS).find({}).toArray());
 
-/** The keys of every tag in the list. */
-const currentTagKeys = (async () => tagKeys(
-    await vocabCollection(VOCAB_FACETS).find({ appliesTo: 'tag' }).toArray(),
-));
+/** What a view's offered tags are read from: the tag list and the Dictionaries. */
+const tagSources = (async () => {
+    const facets = await vocabCollection(VOCAB_FACETS).find({ appliesTo: { $in: ['tag', 'dictionary'] } }).toArray();
+    return { known: tagKeys(facets), dictionaries: dictionaryMap(facets) };
+});
 
 /**
- * One view.
+ * A view as read: `tags` set to what it offers.
  *
- * **Its `tags` are filtered against the tag list on every read**, so a tag removed from the list
- * stops being offered, shown or published at once — and the next save of the view drops it for
- * good. See `vocabulary/tags.js`.
+ * A view with a Dictionary offers that Dictionary's tags, in the tag set's order; one without offers
+ * its own stored `tags`. Either way only tags the list still holds, so a tag removed from the list
+ * stops being offered, shown or published at once. See `vocabulary/tags.js`.
+ *
+ * @param {object} view
+ * @param {{known: Set<string>, dictionaries: Map<string, object>}} sources
+ * @returns {object}
+ */
+function withOfferedTags(view, { known, dictionaries }) {
+    if (!view?.dictionary) return withKnownTags(view, 'tags', known);
+    const offered = [...(dictionaries.get(view.dictionary)?.tags ?? [])].filter((tag) => known.has(tag));
+    return { ...view, tags: offered };
+}
+
+/**
+ * One view, with the tags it offers.
  *
  * @param {string} id
  * @returns {Promise<object|null>}
  */
 export async function getView(id) {
-    const [view, known] = await Promise.all([
+    const [view, sources] = await Promise.all([
         vocabCollection(VOCAB_VIEWS).findOne({ _id: id }),
-        currentTagKeys(),
+        tagSources(),
     ]);
-    return view ? withKnownTags(view, 'tags', known) : view;
+    return view ? withOfferedTags(view, sources) : view;
 }
 
 /**
- * Every view, for the list route, filtered as `getView` is.
+ * Every view, for the list route, read as `getView` reads one.
  *
  * @returns {Promise<Array<object>>}
  */
 export async function listViews() {
-    const [views, known] = await Promise.all([
+    const [views, sources] = await Promise.all([
         vocabCollection(VOCAB_VIEWS).find({}).toArray(),
-        currentTagKeys(),
+        tagSources(),
     ]);
-    return views.map((view) => withKnownTags(view, 'tags', known));
+    return views.map((view) => withOfferedTags(view, sources));
 }
 
 /** One term. A term carrying a `member` array is what used to be a collection. */

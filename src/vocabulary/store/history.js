@@ -81,12 +81,14 @@ export async function recordHistory(store, before, after, actor) {
     const changed = changedFields(before, after);
     if (!changed.length) return;
 
+    // The write's own stamp when it set one; a write that leaves the stamp alone happened now.
+    const stampedNow = !!after?.modified && after.modified !== before?.modified;
     const entry = {
         recordId: (after ?? before)._id,
         kind,
         op: (!before && 'create') || (!after && 'delete') || 'update',
-        at: after?.modified ?? new Date().toISOString(),
-        actor: after?.modifiedBy ?? actor ?? 'unknown',
+        at: stampedNow ? after.modified : new Date().toISOString(),
+        actor: (stampedNow && after.modifiedBy) || actor || 'unknown',
         changed,
         before,
         after,

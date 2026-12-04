@@ -17,9 +17,10 @@
  * @module vocabulary/store/write
  */
 
+import { dictionaryMap, prepareDictionaryValues, withDictionaryInvariants } from '../dictionaries.js';
 import { PROFILE_KINDS, profileKindOf } from '../exportProfiles.js';
 import { validateTableConfig } from '../tableConfig.js';
-import { prepareTagValues, withKnownTags } from '../tags.js';
+import { knownOnly, prepareTagValues } from '../tags.js';
 
 import {
     VOCAB_FACETS,
@@ -40,6 +41,7 @@ import { inBatch, recordHistory, withHistory } from './history.js';
 import {
     ARRANGEMENT_NONE, arrangementContainer, mintTermIds, nextForkId, readArrangementContainer, viewId as viewId_,
 } from './ids.js';
+import { scheduleMembershipSync } from './membership.js';
 import { normaliseFacet, normaliseTerm, normaliseView } from './normalise.js';
 import { arrangementOf, listFacets, termUsage } from './read.js';
 import {
@@ -73,10 +75,11 @@ export async function createTerms(terms, actor) {
 
     const ids = await mintTermIds(terms.length);
     const allowed = await allowedFacetValues();
+    const dictionaries = dictionaryMap(await listFacets());
 
     // Tidied before anything looks at it, so the duplicate-label check compares what will be stored
     // rather than what happened to be pasted.
-    const prepared = terms.map((term, index) => stamped(withKnownTags(normaliseTerm({
+    const prepared = terms.map((term, index) => stamped(withDictionaryInvariants(normaliseTerm({
         status: 'proposed', // The safe default: a new term is a proposal until somebody says otherwise
         label: [],
         note: [],
@@ -84,10 +87,11 @@ export async function createTerms(terms, actor) {
         definition: {},
         ...term,
         _id: ids[index],
-    }), 'tag', allowed.get('tag') ?? new Set()), actor));
+    }), dictionaries, allowed.get('tag') ?? new Set()), actor));
 
     const errors = prepared.flatMap((term, index) => validateTerm(term, allowed)
         .errors.map((message) => `Row ${index + 1}: ${message}`));
+    errors.push(...(await missingLinkTargets(prepared)));
     if (errors.length) throw new ValidationError(errors);
 
     // A label that already names a different term. Not refused — two things can legitimately share
@@ -100,6 +104,23 @@ export async function createTerms(terms, actor) {
         for (const term of prepared) await recordHistory(VOCAB_TERMS, null, term, actor);
     });
     return { terms: prepared, warnings };
+}
+
+/**
+ * Links in these terms pointing at a term that does not exist.
+ *
+ * @param {Array<object>} terms
+ * @returns {Promise<string[]>} Errors
+ */
+async function missingLinkTargets(terms) {
+    const targets = [...new Set(terms.flatMap((term) => (term.link ?? []).map((link) => link.term)))];
+    if (!targets.length) return [];
+    const found = await vocabCollection(VOCAB_TERMS)
+        .find({ _id: { $in: targets } }, { projection: { _id: 1 } })
+        .toArray();
+    const known = new Set(found.map((doc) => doc._id));
+    const missing = targets.filter((id) => !known.has(id));
+    return missing.length ? [`These linked terms do not exist: ${missing.join(', ')}`] : [];
 }
 
 /**
@@ -151,8 +172,11 @@ async function duplicateLabelWarnings(terms) {
 export async function replaceTerm(id, term, actor, expected) {
     const allowed = await allowedFacetValues();
     const knownTags = allowed.get('tag') ?? new Set();
+    const dictionaries = dictionaryMap(await listFacets());
+    const invariants = ((doc) => withDictionaryInvariants(doc, dictionaries, knownTags));
 
-    // A tag since removed from the list leaves the term here, on its next save.
+    // A tag since removed from the list or from its Dictionary leaves the term here, on its next
+    // save, and a tag given in a Dictionary makes the term a member of it.
     //
     // **An empty default arrangement is not an arrangement.** Carrying `member: []` puts a term in a
     // state that is neither: the palette leaves it out, because a collection with nothing in it is
@@ -162,14 +186,15 @@ export async function replaceTerm(id, term, actor, expected) {
     //
     // **An empty fork is kept**, on purpose: `createFork` makes one to be filled, and it stays listed
     // (`arrangementsOf`). Only an empty `fork` *list* is dropped.
-    const tidied = withKnownTags(normaliseTerm({ ...term }), 'tag', knownTags);
+    const tidied = invariants(normaliseTerm({ ...term }));
     if (Array.isArray(tidied.member) && !tidied.member.length) delete tidied.member;
     if (Array.isArray(tidied.fork) && !tidied.fork.length) delete tidied.fork;
 
     const prepared = stamped({ ...tidied, _id: id }, actor);
 
     const check = validateTerm(prepared, allowed);
-    if (!check.ok) throw new ValidationError(check.errors);
+    const linkProblems = await missingLinkTargets([prepared]);
+    if (!check.ok || linkProblems.length) throw new ValidationError([...check.errors, ...linkProblems]);
 
     const warnings = await duplicateLabelWarnings([prepared]);
 
@@ -178,14 +203,21 @@ export async function replaceTerm(id, term, actor, expected) {
 
     // `migrated` is dropped on edit. It marks a document the migration owns and may replace on its
     // next run; once a person has changed it, it is theirs.
-    // Filtered again once merged, for a caller that sent no `tag` and so keeps the stored one.
+    // Applied again once merged, for a caller that sent no `tag` and so keeps the stored one.
+    // Membership is only added here: the editor sends back the copy it holds, which may predate a
+    // membership the views have since written. Leaving a Dictionary is `bulk.js`'s job.
     const { migrated: _migrated, ...keep } = existing;
-    const stored = withKnownTags({ ...keep, ...prepared }, 'tag', knownTags);
+    const membership = [...new Set([...(existing.dictionary ?? []), ...(prepared.dictionary ?? [])])];
+    const stored = invariants({ ...keep, ...prepared, ...(membership.length ? { dictionary: membership } : {}) });
     const written = await vocabCollection(VOCAB_TERMS).replaceOne(basedOn(id, expected), stored);
     // Nothing matched, and the `findOne` above proved it exists — so it exists with a different
     // `modified`, which is somebody else's write landing between that read and this one.
     if (!written.matchedCount) await refuseAsStale(VOCAB_TERMS, id, 'term');
     await recordHistory(VOCAB_TERMS, existing, stored, actor);
+    // A changed arrangement may put terms in a view they were not in.
+    if (JSON.stringify([existing.member, existing.fork]) !== JSON.stringify([stored.member, stored.fork])) {
+        scheduleMembershipSync(actor);
+    }
     return { term: prepared, warnings };
 }
 
@@ -465,8 +497,19 @@ function insertUnder(members, rows, parentMid) {
  * @throws {ValidationError}
  */
 export function arrangeSubtree(containerId, mid, actor, options = {}) {
-    return inBatch(() => arrangeSubtreeWrites(containerId, mid, actor, options));
+    return inBatch(() => arrangeSubtreeWrites(containerId, mid, actor, options).then(syncAfter(actor)));
 }
+
+/**
+ * Pass a write's outcome through, having scheduled the membership sync it may call for.
+ *
+ * @param {string} [actor]
+ * @returns {function(*): *}
+ */
+const syncAfter = ((actor) => (outcome) => {
+    scheduleMembershipSync(actor);
+    return outcome;
+});
 
 async function arrangeSubtreeWrites(containerId, mid, actor, { name = null }) {
     const container = await containerOf(containerId);
@@ -558,7 +601,7 @@ async function arrangeSubtreeWrites(containerId, mid, actor, { name = null }) {
  * @throws {ValidationError}
  */
 export function unarrangeSubtree(containerId, mid, actor, force = false) {
-    return inBatch(() => unarrangeSubtreeWrites(containerId, mid, actor, force));
+    return inBatch(() => unarrangeSubtreeWrites(containerId, mid, actor, force).then(syncAfter(actor)));
 }
 
 async function unarrangeSubtreeWrites(containerId, mid, actor, force) {
@@ -650,7 +693,7 @@ async function unarrangeSubtreeWrites(containerId, mid, actor, force) {
  * @throws {ValidationError}
  */
 export function movePlacement(params, actor) {
-    return inBatch(() => movePlacementWrites(params, actor));
+    return inBatch(() => movePlacementWrites(params, actor).then(syncAfter(actor)));
 }
 
 async function movePlacementWrites({ fromId, mid, toId, toParent = null }, actor) {
@@ -1009,11 +1052,15 @@ export async function createView(view, actor) {
 
 export async function saveView(id, view, actor, expected) {
     const allowed = await allowedFacetValues();
-    const prepared = stamped(withKnownTags(
-        normaliseView({ labelStyle: 'plain', member: [], ...view, _id: id }),
-        'tags',
-        allowed.get('tag') ?? new Set(),
-    ), actor);
+    const normalised = normaliseView({ labelStyle: 'plain', member: [], ...view, _id: id });
+    // A view with a Dictionary offers that Dictionary's tags, set when it is read, so none are
+    // stored on it. One without keeps its own, filtered to tags the list still holds.
+    if (normalised.dictionary) {
+        delete normalised.tags;
+    } else if (normalised.tags !== undefined) {
+        normalised.tags = knownOnly(normalised.tags, allowed.get('tag') ?? new Set());
+    }
+    const prepared = stamped(normalised, actor);
 
     const check = validateView(prepared, allowed);
     if (!check.ok) throw new ValidationError(check.errors);
@@ -1039,6 +1086,7 @@ export async function saveView(id, view, actor, expected) {
         : await vocabCollection(VOCAB_VIEWS).replaceOne({ _id: id }, prepared, { upsert: true });
     if (expected && !written.matchedCount) await refuseAsStale(VOCAB_VIEWS, id, 'view');
     await recordHistory(VOCAB_VIEWS, was, prepared, actor);
+    if (prepared.dictionary) scheduleMembershipSync(actor);
     return prepared;
 }
 
@@ -1099,8 +1147,30 @@ export async function saveFacet(id, facet, actor, force = false, expected) {
         prepared.values = values;
     }
 
+    // **The Dictionary list is cleaned up lazily too**, as the tag list is: a term keeps a removed
+    // Dictionary until it is next saved, and shows nothing for it meanwhile. A Dictionary a view
+    // belongs to is the exception, refused, since the view would offer no tags and write no
+    // membership without anyone being told.
+    const isDictionaryList = prepared.appliesTo === 'dictionary';
+    if (isDictionaryList) {
+        const { values, errors } = prepareDictionaryValues(prepared.values ?? [], (await allowedFacetValues()).get('tag'));
+        if (errors.length) throw new ValidationError(errors);
+        prepared.values = values;
+    }
+
     const previous = await vocabCollection(VOCAB_FACETS).findOne({ _id: id });
-    if (previous && !isTagList) {
+    if (previous && isDictionaryList) {
+        const keys = new Set(prepared.values.map((value) => value.dictionary));
+        const removed = (previous.values ?? []).map((value) => value.dictionary).filter((key) => !keys.has(key));
+        const inUse = removed.length
+            ? await vocabCollection(VOCAB_VIEWS).find({ dictionary: { $in: removed } }, { projection: { _id: 1, dictionary: 1 } }).toArray()
+            : [];
+        if (inUse.length) {
+            throw new ValidationError(inUse.map((view) => `View ${view._id} belongs to the Dictionary "${view.dictionary}". `
+                + 'Move it to another Dictionary before removing this one.'));
+        }
+    }
+    if (previous && !isTagList && !isDictionaryList) {
         const before = new Set((previous.values ?? []).map((value) => value[previous.key]));
         const after = new Set((prepared.values ?? []).map((value) => value[prepared.key]));
         const removed = [...before].filter((value) => !after.has(value));
