@@ -23,6 +23,8 @@
 import { DICTIONARY_FACET_ID, LINK_TYPE_FACET_ID } from '../dictionaries.js';
 import { TAG_FACET_ID } from '../tags.js';
 
+import { VOCAB_FACETS, vocabCollection } from './collections.js';
+
 /**
  * @typedef {object} FacetValue
  * @property {object} label - Multilingual display name, keyed by language
@@ -93,11 +95,13 @@ export const FACET_SEEDS = [
         key: 'linkType',
         label: { en: 'Link' },
         definition: { en: 'The kinds of link one term can make to another.' },
+        // Kept in the store and not published: no SKOS predicate on any of them. Publishing one
+        // (`dct:isReplacedBy`, `skos:closeMatch`) is setting its SKOS predicate in the facet editor.
         values: [
-            { linkType: 'replacedBy', label: { en: 'Replaced by' }, skos: 'dct:isReplacedBy' },
+            { linkType: 'replacedBy', label: { en: 'Replaced by' }, skos: null },
             // Recorded so the duplicate check stops pairing two terms that share a name on purpose.
             { linkType: 'distinctFrom', label: { en: 'Distinct from' }, skos: null },
-            { linkType: 'closeMatch', label: { en: 'Close match' }, skos: 'skos:closeMatch' },
+            { linkType: 'closeMatch', label: { en: 'Close match' }, skos: null },
         ],
     },
     {
@@ -223,6 +227,18 @@ export async function reconcileFacetValues(facets) {
 
     if (writes.length) await facets.bulkWrite(writes);
     return { added };
+}
+
+/**
+ * Write any seed facet or seed value the store is missing. Run at boot; adds and never rewrites.
+ *
+ * @returns {Promise<{inserted: number, added: Array<{facet: string, value: string}>}>}
+ */
+export async function ensureFacetSeeds() {
+    const facets = vocabCollection(VOCAB_FACETS);
+    const { inserted } = await seedFacets(facets);
+    const { added } = await reconcileFacetValues(facets);
+    return { inserted, added };
 }
 
 /**

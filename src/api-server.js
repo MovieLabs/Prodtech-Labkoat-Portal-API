@@ -26,6 +26,7 @@ import { localStorageRoot } from './pipeline/projectConfig.js';
 import { setPipelineSecrets } from './pipeline/secrets.js';
 import { createUserSettingsIndexes } from './user/settings.js';
 import { createVocabIndexes } from './vocabulary/store/collections.js';
+import { ensureFacetSeeds } from './vocabulary/store/facetSeeds.js';
 import { initializeVocabMongo } from './vocabulary/store/mongoConnection.js';
 
 const app = express();
@@ -101,6 +102,10 @@ export default async function apiServer() {
             mongoUrl: config.VOCAB_MONGO_URL,
         });
         await createVocabIndexes();
+        const seeded = await ensureFacetSeeds();
+        if (seeded.inserted || seeded.added.length) {
+            console.log(`Vocabulary facets seeded: ${seeded.inserted} facets, values ${seeded.added.map((one) => `${one.facet}/${one.value}`).join(', ') || 'none'}`);
+        }
         await createUserSettingsIndexes();
         await createModelIndexes();
     } catch (err) {
