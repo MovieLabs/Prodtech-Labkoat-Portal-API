@@ -32,7 +32,7 @@ npm test                 # the pipeline tests — PIPELINE_FIXTURES=.. to includ
 npm run verify           # every *.verify.mjs under src, pipelines and tools, offline
 npm run check:db         # every *.db-check.mjs, against an in-memory Mongo
 npm run migrate -- status | rehearse | apply --write  # the vocabulary's migrations (see below)
-npm run move-vocabulary [-- --write [--replace]]  # copy the vocabulary out of app_config (counts by default)
+npm run move-store -- vocabulary|model [--write [--replace]]  # copy a store out of app_config (counts by default)
 npm run check            # lint, test, verify and check:db, as CI runs them
 npm run pipeline -- <cmd>  # the pipeline CLI (pipelines/cli.js)
 npm run greenlight -- post <file.json> | list | publish <id>  # SRP login, then the submission routes
@@ -51,10 +51,16 @@ the live database. The `mongod` binary is downloaded on first use into `~/.cache
 on Windows on ARM it is the x64 build. See `pipelines/CLAUDE.md` for the fixtures.
 
 **The stores are handed their database** (ADR-0004). `src/database.js` opens one Atlas connection
-and hands each store its database: the vocabulary its own (`VOCABULARY_DB`, `vocabulary`), and the
-edges, the model store and the user settings the app's (`APP_CONFIG_DB`, `app_config`). A store
-never opens one itself. The checks give each run two databases, so a store reading the other's
-fails there. A script that needs the live database uses `withVocabDb` (`tools/vocab/withVocabDb.mjs`).
+and hands each store its database: the vocabulary its own (`VOCABULARY_DB`, `vocabulary`), the
+model store its own (`MODEL_DB`, `model`), and the edges and the user settings the app's
+(`APP_CONFIG_DB`, `app_config`). A store never opens one itself. The checks give each run three
+databases, so a store reading another's fails there.
+
+**Moving a store out of `app_config`** is `npm run move-store -- vocabulary` or `-- model`: a count
+by default, `--write` to copy (refusing a target holding any of it), `--replace` to copy over it.
+What each store takes is `STORES` in `tools/db/moveStore.mjs`. It only reads `app_config`, so going
+back is deploying the code from before. Edits land in whichever database the running code uses, so
+copy while nobody is editing and deploy straight after. A script that needs the live database uses `withVocabDb` (`tools/vocab/withVocabDb.mjs`).
 
 `app.js` is the entry point; it imports `src/api-server.js`.
 
@@ -239,11 +245,6 @@ counter) and the ledger `vocab_migrations`, on the same cluster with the same lo
 `vocab_settings` and their own `vocab_counters`) stay in `app_config` and keep their prefix,
 because the cluster is shared and users name their own collections there.
 
-**Moving the vocabulary out of `app_config`** is `npm run move-vocabulary`: a count by default,
-`-- --write` to copy (refusing a target holding any of it), `--replace` to copy over it. It only
-reads `app_config`, so going back is deploying the code from before. Edits land in whichever
-database the running code uses, so copy while nobody is editing and deploy straight after.
-
 ```bash
 node src/vocabulary/generate.js --view view:media-creation --format skos-ttl --out vocab.ttl
 node src/vocabulary/drift.js --schema ../omcUtil/src/omc/validation/schema/OMC-JSON-v3.0.schema.json
@@ -311,7 +312,7 @@ npm run migrate -- apply --write [--nobody-editing]
   `FACET_SEEDS` reaches an existing store by a new migration calling `addFacetSeeds(work)`.
 - **Rehearse before applying, and read the report.** It lists every record each migration changes.
 - Only the vocabulary is on the ledger. The edges', model's and user settings' indexes are still
-  created at boot (`prepareDatabase`), until each has a database of its own.
+  created at boot (`prepareDatabase`).
 - `migrations.db-check.mjs` checks the ledger, all-or-nothing application, the incompatible gate and
   `0002` on data from before it.
 
@@ -462,7 +463,7 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   `generalConfig` holds.
 
 *The store* (`src/model/store/`, `/api/model/v1`) holds every Version's records in one collection,
-`model_records`, in `app_config`. A record is `{_id: 'version|kind|key', version, kind, key, body}`, its
+`model_records`, in its own database, `model`. A record is `{_id: 'version|kind|key', version, kind, key, body}`, its
 kind `version`, `class`, `property`, `vocabulary`, `datatype`, `edge` or `term`. model.json is assembled on
 request, once for every set of records a request compares (`records.assembleFrom`), with one read of
 the Version's records.
@@ -580,7 +581,7 @@ presents to fMam (a client_credentials grant; `serviceToken.setup` in `api-serve
 
 - Cognito: `JWKS_URI`, `USER_POOL_ID`, `CLIENT_ID`, `ISSUER`, `AUDIENCE`
 - Downstream: `FMAM_URL`, `GRAPHQL_URL` (localhost:4001 in local mode)
-- Mongo: `VOCAB_MONGO_URL` (the cluster), `VOCABULARY_DB` (`vocabulary`), `APP_CONFIG_DB` (`app_config`)
+- Mongo: `VOCAB_MONGO_URL` (the cluster), `VOCABULARY_DB` (`vocabulary`), `MODEL_DB` (`model`), `APP_CONFIG_DB` (`app_config`)
 - Cognito machine token: `COGNITO_TOKEN_URL`, `COGNITO_M2M_CLIENT_ID`, `COGNITO_M2M_SCOPE`
 - Pipelines: `PIPELINE_WORKER_COUNT` (2), `PIPELINE_WORKER_MEMORY_MB` (1024),
   `PIPELINE_RUN_TIMEOUT_MS` (15 min), `PIPELINE_RUN_TTL_MS` (30 min — how long a finished run stays

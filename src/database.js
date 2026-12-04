@@ -4,13 +4,13 @@
  * The stores do not find a database for themselves. Each takes the one it is handed:
  *
  * - the vocabulary (`vocabulary/store/collections.js`), in its own database, `config.VOCABULARY_DB`
- * - the edges (`vocabulary/edges/collections.js`), the meta-model's records
- *   (`model/store/collections.js`) and the users' settings (`user/settings.js`), in
+ * - the meta-model's records (`model/store/collections.js`), in its own, `config.MODEL_DB`
+ * - the edges (`vocabulary/edges/collections.js`) and the users' settings (`user/settings.js`), in
  *   `config.APP_CONFIG_DB`
  *
- * The server and the command-line tools open both on the Atlas cluster with one connection, using
- * the Mongo user from the fMam secret. The database checks hand the stores two in-memory databases
- * (`tools/db/checkDatabase.mjs`), so a store that reached into the other's database would fail there.
+ * The server and the command-line tools open all three on the Atlas cluster with one connection,
+ * using the Mongo user from the fMam secret. The database checks hand the stores three in-memory
+ * databases (`tools/db/checkDatabase.mjs`), so a store that reached into another's would fail there.
  *
  * @module database
  */
@@ -43,24 +43,26 @@ let client = null;
 /**
  * @typedef {object} Databases
  * @property {import('mongodb').Db|null} vocabulary - The vocabulary's own
- * @property {import('mongodb').Db|null} app - The edges', the model's and the users' settings
+ * @property {import('mongodb').Db|null} model - The model's records' own
+ * @property {import('mongodb').Db|null} app - The edges' and the users' settings
  */
 
 /**
  * Hand each store the database it keeps its data in.
  *
- * @param {Databases} databases - `null` for either takes it away again
+ * @param {Databases} databases - `null` for any takes it away again
  */
-export function useDatabases({ vocabulary, app }) {
+export function useDatabases({ vocabulary, model, app }) {
     useVocabDatabase(vocabulary);
     useEdgesDatabase(app);
-    useModelDatabase(app);
+    useModelDatabase(model);
     useSettingsDatabase(app);
 }
 
-/** The two databases on an open client, by the names the configuration gives. */
+/** The databases on an open client, by the names the configuration gives. */
 const databasesOn = ((opened) => ({
     vocabulary: opened.db(config.VOCABULARY_DB),
+    model: opened.db(config.MODEL_DB),
     app: opened.db(config.APP_CONFIG_DB),
 }));
 
@@ -88,7 +90,7 @@ export async function connectDatabase({ username, password, mongoUrl }) {
 
     const databases = databasesOn(client);
     useDatabases(databases);
-    console.log(`Connected to MongoDB (vocabulary: ${config.VOCABULARY_DB}, app: ${config.APP_CONFIG_DB})`);
+    console.log(`Connected to MongoDB (vocabulary: ${config.VOCABULARY_DB}, model: ${config.MODEL_DB}, app: ${config.APP_CONFIG_DB})`);
     return databases;
 }
 
@@ -99,7 +101,7 @@ export async function connectDatabase({ username, password, mongoUrl }) {
  */
 export async function closeDatabase() {
     if (!client) return;
-    useDatabases({ vocabulary: null, app: null });
+    useDatabases({ vocabulary: null, model: null, app: null });
     await client.close();
     client = null;
 }

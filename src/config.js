@@ -61,12 +61,14 @@ const configEnv = {
         // than from the client. Same hosted domain as the token URL.
         COGNITO_USERINFO_URL: 'https://us-west-2ew6ovss8m.auth.us-west-2.amazoncognito.com/oauth2/userInfo',
         // The service's Mongo stores, on the cluster fMam uses and with its login (SECRET_ARN.FMAM).
-        // The vocabulary has a database of its own; the edges, the model's records and the users'
-        // settings are in `app_config`, beside fMam's `projects` and `templates`. Collections there
-        // are prefixed `vocab_` or `model_`, because the cluster is shared and users name their own.
+        // The vocabulary and the model's records each have a database of their own; the edges and
+        // the users' settings are in `app_config`, beside fMam's `projects` and `templates`.
+        // Collections there are prefixed `vocab_`, because the cluster is shared and users name
+        // their own.
         // An environment other than production names databases of its own here.
         VOCAB_MONGO_URL: 'mongodb+srv://${username}:${password}@ml-prodtech.inwvg0.mongodb.net/?appName=ML-Prodtech',
         VOCABULARY_DB: 'vocabulary',
+        MODEL_DB: 'model',
         APP_CONFIG_DB: 'app_config',
         AWS_REGION: 'us-west-2',
         // Pipeline execution. Runs happen in worker threads in this process, so these bound what

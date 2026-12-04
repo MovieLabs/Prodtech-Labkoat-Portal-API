@@ -1,10 +1,10 @@
 /**
  * Empty in-memory Mongo databases for a database check (`*.db-check.mjs`), prepared as the server
- * prepares its own and handed to the stores: the vocabulary's, and the app's.
+ * prepares its own and handed to the stores: the vocabulary's, the model's and the app's.
  *
  * ```js
  * import { checkDatabase } from '../../tools/db/checkDatabase.mjs';
- * const { vocabulary, app, close } = await checkDatabase();
+ * const { vocabulary, model, app, close } = await checkDatabase();
  * try { ... } finally { await close(); }
  * ```
  *
@@ -45,18 +45,20 @@ export function startCheckServer() {
 }
 
 /**
- * Two empty databases, the vocabulary's and the app's as in production, prepared and handed to the
- * stores.
+ * Three empty databases, the vocabulary's, the model's and the app's as in production, prepared and
+ * handed to the stores.
  *
- * @returns {Promise<{vocabulary: import('mongodb').Db, app: import('mongodb').Db,
- *   close: function(): Promise<void>}>}
+ * @returns {Promise<{vocabulary: import('mongodb').Db, model: import('mongodb').Db,
+ *   app: import('mongodb').Db, close: function(): Promise<void>}>}
  */
 export async function checkDatabase() {
     const server = process.env.CHECK_DB_URI ? null : await startCheckServer();
     const client = new MongoClient(process.env.CHECK_DB_URI ?? server.getUri());
     await client.connect();
     const run = `check_${randomUUID().slice(0, 8)}`;
-    const databases = { vocabulary: client.db(`${run}_vocabulary`), app: client.db(`${run}_app`) };
+    const databases = {
+        vocabulary: client.db(`${run}_vocabulary`), model: client.db(`${run}_model`), app: client.db(`${run}_app`),
+    };
     useDatabases(databases);
     await prepareDatabase();
     // Built as any new environment is: by every migration.
@@ -64,9 +66,8 @@ export async function checkDatabase() {
     return {
         ...databases,
         close: async () => {
-            useDatabases({ vocabulary: null, app: null });
-            await databases.vocabulary.dropDatabase();
-            await databases.app.dropDatabase();
+            useDatabases({ vocabulary: null, model: null, app: null });
+            for (const db of Object.values(databases)) await db.dropDatabase();
             await client.close();
             await server?.stop();
         },

@@ -76,7 +76,7 @@ async function rehearseOn(copy) {
     const client = new MongoClient(server.getUri());
     await client.connect();
     const db = client.db('rehearsal');
-    useDatabases({ vocabulary: db, app: null });
+    useDatabases({ vocabulary: db, model: null, app: null });
     const lines = [];
     const say = ((line = '') => lines.push(line));
     try {
@@ -132,7 +132,7 @@ async function rehearseOn(copy) {
             .filter((index) => !indexesBefore[name].includes(index)).map((index) => `${name}.${index}`));
         say(`Indexes created: ${created.join(', ') || 'none'}.`);
     } finally {
-        useDatabases({ vocabulary: null, app: null });
+        useDatabases({ vocabulary: null, model: null, app: null });
         await client.close();
         await server.stop();
     }
