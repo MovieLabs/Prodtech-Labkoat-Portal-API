@@ -1072,7 +1072,7 @@ paths:
                             schema:
                                 type: string
                         Content-Disposition:
-                            description: The filename, `dictionary-<key>.ttl` or `.jsonld`
+                            description: The filename, `<key>-collection.ttl` or `.jsonld`, e.g. `omc-collection.ttl`
                             schema:
                                 type: string
                     content:

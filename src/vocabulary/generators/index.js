@@ -309,7 +309,8 @@ export async function generateDictionary({
         body: chosen.write(triples),
         contentType: chosen.contentType,
         extension: chosen.extension,
-        filename: filenameFor({ _id: `dictionary-${dictionary}` }, chosen.extension),
+        // Named like a view's export, by its key, and marked as the collection it publishes.
+        filename: filenameFor({ _id: `${dictionary}-collection` }, chosen.extension),
         problems,
         count: members.length,
     };
