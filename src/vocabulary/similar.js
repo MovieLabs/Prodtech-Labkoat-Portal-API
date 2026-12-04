@@ -110,6 +110,15 @@ export const comparedNames = ((term) => [...new Set((term?.label ?? [])
     .map((label) => label.value))]);
 
 /**
+ * What a term is called: its preferred label, which is how search, the graph and the table show
+ * it. The name that matched may be an alternate one.
+ *
+ * @param {object} term
+ * @returns {string}
+ */
+const preferredName = ((term) => (term?.label ?? []).find((label) => label.labelType === 'pref')?.value ?? term?._id);
+
+/**
  * Whether two terms are recorded as distinct.
  *
  * @param {object} a
@@ -135,7 +144,8 @@ export const settled = ((a, b) => markedDistinct(a, b)
 /**
  * @typedef {object} Similar
  * @property {string} id - The other term
- * @property {string} label - Its name that matched
+ * @property {string} pref - Its preferred name
+ * @property {string} label - Its name that matched, which may be an alternate one
  * @property {string} name - The name it was compared with
  * @property {'same'|'variant'|'close'} how
  */
@@ -158,7 +168,9 @@ export function similarTo(names, terms, { self = null } = {}) {
             const how = nameMatch(name, label);
             if (!how) return;
             const held = found.get(term._id);
-            if (!held || rank[how] < rank[held.how]) found.set(term._id, { id: term._id, label, name, how });
+            if (!held || rank[how] < rank[held.how]) found.set(term._id, {
+                id: term._id, pref: preferredName(term), label, name, how,
+            });
         }));
     });
     return [...found.values()].sort((a, b) => rank[a.how] - rank[b.how] || a.label.localeCompare(b.label));
@@ -173,7 +185,8 @@ export function similarTo(names, terms, { self = null } = {}) {
  * for the warning while a name is typed (`similarTo`), where it is a hint and costs nothing.
  *
  * @param {Array<object>} terms
- * @returns {Array<{a: string, b: string, aLabel: string, bLabel: string, how: 'same'|'variant'}>}
+ * @returns {Array<{a: string, b: string, aPref: string, bPref: string, aLabel: string, bLabel: string,
+ *   how: 'same'|'variant'}>} `aPref`/`bPref` are the preferred names; `aLabel`/`bLabel` the names that matched
  */
 export function duplicatePairs(terms) {
     const byStem = new Map();
@@ -193,7 +206,13 @@ export function duplicatePairs(terms) {
         const key = `${first.term._id}|${second.term._id}`;
         if (pairs.get(key)?.how === 'same') return;
         pairs.set(key, {
-            a: first.term._id, b: second.term._id, aLabel: first.name, bLabel: second.name, how,
+            a: first.term._id,
+            b: second.term._id,
+            aPref: preferredName(first.term),
+            bPref: preferredName(second.term),
+            aLabel: first.name,
+            bLabel: second.name,
+            how,
         });
     })));
 

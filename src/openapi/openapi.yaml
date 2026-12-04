@@ -856,9 +856,12 @@ paths:
                                     properties:
                                         id:
                                             type: string
+                                        pref:
+                                            type: string
+                                            description: The other term's preferred name
                                         label:
                                             type: string
-                                            description: The other term's name that matched
+                                            description: The other term's name that matched, which may be an alternate one
                                         name:
                                             type: string
                                             description: The name it was compared with
@@ -899,8 +902,14 @@ paths:
                                             type: string
                                         b:
                                             type: string
+                                        aPref:
+                                            type: string
+                                            description: The preferred name of `a`
+                                        bPref:
+                                            type: string
                                         aLabel:
                                             type: string
+                                            description: The name of `a` that matched, which may be an alternate one
                                         bLabel:
                                             type: string
                                         how:
