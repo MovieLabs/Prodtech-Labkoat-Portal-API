@@ -60,12 +60,14 @@ const configEnv = {
         // endpoint answers for the token presented to it, so the name comes from the issuer rather
         // than from the client. Same hosted domain as the token URL.
         COGNITO_USERINFO_URL: 'https://us-west-2ew6ovss8m.auth.us-west-2.amazoncognito.com/oauth2/userInfo',
-        // The vocabulary's Mongo store. Same cluster and same credentials fMam uses — the
-        // gateway already holds SECRET_ARN.FMAM, so this needs no new secret to rotate. The
-        // collections sit in `app_config` beside `projects` and `templates`, all of them
-        // prefixed `vocab_`, because the cluster is shared and users name their own collections.
+        // The service's Mongo stores, on the cluster fMam uses and with its login (SECRET_ARN.FMAM).
+        // The vocabulary has a database of its own; the edges, the model's records and the users'
+        // settings are in `app_config`, beside fMam's `projects` and `templates`. Collections there
+        // are prefixed `vocab_` or `model_`, because the cluster is shared and users name their own.
+        // An environment other than production names databases of its own here.
         VOCAB_MONGO_URL: 'mongodb+srv://${username}:${password}@ml-prodtech.inwvg0.mongodb.net/?appName=ML-Prodtech',
-        VOCAB_DB: 'app_config',
+        VOCABULARY_DB: 'vocabulary',
+        APP_CONFIG_DB: 'app_config',
         AWS_REGION: 'us-west-2',
         // Pipeline execution. Runs happen in worker threads in this process, so these bound what
         // one request can cost the gateway. The per-project S3 bucket is NOT here: it lives on the

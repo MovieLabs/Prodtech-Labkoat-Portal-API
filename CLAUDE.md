@@ -32,6 +32,7 @@ npm test                 # the pipeline tests — PIPELINE_FIXTURES=.. to includ
 npm run verify           # every *.verify.mjs under src, pipelines and tools, offline
 npm run check:db         # every *.db-check.mjs, against an in-memory Mongo
 npm run migrate -- status | rehearse | apply --write  # the vocabulary's migrations (see below)
+npm run move-vocabulary [-- --write [--replace]]  # copy the vocabulary out of app_config (counts by default)
 npm run check            # lint, test, verify and check:db, as CI runs them
 npm run pipeline -- <cmd>  # the pipeline CLI (pipelines/cli.js)
 npm run greenlight -- post <file.json> | list | publish <id>  # SRP login, then the submission routes
@@ -49,9 +50,11 @@ needs Mongo is a `*.db-check.mjs`: it takes an empty in-memory database from `ch
 the live database. The `mongod` binary is downloaded on first use into `~/.cache/mongodb-binaries`;
 on Windows on ARM it is the x64 build. See `pipelines/CLAUDE.md` for the fixtures.
 
-**The stores are handed their database** (ADR-0004). `src/database.js` opens the Atlas connection
-and hands it to the vocabulary, the model store and the user settings; a store never opens one
-itself. A script that needs the live database uses `withVocabDb` (`tools/vocab/withVocabDb.mjs`).
+**The stores are handed their database** (ADR-0004). `src/database.js` opens one Atlas connection
+and hands each store its database: the vocabulary its own (`VOCABULARY_DB`, `vocabulary`), and the
+edges, the model store and the user settings the app's (`APP_CONFIG_DB`, `app_config`). A store
+never opens one itself. The checks give each run two databases, so a store reading the other's
+fails there. A script that needs the live database uses `withVocabDb` (`tools/vocab/withVocabDb.mjs`).
 
 `app.js` is the entry point; it imports `src/api-server.js`.
 
@@ -189,8 +192,7 @@ here, so they follow the reader between machines. `GET /api/user/v1/settings` re
 stored, not treated as a removal, so a setting cleared in one browser reads back cleared in another.
 
 - **Keyed by the token's `sub`**, and people only: a machine token has no user to hold settings for.
-- **One document per user, project and setting** in `user_settings` (database `app_config`, beside
-  the vocabulary's), so two browsers writing different settings never overwrite each other and the
+- **One document per user, project and setting** in `user_settings` (database `app_config`), so two browsers writing different settings never overwrite each other and the
   same setting ends with whichever wrote last. Keys contain dots, which is the other reason they are
   stored as values rather than as field paths.
 - **The service does not interpret a setting.** It enforces only the limits in `settings.js` (name
@@ -230,12 +232,17 @@ collection store**: a collection is a `member` array on the term that carries it
 *The store:* `src/vocabulary/{store,generators}/`, `resolve.js`, `generate.js`, `driftReport.js`,
 `drift.js`, `skosCheck.js` and `src/routes/vocab-v1-router.js`. The three top-level `.js` files with
 a usage block at the top — `generate.js`, `drift.js`, `skosCheck.js` — are command-line tools, not
-modules the router imports. Seven
-`vocab_`-prefixed collections in fMam's **`app_config`** database — `vocab_terms`, `vocab_views`,
-`vocab_facets`, `vocab_settings`, `vocab_counters`, and the edges' `vocab_edges` and
-`vocab_edge_predicates` — with no new database and no new credential (the gateway already loads
-`SECRET_ARN.FMAM`, which holds the Mongo user). **Every collection this subsystem creates is
-`vocab_`-prefixed**; the cluster is shared and users name their own.
+modules the router imports. **The vocabulary has a database of its own, `vocabulary`**:
+`vocab_terms`, `vocab_views`, `vocab_facets`, `vocab_history`, `vocab_counters` (the `term`
+counter) and the ledger `vocab_migrations`, on the same cluster with the same login
+(`SECRET_ARN.FMAM`). The edges' collections (`vocab_edges`, `vocab_edge_predicates`,
+`vocab_settings` and their own `vocab_counters`) stay in `app_config` and keep their prefix,
+because the cluster is shared and users name their own collections there.
+
+**Moving the vocabulary out of `app_config`** is `npm run move-vocabulary`: a count by default,
+`-- --write` to copy (refusing a target holding any of it), `--replace` to copy over it. It only
+reads `app_config`, so going back is deploying the code from before. Edits land in whichever
+database the running code uses, so copy while nobody is editing and deploy straight after.
 
 ```bash
 node src/vocabulary/generate.js --view view:media-creation --format skos-ttl --out vocab.ttl
@@ -309,8 +316,8 @@ npm run migrate -- apply --write [--nobody-editing]
   `0002` on data from before it.
 
 **A one-off script against the store** wraps its work in `withVocabDb` from
-`tools/vocab/withVocabDb.mjs`, which connects with the server's credentials and closes after. The
-database is the live shared one.
+`tools/vocab/withVocabDb.mjs`, which connects with the server's credentials and closes after, and hands
+the work both databases. They are the live ones.
 
 ### The edges — one stored edge, two projections
 
@@ -573,6 +580,7 @@ presents to fMam (a client_credentials grant; `serviceToken.setup` in `api-serve
 
 - Cognito: `JWKS_URI`, `USER_POOL_ID`, `CLIENT_ID`, `ISSUER`, `AUDIENCE`
 - Downstream: `FMAM_URL`, `GRAPHQL_URL` (localhost:4001 in local mode)
+- Mongo: `VOCAB_MONGO_URL` (the cluster), `VOCABULARY_DB` (`vocabulary`), `APP_CONFIG_DB` (`app_config`)
 - Cognito machine token: `COGNITO_TOKEN_URL`, `COGNITO_M2M_CLIENT_ID`, `COGNITO_M2M_SCOPE`
 - Pipelines: `PIPELINE_WORKER_COUNT` (2), `PIPELINE_WORKER_MEMORY_MB` (1024),
   `PIPELINE_RUN_TIMEOUT_MS` (15 min), `PIPELINE_RUN_TTL_MS` (30 min — how long a finished run stays

@@ -17,10 +17,11 @@ import { awsSecrets } from 'mlHelpers';
 
 import config from '../../src/config.js';
 import { closeDatabase, connectDatabase } from '../../src/database.js';
+import { EDGES, EDGE_PREDICATES, edgeCollection } from '../../src/vocabulary/edges/collections.js';
 import { toViewJson } from '../../src/vocabulary/generators/json.js';
 import { resolveView } from '../../src/vocabulary/resolve.js';
 import {
-    VOCAB_EDGES, VOCAB_EDGE_PREDICATES, VOCAB_VIEWS, vocabCollection,
+    VOCAB_VIEWS, vocabCollection,
 } from '../../src/vocabulary/store/collections.js';
 import { allTerms, listFacets } from '../../src/vocabulary/store/read.js';
 
@@ -34,8 +35,8 @@ try {
     const [terms, views, edges, predicates, facets] = await Promise.all([
         allTerms(),
         vocabCollection(VOCAB_VIEWS).find({}).toArray(),
-        vocabCollection(VOCAB_EDGES).find({}).toArray(),
-        vocabCollection(VOCAB_EDGE_PREDICATES).find({}).toArray(),
+        edgeCollection(EDGES).find({}).toArray(),
+        edgeCollection(EDGE_PREDICATES).find({}).toArray(),
         listFacets(),
     ]);
     write('vocab-terms.json', terms);

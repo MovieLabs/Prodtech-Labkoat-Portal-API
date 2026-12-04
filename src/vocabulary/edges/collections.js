@@ -2,10 +2,10 @@
  * The edges' collections in Mongo, their indexes, their ids, and refusing a stale write to them.
  *
  * The edges belong to the meta-model (ADR-0002) and use none of the vocabulary's own store code;
- * they read the vocabulary only through `vocabulary/index.js`. Their collections keep the `vocab_`
- * names they were created with. Two of them are shared documents rather than shared code:
+ * they read the vocabulary only through `vocabulary/index.js`. They live in the app database, not the
+ * vocabulary's, and their collections keep the `vocab_` names they were created with:
  * `vocab_settings` holds only the edges' settings, and the edges' id counters are the `edge` and
- * `predicate` documents in `vocab_counters`, beside the vocabulary's own.
+ * `predicate` documents in that database's `vocab_counters`.
  *
  * @module vocabulary/edges/collections
  */

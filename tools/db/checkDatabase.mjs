@@ -1,15 +1,15 @@
 /**
- * An empty in-memory Mongo database for a database check (`*.db-check.mjs`), prepared as the server
- * prepares its own and handed to every store.
+ * Empty in-memory Mongo databases for a database check (`*.db-check.mjs`), prepared as the server
+ * prepares its own and handed to the stores: the vocabulary's, and the app's.
  *
  * ```js
  * import { checkDatabase } from '../../tools/db/checkDatabase.mjs';
- * const { db, close } = await checkDatabase();
+ * const { vocabulary, app, close } = await checkDatabase();
  * try { ... } finally { await close(); }
  * ```
  *
  * `npm run check:db` starts one server for every check and passes it in `CHECK_DB_URI`; each check
- * gets a database of its own on it. A check run by itself starts its own server.
+ * gets databases of its own on it. A check run by itself starts its own server.
  *
  * The server is a one-member replica set on the Atlas cluster's Mongo series, so transactions behave
  * as they do there. Its binary is downloaded on first use and cached (`MONGOMS_DOWNLOAD_DIR`
@@ -21,7 +21,7 @@ import { randomUUID } from 'node:crypto';
 import { MongoClient } from 'mongodb';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 
-import { prepareDatabase, useDatabase } from '../../src/database.js';
+import { prepareDatabase, useDatabases } from '../../src/database.js';
 import { applyPending } from '../../src/vocabulary/migrations/index.js';
 
 /**
@@ -45,24 +45,28 @@ export function startCheckServer() {
 }
 
 /**
- * An empty database, prepared and handed to the stores.
+ * Two empty databases, the vocabulary's and the app's as in production, prepared and handed to the
+ * stores.
  *
- * @returns {Promise<{db: import('mongodb').Db, close: function(): Promise<void>}>}
+ * @returns {Promise<{vocabulary: import('mongodb').Db, app: import('mongodb').Db,
+ *   close: function(): Promise<void>}>}
  */
 export async function checkDatabase() {
     const server = process.env.CHECK_DB_URI ? null : await startCheckServer();
     const client = new MongoClient(process.env.CHECK_DB_URI ?? server.getUri());
     await client.connect();
-    const db = client.db(`check_${randomUUID().slice(0, 8)}`);
-    useDatabase(db);
+    const run = `check_${randomUUID().slice(0, 8)}`;
+    const databases = { vocabulary: client.db(`${run}_vocabulary`), app: client.db(`${run}_app`) };
+    useDatabases(databases);
     await prepareDatabase();
     // Built as any new environment is: by every migration.
     await applyPending({ nobodyEditing: true });
     return {
-        db,
+        ...databases,
         close: async () => {
-            useDatabase(null);
-            await db.dropDatabase();
+            useDatabases({ vocabulary: null, app: null });
+            await databases.vocabulary.dropDatabase();
+            await databases.app.dropDatabase();
             await client.close();
             await server?.stop();
         },

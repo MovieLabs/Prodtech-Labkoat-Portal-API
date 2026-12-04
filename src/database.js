@@ -1,16 +1,16 @@
 /**
- * The service's Mongo database, opened once and handed to each store that keeps data in it.
+ * The service's Mongo databases, opened once and handed to each store that keeps data in them.
  *
  * The stores do not find a database for themselves. Each takes the one it is handed:
  *
- * - the vocabulary (`vocabulary/store/collections.js`)
- * - the edges (`vocabulary/edges/collections.js`)
- * - the meta-model's records (`model/store/collections.js`)
- * - the users' settings (`user/settings.js`)
+ * - the vocabulary (`vocabulary/store/collections.js`), in its own database, `config.VOCABULARY_DB`
+ * - the edges (`vocabulary/edges/collections.js`), the meta-model's records
+ *   (`model/store/collections.js`) and the users' settings (`user/settings.js`), in
+ *   `config.APP_CONFIG_DB`
  *
- * The server and the command-line tools hand them the database named by `config.VOCAB_DB` on the
- * Atlas cluster, using the Mongo user from the fMam secret. The database checks hand them an
- * in-memory one (`tools/db/checkDatabase.mjs`).
+ * The server and the command-line tools open both on the Atlas cluster with one connection, using
+ * the Mongo user from the fMam secret. The database checks hand the stores two in-memory databases
+ * (`tools/db/checkDatabase.mjs`), so a store that reached into the other's database would fail there.
  *
  * @module database
  */
@@ -41,19 +41,31 @@ dns.setServers(['8.8.8.8', '8.8.4.4', '1.1.1.1']);
 let client = null;
 
 /**
- * Hand a database to every store that keeps data in it.
- *
- * @param {import('mongodb').Db|null} db - `null` takes it away again
+ * @typedef {object} Databases
+ * @property {import('mongodb').Db|null} vocabulary - The vocabulary's own
+ * @property {import('mongodb').Db|null} app - The edges', the model's and the users' settings
  */
-export function useDatabase(db) {
-    useVocabDatabase(db);
-    useEdgesDatabase(db);
-    useModelDatabase(db);
-    useSettingsDatabase(db);
-}
 
 /**
- * Open the Atlas connection and hand its database to the stores. A second call while it is open
+ * Hand each store the database it keeps its data in.
+ *
+ * @param {Databases} databases - `null` for either takes it away again
+ */
+export function useDatabases({ vocabulary, app }) {
+    useVocabDatabase(vocabulary);
+    useEdgesDatabase(app);
+    useModelDatabase(app);
+    useSettingsDatabase(app);
+}
+
+/** The two databases on an open client, by the names the configuration gives. */
+const databasesOn = ((opened) => ({
+    vocabulary: opened.db(config.VOCABULARY_DB),
+    app: opened.db(config.APP_CONFIG_DB),
+}));
+
+/**
+ * Open the Atlas connection and hand its databases to the stores. A second call while it is open
  * does nothing.
  *
  * @param {object} options
@@ -61,11 +73,11 @@ export function useDatabase(db) {
  * @param {string} options.password - From `secrets.FMAM.FMAM_MONGO_PASSWORD`
  * @param {string} options.mongoUrl - The connection template, with `${username}` and `${password}`
  *   written literally in it
- * @returns {Promise<import('mongodb').Db>}
+ * @returns {Promise<Databases>}
  * @throws {Error} When the cluster cannot be reached
  */
 export async function connectDatabase({ username, password, mongoUrl }) {
-    if (client) return client.db(config.VOCAB_DB);
+    if (client) return databasesOn(client);
 
     const url = mongoUrl
         .replace('${username}', encodeURIComponent(username))
@@ -74,20 +86,20 @@ export async function connectDatabase({ username, password, mongoUrl }) {
     await opened.connect();
     client = opened;
 
-    const db = client.db(config.VOCAB_DB);
-    useDatabase(db);
-    console.log(`Connected to MongoDB (${config.VOCAB_DB})`);
-    return db;
+    const databases = databasesOn(client);
+    useDatabases(databases);
+    console.log(`Connected to MongoDB (vocabulary: ${config.VOCABULARY_DB}, app: ${config.APP_CONFIG_DB})`);
+    return databases;
 }
 
 /**
- * Close the connection `connectDatabase` opened and take the database away from the stores.
+ * Close the connection `connectDatabase` opened and take the databases away from the stores.
  *
  * @returns {Promise<void>}
  */
 export async function closeDatabase() {
     if (!client) return;
-    useDatabase(null);
+    useDatabases({ vocabulary: null, app: null });
     await client.close();
     client = null;
 }

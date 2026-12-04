@@ -22,7 +22,7 @@ import { join } from 'node:path';
 
 import { MongoClient } from 'mongodb';
 
-import { useDatabase } from '../../src/database.js';
+import { useDatabases } from '../../src/database.js';
 import {
     MIGRATIONS, applyMigration, migrationActor, migrationStatus,
 } from '../../src/vocabulary/migrations/index.js';
@@ -76,7 +76,7 @@ async function rehearseOn(copy) {
     const client = new MongoClient(server.getUri());
     await client.connect();
     const db = client.db('rehearsal');
-    useDatabase(db);
+    useDatabases({ vocabulary: db, app: null });
     const lines = [];
     const say = ((line = '') => lines.push(line));
     try {
@@ -132,7 +132,7 @@ async function rehearseOn(copy) {
             .filter((index) => !indexesBefore[name].includes(index)).map((index) => `${name}.${index}`));
         say(`Indexes created: ${created.join(', ') || 'none'}.`);
     } finally {
-        useDatabase(null);
+        useDatabases({ vocabulary: null, app: null });
         await client.close();
         await server.stop();
     }
