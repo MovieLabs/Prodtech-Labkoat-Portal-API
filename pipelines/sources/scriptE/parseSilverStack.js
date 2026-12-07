@@ -14,7 +14,7 @@ import { CSV_UNMAPPED, splitSlate, TAKE_FIELDS } from './fieldMap.js';
  * @param {(string|Buffer)} source the CSV text, or its bytes
  * @returns {{takes: object[], parseErrors: object[]}} take rows and parser complaints
  */
-export function parseSilverStack(source) {
+function parseSilverStack(source) {
     const { rows, errors } = parseCsv(source);
 
     const takes = rows.map((row) => {

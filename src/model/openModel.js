@@ -12,7 +12,7 @@
 
 /** The base datatypes a named datatype may narrow. */
 export const NARROWABLE = ['string', 'integer', 'number', 'boolean'];
-/** The base datatypes a property may hold: those a named datatype narrows, and any. */
+/** The base datatypes a property may hold: those a named datatype narrows, and any. @public */
 export const BASE_DATATYPES = [...NARROWABLE, 'any'];
 
 /** A property type naming a class, as model.json writes it. */

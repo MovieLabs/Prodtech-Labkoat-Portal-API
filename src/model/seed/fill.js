@@ -10,7 +10,7 @@
  */
 
 /** The fields filled, by kind of record: each a path into the record's body. */
-export const FILLED = {
+const FILLED = {
     version: [['subsets']],
     class: [['inSubset'], ['presentation'], ['json', 'mergeKey']],
 };

@@ -122,5 +122,3 @@ export function cancel(run) {
     if (typeof run.cancel === 'function') run.cancel();
 }
 
-/** How many runs are executing and waiting. Exposed for a health endpoint. */
-export const stats = () => ({ active: active.size, queued: queue.length });

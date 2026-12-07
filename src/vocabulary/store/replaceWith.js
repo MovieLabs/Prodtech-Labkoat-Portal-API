@@ -23,7 +23,7 @@ import { viewsByTerm } from './membership.js';
 import { prefLabel, termUsage } from './read.js';
 import { vocabularyWrite } from './vocabularyWrite.js';
 
-export const REMOVE_MODES = ['delete', 'deprecate'];
+const REMOVE_MODES = ['delete', 'deprecate'];
 
 /**
  * A member list with the dropped term's rows pointed at the kept term.

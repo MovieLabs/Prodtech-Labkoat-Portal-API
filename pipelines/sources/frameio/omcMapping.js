@@ -149,4 +149,3 @@ export const commentMappings = [
     },
 ];
 
-export default omcMappings;

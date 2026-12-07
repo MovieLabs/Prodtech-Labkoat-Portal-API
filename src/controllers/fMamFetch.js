@@ -3,7 +3,6 @@ import fetch from 'node-fetch';
 
 import config from '../config.js';
 import InternalError from '../errors/InternalError.js';
-import InvalidProject from '../errors/InvalidProject.js';
 
 const fMamUrl = config.FMAM_URL;
 
@@ -29,9 +28,6 @@ const queryString = (query) => (
  * The counterpart to {@link fMamProxy}, which commits the response itself and so leaves a caller no
  * chance to act on the outcome. A controller that has work of its own to do — purging a project's
  * stored files once fMam confirms it is gone — needs the result in hand rather than on the wire.
- *
- * Unlike {@link fMamFetch} this does not gate on the hardcoded project map, which is a stale mirror
- * of the project records in fMam and knows nothing about projects added since.
  *
  * @param {Object} params
  * @param {string} params.method - GET, POST, PATCH, DELETE
@@ -107,103 +103,5 @@ export async function fMamProxy({
     } catch (err) {
         console.log(err);
         next(new InternalError('Database error'));
-    }
-}
-
-/**
- * Make a request to the FMAM service and return the response
- * @param res
- * @param req
- * @param next
- * @param method
- * @param route
- * @param queryValidator
- * @returns {Promise<void>}
- */
-
-const projectDetails = {
-    europa: {
-        label: 'Europa',
-        db: 'Europa1',
-        identifierScope: 'etc',
-    },
-    europa2: {
-        label: 'Europa 2',
-        db: 'Europa2',
-        identifierScope: 'movielabs.com/omc/europa',
-    },
-    hsm: {
-        label: 'HSM',
-        db: 'POC6',
-        identifierScope: 'labkoat',
-    },
-    rebelFleet: {
-        label: 'Rebel Fleet',
-        db: 'RebelFleet',
-        identifierScope: 'Europa',
-    },
-    yamdu: {
-        label: 'Yamdu',
-        db: 'Yamdu',
-        identifierScope: 'com.yamdu.app',
-    },
-    nbc: {
-        label: 'NBC/U',
-        db: 'NBC',
-        identifierScope: 'fast8',
-    },
-    filmustage: {
-        label: 'Film-U-Stage',
-        db: 'filmustage',
-        identifierScope: 'com.filmustage.app',
-    },
-};
-
-export async function fMamFetch({
-    next,
-    method, // GET, POST, PUT, DELETE, PATCH
-    route,
-    query,
-    body,
-}) {
-    // Check for valid project
-    const { project } = query;
-    const projectDb = projectDetails[project]?.db;
-    if (!projectDb) {
-        next(new InvalidProject(project));
-        return { status: 400 };
-    }
-
-    const url = `${fMamUrl}${route}?${queryString({ ...query, ...{ project: projectDb } })}`;
-    const bearerToken = await serviceToken.getToken(); // Use either the provided user token or the service token
-
-    const options = {
-        method,
-        headers: {
-            Accept: 'application/json',
-            Authorization: `Bearer ${bearerToken}`,
-        },
-    };
-
-    // Add body to the request if it exists and appropriate method
-    if (body && method !== 'GET') {
-        options.body = JSON.stringify(body);
-        options.headers['Content-Type'] = 'application/json';
-    }
-
-    try {
-        const fmamResponse = await fetch(url, options);
-
-        // Return the response from the FMAM service to the client
-        const payload = await fmamResponse.json();
-        return {
-            status: fmamResponse.status,
-            payload: payload.data,
-        };
-    } catch (err) {
-        return {
-            status: 500,
-            payload: 'Database error',
-        };
     }
 }

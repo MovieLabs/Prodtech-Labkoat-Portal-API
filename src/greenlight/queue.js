@@ -24,7 +24,7 @@ const SESSION_SECONDS = 900; // The shortest session AssumeRole grants
  * The header every workflow message carries, as the receiving organisation specified it.
  * A change of shape here is a change of `messageTypeVersion`.
  */
-export const WORKFLOW_HEADER = Object.freeze({
+const WORKFLOW_HEADER = Object.freeze({
     headerVersion: '0.1',
     messageSchema: 'http://movielabs.com/greenlight.json',
     messageType: 'greenlight.workflow-start',

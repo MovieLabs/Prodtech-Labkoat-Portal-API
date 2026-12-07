@@ -1,0 +1,13 @@
+{
+    "$schema": "https://unpkg.com/knip@5/schema.json",
+    "entry": [
+        "src/pipeline/runner.worker.js",
+        "src/vocabulary/{generate,drift,skosCheck}.js",
+        "src/vocabulary/edges/generate.js",
+        "src/**/*.{verify,db-check}.mjs",
+        "pipelines/test/**/*.test.js",
+        "tools/**/*.mjs"
+    ],
+    "project": ["src/**/*.{js,mjs}", "pipelines/**/*.js", "tools/**/*.mjs"],
+    "ignore": ["pipelines/docs/**"]
+}

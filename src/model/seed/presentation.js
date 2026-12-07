@@ -24,7 +24,7 @@ import { openJson } from '../serializations/json/openJson.js';
  * The colour each hue of the Portal's entity swatches steps toward (`style/entitySwatches.js`):
  * a step's light fill is this colour tinted toward white.
  */
-export const RAMPS = {
+const RAMPS = {
     purple: '#9B59B6',
     amber: '#F39C12',
     blue: '#2980B9',

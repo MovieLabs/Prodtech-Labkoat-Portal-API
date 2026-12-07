@@ -71,7 +71,7 @@ async function nextBlock(name, count = 1) {
  * @param {number} [count=1] - How many to mint
  * @returns {Promise<string[]>}
  */
-export async function mintIds(counter, prefix, count = 1) {
+async function mintIds(counter, prefix, count = 1) {
     const start = await nextBlock(counter, count);
     return Array.from(
         { length: count },
@@ -86,12 +86,6 @@ export async function mintIds(counter, prefix, count = 1) {
  * @returns {Promise<string[]>} Ids in the form `mlv:c-0001a3`
  */
 export const mintTermIds = ((count = 1) => mintIds('term', TERM_PREFIX, count));
-
-/** Mint exactly one term id. */
-export async function mintTermId() {
-    const [id] = await mintTermIds(1);
-    return id;
-}
 
 /**
  * The identifier for a view, derived from its name.

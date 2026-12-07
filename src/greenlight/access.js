@@ -33,7 +33,7 @@ export function parseGroup(group) {
  *
  * @returns {string[]}
  */
-export function greenlightOrganisations() {
+function greenlightOrganisations() {
     return [...new Set(Object.values(config.GREENLIGHT_CLIENTS).map((client) => client.organisation))];
 }
 

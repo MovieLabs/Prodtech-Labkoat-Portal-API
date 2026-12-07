@@ -25,7 +25,7 @@ import { validateEdge, validatePair, validateSettings } from './validate.js';
 const SETTINGS_ID = 'edges';
 
 /** What the settings are before anybody has saved any. */
-export const DEFAULT_SETTINGS = {
+const DEFAULT_SETTINGS = {
     _id: SETTINGS_ID,
     viewId: 'view:entity-structure',
     // Null reads every status, so a proposed class can take an edge before it is published.
@@ -164,7 +164,7 @@ export async function loadEdgeContext({ jsonNames } = {}) {
 // ---------------------------------------------------------------------------
 
 /** Every pair, by first verb. */
-export const listPairs = (() => edgeCollection(EDGE_PREDICATES).find({}).sort({ 'forward.verb': 1 }).toArray());
+const listPairs = (() => edgeCollection(EDGE_PREDICATES).find({}).sort({ 'forward.verb': 1 }).toArray());
 
 /**
  * Every pair, each with how many edges use it.
@@ -353,7 +353,7 @@ const normaliseEdge = ((input) => ({
  * @param {object} ctx - From `loadEdgeContext`
  * @returns {object}
  */
-export function withNames(edge, ctx) {
+function withNames(edge, ctx) {
     const pair = ctx.pairs.get(edge.pair);
     const next = { ...edge };
     ['forward', 'reverse'].forEach((direction) => {

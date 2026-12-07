@@ -13,7 +13,7 @@
  * @param {*} value
  * @returns {string}
  */
-export const cell = ((value) => `"${String(value ?? '').replace(/"/g, '""')}"`);
+const cell = ((value) => `"${String(value ?? '').replace(/"/g, '""')}"`);
 
 /**
  * One table as a CSV document.

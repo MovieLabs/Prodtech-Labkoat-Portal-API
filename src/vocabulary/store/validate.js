@@ -52,10 +52,10 @@ export const SKOS_PREDICATES = [
 ];
 
 /** An empty result to accumulate into. */
-export const result = (() => ({ ok: true, errors: [], warnings: [] }));
+const result = (() => ({ ok: true, errors: [], warnings: [] }));
 
 /** Record an error, which refuses the write. */
-export const fail = ((into, message) => {
+const fail = ((into, message) => {
     into.errors.push(message);
     into.ok = false;
 });

@@ -21,7 +21,7 @@ import YAML from 'yaml';
 const here = dirname(fileURLToPath(import.meta.url));
 const specPath = join(here, 'openapi.yaml');
 
-export const openapiSpec = YAML.parse(readFileSync(specPath, 'utf8'));
+const openapiSpec = YAML.parse(readFileSync(specPath, 'utf8'));
 
 export const swaggerSetup = swaggerUi.setup(openapiSpec, {
     customSiteTitle: 'Labkoat API Documentation',

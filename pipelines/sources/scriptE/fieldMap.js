@@ -244,4 +244,3 @@ export const SHOOT_DAY_FIELDS = [
     { key: 'weeksOvertime', sim: 'this_weeks_production_overtime' },
 ];
 
-export { looseText, straightenQuotes, usDateTimeToIso, asNumber };

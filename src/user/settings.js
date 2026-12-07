@@ -25,7 +25,7 @@ export const USER_SETTINGS = 'user_settings';
 export const MAX_CHANGES = 200;
 
 /** The longest a key or a project name may be. */
-export const MAX_NAME = 256;
+const MAX_NAME = 256;
 
 /** The largest a single value may be, as JSON. */
 export const MAX_VALUE_BYTES = 16 * 1024;

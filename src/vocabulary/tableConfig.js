@@ -31,7 +31,7 @@ import { isField } from './fields.js';
  *
  * @type {{columns: Array<{source: string, header: string}>}}
  */
-export const DEFAULT_TABLE = {
+const DEFAULT_TABLE = {
     columns: [
         { source: 'label:pref', header: 'Preferred Label' },
         { source: 'status', header: 'Status' },

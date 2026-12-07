@@ -19,7 +19,7 @@ import { listFacets } from './read.js';
 import { allowedFacetValues } from './validate.js';
 import { vocabularyWrite } from './vocabularyWrite.js';
 
-export const BULK_OPS = ['addTag', 'removeTag', 'setStatus', 'removeFromDictionary'];
+const BULK_OPS = ['addTag', 'removeTag', 'setStatus', 'removeFromDictionary'];
 
 /**
  * @typedef {object} BulkRequest

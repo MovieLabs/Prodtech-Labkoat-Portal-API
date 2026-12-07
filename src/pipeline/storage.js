@@ -90,7 +90,7 @@ function storageFailure(err, action, bucket, key = '') {
  * @param {string} key
  * @returns {string}
  */
-export const storageUrl = (bucket, key) => `s3://${bucket}/${key}`;
+const storageUrl = (bucket, key) => `s3://${bucket}/${key}`;
 
 /**
  * Split a storage URL back into its bucket and key.
@@ -99,7 +99,7 @@ export const storageUrl = (bucket, key) => `s3://${bucket}/${key}`;
  * @returns {{bucket: string, key: string}}
  * @throws {Error} When the URL is not an s3 URL
  */
-export function parseStorageUrl(url) {
+function parseStorageUrl(url) {
     const match = /^s3:\/\/([^/]+)\/(.+)$/.exec(url ?? '');
     if (!match) throw new Error(`Not an S3 storage URL: ${url}`);
     return { bucket: match[1], key: match[2] };
@@ -322,7 +322,7 @@ const sidecarKey = (key) => `${key}.omc.json`;
  * @param {string} params.key - The object's key, without the sidecar suffix
  * @returns {Promise<Object|null>} The parsed sidecar, or null
  */
-export async function readSidecar({ destination, key }) {
+async function readSidecar({ destination, key }) {
     try {
         const raw = destination.kind === 'local'
             ? await readFile(path.resolve(destination.root, sidecarKey(key)), 'utf8')

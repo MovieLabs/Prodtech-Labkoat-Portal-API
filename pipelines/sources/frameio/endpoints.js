@@ -16,7 +16,7 @@
 export const ORIGIN = 'https://api.frame.io';
 
 /** Every path below is relative to the origin, so a `links.next` path can be used unchanged. */
-export const BASE_PATH = '/v4';
+const BASE_PATH = '/v4';
 
 /**
  * Rows per page, for every collection except a folder's children.
@@ -36,9 +36,6 @@ export const PAGE_SIZE = 100;
  * so bigger pages are exactly what keeps a deep walk inside the limit.
  */
 export const ASSET_PAGE_SIZE = 500;
-
-/** The authenticated user. Used only to check the token before a walk starts. */
-export const me = () => `${BASE_PATH}/me`;
 
 /** Accounts the token can see. Used to resolve the account when the project setting omits it. */
 export const accounts = () => `${BASE_PATH}/accounts`;
@@ -65,7 +62,7 @@ export const project = ({ accountId, projectId }) => `${BASE_PATH}/accounts/${en
  * It is **free**: the same request, the same page, no per-file call and no extra rate-limit cost.
  * There is no reason a walk would ever not ask for it.
  */
-export const CHILDREN_INCLUDE = 'metadata';
+const CHILDREN_INCLUDE = 'metadata';
 
 /**
  * Sideloads asked for on a comment listing.
@@ -78,7 +75,7 @@ export const CHILDREN_INCLUDE = 'metadata';
  * but the folder-children parameter documents `project,creator,metadata` as its example, so the
  * list form is what the API actually takes.
  */
-export const COMMENT_INCLUDE = 'owner,replies';
+const COMMENT_INCLUDE = 'owner,replies';
 
 /**
  * A folder's immediate children — files, folders and version stacks together, discriminated by

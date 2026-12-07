@@ -45,7 +45,7 @@ export const DEFAULT_CLASS_TAGS = {
 const DATATYPE_TAGS = ['string', 'number', 'integer', 'boolean', 'date', 'dateTime', 'uri'];
 
 /** The roles an edge may start or end at. */
-export const EDGE_ROLES = ['entity', 'abstract'];
+const EDGE_ROLES = ['entity', 'abstract'];
 
 /** Role tags in the order a role is read, when a term carries more than one. */
 const ROLES = ['entity', 'abstract', 'grouping', 'record'];

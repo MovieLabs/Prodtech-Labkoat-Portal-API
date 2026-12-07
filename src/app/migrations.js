@@ -47,7 +47,7 @@ const indexes = {
 };
 
 /** Every migration, in the order they apply. */
-export const MIGRATIONS = [indexes];
+const MIGRATIONS = [indexes];
 
 export const appMigrations = migrationSet({
     store: 'app',

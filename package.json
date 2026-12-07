@@ -10,7 +10,7 @@
   "license": "MIT",
   "scripts": {
     "start": "node app.js",
-    "lint": "eslint src pipelines tools app.js",
+    "lint": "eslint src pipelines tools app.js && knip --include exports,duplicates",
     "test": "node --test --test-reporter=spec \"pipelines/test/**/*.test.js\"",
     "verify": "node tools/verify.mjs",
     "check": "npm run lint && npm test && npm run verify && npm run check:db",
@@ -41,6 +41,7 @@
     "eslint-import-resolver-typescript": "^4.4.5",
     "eslint-plugin-import": "^2.31.0",
     "globals": "^16.0.0",
+    "knip": "^6.53.0",
     "mongodb-memory-server-core": "^11.4.0"
   },
   "dependencies": {

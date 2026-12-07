@@ -71,7 +71,7 @@ const sleep = (ms, signal) => new Promise((resolve, reject) => {
  * @returns {Promise<Object>} The parsed body
  * @throws {Error} On a non-retryable status, or when the retries are exhausted
  */
-export async function frameioGet({
+async function frameioGet({
     path, token, fetch, signal, onRetry,
 }) {
     const url = `${ORIGIN}${path}`;

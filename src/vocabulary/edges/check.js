@@ -73,7 +73,7 @@ export const carries = ((edge, direction) => (edge[direction]?.mode ?? (directio
  * @param {Array<object>} [qualifiers] - From `classIndex`
  * @returns {object|null} The class entry, with `narrowedTo` where the end names a qualifier
  */
-export function endOf(edge, end, classes, qualifiers) {
+function endOf(edge, end, classes, qualifiers) {
     const entry = classes.get(edge[end]?.term);
     if (!entry) return null;
     const found = qualifierFor(qualifiers, edge[end]?.qualifier);

@@ -37,7 +37,7 @@ import {
 } from './validate.js';
 import { vocabularyWrite } from './vocabularyWrite.js';
 
-export { ConflictError, ValidationError };
+export { ConflictError };
 
 /** What one record is as stored once `commit` has answered: as written, or as it already was. */
 const storedAs = (async (work, outcome, kind, id) => outcome.written.find((doc) => doc._id === id)

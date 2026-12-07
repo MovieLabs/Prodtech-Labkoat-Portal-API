@@ -158,4 +158,3 @@ export async function responseDetail(res) {
     }
 }
 
-export default httpFetch;

@@ -33,7 +33,7 @@ export const migrationActor = ((id) => `migration:${id}`);
  *
  * @type {function(object, function(object, object=): Promise<object>): Promise<object>}
  */
-export const applyDirectly = (async (migration, record) => record((await migration.up({})) ?? {}));
+const applyDirectly = (async (migration, record) => record((await migration.up({})) ?? {}));
 
 /**
  * @typedef {object} MigrationSet

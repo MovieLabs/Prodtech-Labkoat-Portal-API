@@ -46,7 +46,7 @@ export function profileKindOf(format) {
  * It is a setting because a comma **inside** a value is indistinguishable from the separator, so a
  * vocabulary whose labels contain commas should choose something else.
  */
-export const DEFAULT_MULTI = ', ';
+const DEFAULT_MULTI = ', ';
 
 /**
  * The columns a table publishes when the view has not chosen any.
@@ -96,7 +96,7 @@ function defaultTableColumns(facetDocs = []) {
  *
  * @type {Object<string, object>}
  */
-export const DEFAULT_PROFILES = {
+const DEFAULT_PROFILES = {
     skos: { labels: {}, notes: {}, examples: {} },
     table: {
         rows: 'term',

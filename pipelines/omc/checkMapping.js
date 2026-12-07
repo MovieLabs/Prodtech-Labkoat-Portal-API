@@ -32,4 +32,3 @@ export function checkMappings({ mappings, options = {} }) {
     return omcMapping.check({ mapping: mappings, options });
 }
 
-export default checkMappings;

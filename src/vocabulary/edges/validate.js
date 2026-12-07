@@ -24,10 +24,10 @@ const fail = ((into, message) => {
 });
 
 /** The kinds of predicate pair. */
-export const PAIR_KINDS = ['pair', 'symmetric', 'none'];
+const PAIR_KINDS = ['pair', 'symmetric', 'none'];
 
 /** What each direction of an edge can be: carried by it, or not. */
-export const DIRECTION_MODES = ['owned', 'none'];
+const DIRECTION_MODES = ['owned', 'none'];
 
 /** A verb is one camelCase word, so it can stand in a JSON key and an RDF local name. */
 const VERB = /^[A-Za-z][A-Za-z0-9]*$/;

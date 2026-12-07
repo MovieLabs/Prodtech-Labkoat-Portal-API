@@ -50,7 +50,7 @@ const KEYWORD = 'x-controlledValues';
  * @param {object} schema - A parsed JSON Schema document
  * @returns {Array<{path: string, property: string, values: string[]}>}
  */
-export function controlledValueTables(schema) {
+function controlledValueTables(schema) {
     const found = [];
 
     const walk = ((node, path) => {

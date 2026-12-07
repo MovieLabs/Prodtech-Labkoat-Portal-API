@@ -19,7 +19,7 @@ import '../../types.js'; // Type definitions, resolved globally by JSDoc
  * @memberof namespace:DataPipeline
  * @type {Array<DataPipeline.DocumentType>}
  */
-export const DOCUMENT_TYPES = [
+const DOCUMENT_TYPES = [
     {
         match: { pdfHeading: "DAILY EDITOR'S LOG" },
         documentType: 'dailyEditorLog',

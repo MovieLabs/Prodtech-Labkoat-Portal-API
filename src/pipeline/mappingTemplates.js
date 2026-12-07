@@ -46,7 +46,7 @@ const PREFIX = 'mappingTemplate.';
  * @returns {{attached: Object.<string, string>, stale: Array<string>}} Template id by dataset
  *   name, and the datasets scoped to this pipeline that it does not produce
  */
-export function attachedTemplates(settings = {}, { pipelineId, declared = new Set() } = {}) {
+function attachedTemplates(settings = {}, { pipelineId, declared = new Set() } = {}) {
     const attached = {};
     const stale = [];
     for (const [key, value] of Object.entries(settings ?? {})) {

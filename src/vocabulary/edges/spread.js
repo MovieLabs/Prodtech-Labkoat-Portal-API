@@ -35,7 +35,7 @@ export const isSpread = ((edge) => !!edge?.spread);
  * @param {string[]} [except]
  * @returns {Array<object>} In the index's order
  */
-export function spreadClasses(classes, termId, except = []) {
+function spreadClasses(classes, termId, except = []) {
     const left = new Set(except);
     const fromRoot = !!classes.get(termId)?.root;
     return [...classes.values()].filter((entry) => entry.spreadTarget && !left.has(entry.id)
@@ -61,7 +61,7 @@ export const spreadEnds = ((edge, classes) => ({
  * @param {object} entry
  * @returns {boolean}
  */
-export const ownJsonType = ((entry) => !!entry?.jsonType && entry.jsonTerm === entry.id);
+const ownJsonType = ((entry) => !!entry?.jsonType && entry.jsonTerm === entry.id);
 
 /**
  * The class pairings one direction of a spread edge publishes to OMC-JSON.

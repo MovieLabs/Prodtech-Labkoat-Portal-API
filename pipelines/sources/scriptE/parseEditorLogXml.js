@@ -16,7 +16,7 @@ const ARRAY_TAGS = ['ShotProperties', 'Scene'];
  * @param {string} [label] what to call the document if it turns out to be the wrong one
  * @returns {{production: object, takes: object[]}} header and take rows
  */
-export function parseEditorLogXml(source, label = 'The supplied document') {
+function parseEditorLogXml(source, label = 'The supplied document') {
     const doc = parseXml(source, ARRAY_TAGS);
     const root = doc.ScriptEMetaData;
     if (!root) throw new Error(`${label} is not a ScriptEMetaData document`);

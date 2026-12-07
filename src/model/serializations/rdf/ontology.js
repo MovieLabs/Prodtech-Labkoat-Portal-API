@@ -177,7 +177,7 @@ export function declarations(model) {
  * @param {string[]} [extra]
  * @returns {string}
  */
-export const prefixes = ((model, extra = []) => [
+const prefixes = ((model, extra = []) => [
     `@prefix omc:  <${model.raw.version.rdf.namespace}> .`,
     '@prefix owl:  <http://www.w3.org/2002/07/owl#> .',
     '@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .',

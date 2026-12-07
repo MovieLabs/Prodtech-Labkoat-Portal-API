@@ -26,7 +26,7 @@
  * @param {*} value
  * @returns {*} Unchanged if it is not a string
  */
-export function oneLine(value) {
+function oneLine(value) {
     if (typeof value !== 'string') return value;
     return value.replace(/\s+/g, ' ').trim();
 }
@@ -40,7 +40,7 @@ export function oneLine(value) {
  * @param {*} value
  * @returns {*} Unchanged if it is not a string
  */
-export function manyLines(value) {
+function manyLines(value) {
     if (typeof value !== 'string') return value;
     return value
         .replace(/\r\n?/g, '\n')

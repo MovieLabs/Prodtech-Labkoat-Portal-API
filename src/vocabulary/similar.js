@@ -18,10 +18,10 @@
  */
 
 /** The shortest name compared by edit distance. Shorter ones match too much. */
-export const FUZZY_MIN_LENGTH = 6;
+const FUZZY_MIN_LENGTH = 6;
 
 /** The most edits two names may differ by and still match. */
-export const FUZZY_MAX_EDITS = 2;
+const FUZZY_MAX_EDITS = 2;
 
 /** The label types compared: what a term is called, rather than how it is written in a schema. */
 const COMPARED = new Set(['pref', 'alternate', 'synonym', 'abbreviation', 'acronym']);
@@ -33,7 +33,7 @@ const COMPARED = new Set(['pref', 'alternate', 'synonym', 'abbreviation', 'acron
  * @param {string} value
  * @returns {string}
  */
-export const folded = ((value) => String(value ?? '')
+const folded = ((value) => String(value ?? '')
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .toLowerCase()
     .replace(/\s+/g, ' ')
@@ -47,7 +47,7 @@ export const folded = ((value) => String(value ?? '')
  * @param {string} value - Already folded
  * @returns {string}
  */
-export function stem(value) {
+function stem(value) {
     if (value.length <= 3) return value;
     if (/ies$/.test(value)) return value.replace(/ies$/, 'y');
     if (/(s|x|z|ch|sh)es$/.test(value)) return value.replace(/es$/, '');
@@ -63,7 +63,7 @@ export function stem(value) {
  * @param {number} limit
  * @returns {number}
  */
-export function boundedDistance(a, b, limit) {
+function boundedDistance(a, b, limit) {
     if (Math.abs(a.length - b.length) > limit) return limit + 1;
     let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
     for (let i = 1; i <= a.length; i += 1) {
@@ -105,7 +105,7 @@ export function nameMatch(a, b) {
  * @param {object} term
  * @returns {string[]}
  */
-export const comparedNames = ((term) => [...new Set((term?.label ?? [])
+const comparedNames = ((term) => [...new Set((term?.label ?? [])
     .filter((label) => COMPARED.has(label.labelType) && label.value)
     .map((label) => label.value))]);
 
@@ -136,7 +136,7 @@ export const markedDistinct = ((a, b) => [[a, b], [b, a]].some(([one, other]) =>
  * @param {object} b
  * @returns {boolean}
  */
-export const settled = ((a, b) => markedDistinct(a, b)
+const settled = ((a, b) => markedDistinct(a, b)
     || a?.status === 'deprecated' || b?.status === 'deprecated'
     || [[a, b], [b, a]].some(([one, other]) => (one?.link ?? [])
         .some((link) => link.linkType === 'replacedBy' && link.term === other?._id)));

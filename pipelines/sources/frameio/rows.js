@@ -98,7 +98,7 @@ export const DERIVED_COLUMNS = [
 ];
 
 /** Metadata fields a person filled in. Note `VFX Reqiured` is misspelled in Frame.io itself. */
-export const ENTERED_COLUMNS = [
+const ENTERED_COLUMNS = [
     'Camera', 'Characters', 'Circle', 'Clip Number', 'Comments', 'Complete', 'Location',
     'OMC Take ID', 'Rating', 'Scene', 'Scene Description', 'Select Rating', 'Setup', 'Slate',
     'Slate Description', 'Slugline', 'Status', 'Take', 'VFX Reqiured',
@@ -121,7 +121,7 @@ export const COMMENT_COLUMNS = [
 ];
 
 /** The metadata field carrying Frame.io's count of a file's comment threads. */
-export const COMMENT_COUNT_COLUMN = 'Comment Count';
+const COMMENT_COUNT_COLUMN = 'Comment Count';
 
 /**
  * Check the table against the schema before any data is read.
