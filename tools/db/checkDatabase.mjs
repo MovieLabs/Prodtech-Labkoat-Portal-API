@@ -41,6 +41,8 @@ export function startCheckServer() {
     return MongoMemoryReplSet.create({
         binary: { version: MONGO_VERSION, arch },
         replSet: { count: 1, storageEngine: 'wiredTiger' },
+        // Test commands allow failpoints, which the checks use to force a transaction retry.
+        instanceOpts: [{ args: ['--setParameter', 'enableTestCommands=1'] }],
     });
 }
 

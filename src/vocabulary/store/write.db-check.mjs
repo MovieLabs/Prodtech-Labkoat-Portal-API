@@ -12,7 +12,9 @@ import { resolveView } from '../resolve.js';
 
 import { bulkUpdate } from './bulk.js';
 import { VOCAB_FACETS, VOCAB_HISTORY, VOCAB_TERMS, VOCAB_VIEWS, vocabCollection } from './collections.js';
+import { mintTermIds } from './ids.js';
 import { missingMembership, settleMembership, termsShownBy } from './membership.js';
+import { normaliseTerm } from './normalise.js';
 import { replaceWith } from './replaceWith.js';
 import { vocabularyWrite } from './vocabularyWrite.js';
 import {
@@ -49,7 +51,16 @@ const make = (async (...names) => {
     return Object.fromEntries(terms.map((one, at) => [names[at], one._id]));
 });
 
-const { close } = await checkDatabase();
+const { vocabulary, close } = await checkDatabase();
+
+const failPoint = ((mode, data) => vocabulary.client.db('admin').command({ configureFailPoint: 'failCommand', mode, ...(data ? { data } : {}) }));
+let firedBefore = 0;
+/** Fail the next `commitTransaction` as transient, so the driver reruns the transaction's body. */
+const failNextCommit = (async () => {
+    firedBefore = (await failPoint({ times: 1 }, { failCommands: ['commitTransaction'], errorCode: 251, errorLabels: ['TransientTransactionError'] })).count;
+});
+/** Turn the failpoint off, answering how many times it fired since it was armed; its count is cumulative. */
+const failuresSince = (async () => (await failPoint('off')).count - firedBefore);
 
 try {
     // ---- creating terms ----
@@ -327,6 +338,41 @@ try {
         is(`reach of ${one._id} matches the resolver`, (await termsShownBy(one._id)).sort(), [...resolved.reached].sort());
     }
     is('a fork brings its own rows, \'none\' brings none, and an orphaned row reaches nothing', (await termsShownBy(dictView._id)).sort(), [dict['Dict Head'], dict['Dict Child'], dict['Dict Fork Only']].sort());
+
+    // ---- a transaction the driver retries lands once ----
+
+    const { 'Retry Term': retryId } = await make('Retry Term');
+    const entriesBefore = [(await historyOf(retryId)).length, (await historyOf(dictView._id)).length];
+    const retried = vocabularyWrite(ACTOR);
+    await retried.change('term', retryId, (was) => ({ ...was, ...named('Retry Term Renamed') }));
+    await retried.change('view', dictView._id, (was) => ({ ...was, member: [...was.member, { mid: 'm4', term: retryId }] }));
+    await failNextCommit();
+    const retriedOutcome = await retried.commit();
+    is('the commit was retried', await failuresSince(), 1);
+    is('a term the retried write places joins its Dictionary once', await memberOf(retryId), ['kit']);
+    is('and is reported as joining', retriedOutcome.joined.includes(retryId), true);
+    is('each record has one history entry for the write', [(await historyOf(retryId)).length, (await historyOf(dictView._id)).length], entriesBefore.map((count) => count + 1));
+    is('the term\'s entry records the rename and the membership', (await historyOf(retryId)).at(-1).changed.sort(), ['definition', 'dictionary', 'label']);
+
+    const facetNow = await vocabCollection(VOCAB_FACETS).findOne({ _id: dictionaryFacet._id });
+    await saveFacet(facetNow._id, { ...facetNow, values: [...facetNow.values, { dictionary: 'kit2', label: { en: 'Kit 2' } }] }, ACTOR);
+    const { 'Retry Parent': parentId } = await make('Retry Parent');
+    const parentView = await createView({ ...named('Retry View'), dictionary: 'kit2', member: [{ mid: 'm1', term: parentId }] }, ACTOR);
+    const [childId] = await mintTermIds(1);
+    const placed = vocabularyWrite(ACTOR);
+    placed.create('term', normaliseTerm({ status: 'proposed', label: [], note: [], example: [], definition: {}, ...named('Retry Child'), _id: childId }));
+    await placed.change('term', parentId, (was) => ({ ...was, member: [{ mid: 'm1', term: childId }] }));
+    let attempts = 0;
+    await failNextCommit();
+    await placed.commit({
+        alongside: async () => {
+            attempts += 1;
+            // Between the two attempts, outside the transaction, the view stops placing the parent.
+            if (attempts === 1) await vocabCollection(VOCAB_VIEWS).updateOne({ _id: parentView._id }, { $set: { member: [] } });
+        },
+    });
+    is('a retried transaction runs its body again', [attempts, await failuresSince()], [2, 1]);
+    is('and starts from the write as prepared: a term the view no longer reaches does not join', await memberOf(childId), []);
 } finally {
     await close();
 }
