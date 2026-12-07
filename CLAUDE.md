@@ -29,7 +29,7 @@ ES modules (`"type": "module"`), plain `.js` throughout.
 npm install
 npm start                # === node app.js — port 8080
 node app.js
-npm run lint             # eslint src pipelines tools app.js
+npm run lint             # eslint, then knip: an export nothing imports fails (`@public` keeps one)
 npm test                 # the pipeline tests — PIPELINE_FIXTURES=.. to include the fixture ones
 npm run verify           # every *.verify.mjs under src, pipelines and tools, offline
 npm run check:db         # every *.db-check.mjs, against an in-memory Mongo
