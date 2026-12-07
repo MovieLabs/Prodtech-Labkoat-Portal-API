@@ -94,36 +94,6 @@ export async function mintTermId() {
 }
 
 /**
- * Set the term counter to at least `value`, never lowering it.
- *
- * @param {number} value - The highest numeric suffix in use
- * @returns {Promise<void>}
- */
-export async function raiseTermCounter(value) {
-    await vocabCollection(VOCAB_COUNTERS).updateOne(
-        { _id: 'term' },
-        { $max: { seq: value } },
-        { upsert: true },
-    );
-}
-
-/**
- * The numeric part of a term id, or null when it does not carry one.
- *
- * Parsed as **hex**, and only from the segment after the final `-`. Used by the migration to find
- * the high-water mark it must raise the counter past.
- *
- * @param {string} id
- * @returns {number|null}
- */
-export function termIdNumber(id) {
-    if (typeof id !== 'string' || !id.startsWith(TERM_PREFIX)) return null;
-    const suffix = id.slice(id.lastIndexOf('-') + 1);
-    if (!/^[0-9a-fA-F]+$/.test(suffix)) return null;
-    return parseInt(suffix, 16);
-}
-
-/**
  * The identifier for a view, derived from its name.
  *
  * A slug rather than a counter: a view id is meant to be recognisable in an export and in a URL.

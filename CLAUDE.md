@@ -5,6 +5,9 @@ Guidance for Claude Code (claude.ai/code) working in this repository.
 > Cross-repo context loads from the parent `MovieLabs-POC/CLAUDE.md`, whose table names the doc to
 > read in `MovieLabs-POC/docs/`: the OMC record, omc-util sharing and releases, deployment, pipelines.
 
+Before changing how the vocabulary, the edges or a store is shaped, read the decisions in
+`docs/adr/` (cited below as ADR-000N) and the terms in `GLOSSARY.md`.
+
 ---
 
 ## What this is

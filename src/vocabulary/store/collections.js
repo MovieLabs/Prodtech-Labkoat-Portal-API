@@ -48,16 +48,6 @@ export const VOCAB_HISTORY = 'vocab_history';
 /** The migration ledger: one document per migration applied to this database (ADR-0003). */
 export const VOCAB_MIGRATIONS = 'vocab_migrations';
 
-/** Every collection the vocabulary owns. */
-export const ALL_VOCAB_COLLECTIONS = [
-    VOCAB_TERMS,
-    VOCAB_VIEWS,
-    VOCAB_FACETS,
-    VOCAB_COUNTERS,
-    VOCAB_HISTORY,
-    VOCAB_MIGRATIONS,
-];
-
 /**
  * A handle for one of our collections.
  *
