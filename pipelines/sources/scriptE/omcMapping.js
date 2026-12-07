@@ -64,7 +64,8 @@ export const omcMappings = [
         key: 'pairKey',
         edges: [
             { to: 'narrativeScene', via: 'narrativeScene', inverse: true },
-            { to: 'productionScene', via: 'productionScene', inverse: true },
+            // Named, since RealizedBy also reaches a ProductionScene.
+            { to: 'productionScene', via: 'productionScene', inverse: true, edgeKey: 'edges.usedIn.ProductionScene' },
         ],
     },
     {
