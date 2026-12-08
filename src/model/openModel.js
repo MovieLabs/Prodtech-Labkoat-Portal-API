@@ -216,6 +216,31 @@ export function openModel(raw) {
     });
     /** Every class one end of an edge reaches: those covering it, and the Subclasses beneath them. */
     const edgeReach = ((edge, at) => withSubclasses(edgeCover(edge, at)));
+    /**
+     * How an edge's end can be narrowed to a term: a value of a Controlled Vocabulary a property it
+     * reaches takes, or a Subclass of a Property class one holds (an Asset whose Asset Function is a
+     * Script). The path is the properties from the class to the one holding it.
+     *
+     * @param {string} classId
+     * @param {string} termId
+     * @returns {{kind: 'value', vocabulary: string, path: string[]}|{kind: 'class', path: string[]}|null}
+     */
+    const narrowingOf = ((classId, termId) => {
+        const walk = ((ids, path, seen) => {
+            for (const { property } of withSubclasses(ids).flatMap(allRows)) {
+                if (seen.has(property)) continue;
+                const here = [...path, property];
+                const vocabulary = prop(property)?.vocabulary;
+                if (vocabulary && raw.vocabularies[vocabulary]?.values.some((one) => one.term === termId)) return { kind: 'value', vocabulary, path: here };
+                const held = classTypes(property).filter((id) => !isEntity(id));
+                if (held.some((id) => descendants(id).includes(termId))) return { kind: 'class', path: here };
+                const found = held.length ? walk(held, here, new Set([...seen, property])) : null;
+                if (found) return found;
+            }
+            return null;
+        });
+        return walk([classId], [], new Set());
+    });
     /** The properties a class reaches through its rows and the Property classes they hold, each once. */
     const reachableProperties = ((classId) => {
         const seen = new Set();
@@ -251,7 +276,7 @@ export function openModel(raw) {
     return {
         raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows,
-        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathReaches, verb, reverseOf, edgeEnds, edgeReach, edgeCover,
+        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathReaches, verb, reverseOf, edgeEnds, edgeReach, edgeCover, narrowingOf,
         reachableProperties, holders, valuePath,
         propertiesOfDatatype, propertiesUsing,
     };

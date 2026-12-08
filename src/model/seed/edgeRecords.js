@@ -57,8 +57,14 @@ export function toModelEdges(edges, { rdfClassName = null, terms: held = new Set
             if (end.rdfName) names[side] = end.rdfName;
             return { verb: verbId(end.verb), cardinality: { ...LIST } };
         });
+        const narrow = old.narrow && (turned ? { domain: old.narrow.range, range: old.narrow.domain } : old.narrow);
         const edge = {
-            id: old.id, domain, range, forward: direction(forward, 'forward'), reverse: reverse ? direction(reverse, 'reverse') : null,
+            id: old.id,
+            domain,
+            range,
+            forward: direction(forward, 'forward'),
+            reverse: reverse ? direction(reverse, 'reverse') : null,
+            ...(narrow && Object.values(narrow).some(Boolean) ? { narrow: Object.fromEntries(Object.entries(narrow).filter(([, value]) => value)) } : {}),
         };
         if (!reverse) notes.push(`${where}: has no inverse`);
         if (edge.forward.verb && edge.reverse?.verb) {

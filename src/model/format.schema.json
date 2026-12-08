@@ -438,7 +438,7 @@
             "type": "object",
             "minProperties": 1,
             "additionalProperties": false,
-            "description": "An end narrowed to one value of a Controlled Vocabulary its class holds, such as an Asset whose Asset Function is Script.",
+            "description": "An end narrowed to one term: a value of a Controlled Vocabulary its class holds, or a Subclass of a Property class it holds, such as an Asset whose Asset Function is Script.",
             "properties": {
               "domain": {
                 "$ref": "#/$defs/termId"

@@ -212,9 +212,9 @@ export function checkModel(model) {
             });
             const value = edge.narrow?.[at];
             if (value === undefined) return;
-            const holds = model.reachableProperties(edge[at]).map((id) => raw.properties[id]?.vocabulary).filter(Boolean)
-                .some((vocabularyId) => raw.vocabularies[vocabularyId]?.values.some((one) => one.term === value));
-            if (!holds) add('error', where, `narrows ${model.label(edge[at])} to ${model.label(value)}, which no Controlled Vocabulary it holds has`);
+            if (!model.narrowingOf(edge[at], value)) {
+                add('error', where, `narrows ${model.label(edge[at])} to ${model.label(value)}, which is neither a value of a Controlled Vocabulary it holds nor a Subclass of a Property class it holds`);
+            }
         });
     });
     const held = new Map();
@@ -231,7 +231,8 @@ export function checkModel(model) {
         }
         if (!raw.verbs[end.verb]) add('error', where, `${end.verb} is not a verb`);
         // A symmetric edge (related, both ways) holds the same verb at both ends: one edge, not two.
-        const key = `${holder} ${end.verb} ${target}`;
+        // Edges narrowed differently are different edges.
+        const key = `${holder} ${end.verb} ${target} ${JSON.stringify(edge.narrow ?? null)}`;
         if (held.has(key) && held.get(key) !== edge) add('error', where, `${model.label(end.verb)} to ${model.label(target)} is held by two edges`);
         held.set(key, edge);
     });

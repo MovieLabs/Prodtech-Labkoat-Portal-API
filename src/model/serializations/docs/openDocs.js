@@ -95,9 +95,8 @@ export function openDocs(model) {
         const id = edge[at];
         const value = edge.narrow?.[at];
         if (!value) return linked(id);
-        const vocabularyId = model.reachableProperties(id).map((one) => raw.properties[one]?.vocabulary)
-            .find((one) => raw.vocabularies[one]?.values.some((v) => v.term === value));
-        const [open, close] = raw.vocabularies[vocabularyId]?.docs?.narrowMark === 'angle' ? ['<', '>'] : ['\\[', '\\]'];
+        const by = model.narrowingOf(id, value);
+        const [open, close] = by?.kind === 'value' && raw.vocabularies[by.vocabulary]?.docs?.narrowMark === 'angle' ? ['<', '>'] : ['\\[', '\\]'];
         const text = `*${model.label(id)}${open}${model.label(value)}${close}*`;
         return isLocal(id) ? text : `[${text}](${id})`;
     });

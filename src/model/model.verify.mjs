@@ -20,9 +20,13 @@ import { genEdgeRows } from './build/edgeRows.js';
 import { checkModel } from './check.js';
 import { formatSchema } from './format.js';
 import { openModel } from './openModel.js';
+import { applyDocs } from './seed/applyDocs.js';
 import { assemble } from './seed/assemble.js';
 import { matchTerms } from './seed/matchTerms.js';
 import { swatchOf } from './seed/presentation.js';
+import {
+    readAttribute, readCaption, readDocs, readRelationship,
+} from './seed/readDocs.js';
 import { readSchema } from './seed/readSchema.js';
 import {
     camel, lowerFirst, pascal, wordsOf,
@@ -301,7 +305,7 @@ refuses('an edge excepting a class not beneath its end', (m) => {
 }, /which is not beneath/);
 refuses('an edge narrowed to a value no vocabulary of its class holds', (m) => {
     m.edges[0].narrow = { domain: 'mlv:c-000034' };
-}, /no Controlled Vocabulary it holds has/);
+}, /neither a value of a Controlled Vocabulary it holds/);
 refuses('a verb paired with one that is not a verb', (m) => {
     m.verbs['local:for'].pair = 'mlv:c-000034';
 }, /is not a verb/);
@@ -647,6 +651,56 @@ cases.filter((one) => one.instance && one.expect.json === 'valid').forEach((one)
     ok('edge rows: its back edge is a row under its verb, its RDF property the one the RDF writes, its reverse the property',
         rowAt('AssetStructure', 'edges.for.Asset')?.omcPredicate === 'omc:forAsset' && rowAt('AssetStructure', 'edges.for.Asset').inverse.path === 'AssetStructure');
     ok('edge rows: the inverse map pairs each predicate with its reverse\'s', edgeDoc.inverses.for === 'AssetStructure' && edgeDoc.inverses.AssetStructure === 'for');
+}
+
+// ---- the model documents, read and laid over a seed ----
+
+{
+    const both = readRelationship('*for→ \\[…\\]*<br>*←has*');
+    const after = readRelationship('usedAt→\\[…\\]<br>uses←');
+    ok('docs reader: a relationship\'s verbs, its […], and a reverse written either side of its arrow',
+        both.forward.verb === 'for' && both.forward.many && both.reverse.verb === 'has' && after.reverse.verb === 'uses' && !after.reverse.many);
+    const member = readAttribute('*Member*\\[…\\]→<br>←memberOf');
+    ok('docs reader: an attribute\'s name, its arrow, its […] and its back edge', member.name === 'Member' && member.relationship && member.many && member.back[0] === 'memberOf');
+    const caption = readCaption('Attributes for Narrative Prop (subclass of Narrative Object); member of Portrayable');
+    ok('docs reader: a caption\'s class and parent', caption.subject.name === 'Narrative Prop' && caption.parent === 'Narrative Object');
+    const documents = {
+        'ML_Ontology_Pt3_Assets_v3.0.md': [
+            '# Part 3: Assets', '', '## Digital Object', '',
+            '*Attributes for Digital Object (subclass of Asset',
+            'Structure)*', '',
+            '| **Attribute** | **Type** | **Description** |', '|----|----|----|',
+            '| Codec | String | |', '',
+            '*Attributes for Asset (subclass of Entity)*', '',
+            '| **Attribute** | **Type** | **Description** |', '|----|----|----|',
+            '| *Asset Structure*<br>←describes | *Asset Structure* | |', '',
+            '*Relationships for Asset*', '',
+            '| **Domain** | **Relationship** | **Range** | **Notes** |', '|----|----|----|----|',
+            '| *Asset\\[Audio\\]* | has→\\[…\\]<br>←for | *Asset Structure* | A note. |',
+            '| | refinedBy→<br>←refines | *Asset* | |',
+        ].join('\n'),
+    };
+    const docsRead = readDocs(documents);
+    ok('docs reader: a wrapped caption is one, and a blank Domain is the row above\'s',
+        docsRead.tables.length === 3 && docsRead.tables[0].parent === 'Asset Structure' && docsRead.tables[2].rows[1][0] === '');
+    const { raw: laid, changes } = applyDocs(raw, docsRead);
+    const laidModel = openModel(laid);
+    ok('docs over the seed: a Part is a subset naming its document, and the classes it gives join it',
+        laid.version.subsets.Part3?.docs.path === 'ML_Ontology_Pt3_Assets_v3.0.md' && laid.classes['mlv:c-000034'].inSubset.includes('Part3'));
+    ok('docs over the seed: a row the documents give a class is taken off its Subclasses, which inherit it',
+        laid.classes['mlv:c-000481'].properties.some((row) => laidModel.label(row.property) === 'Codec')
+        && !laid.classes['mlv:c-00003D'].properties.some((row) => laidModel.label(row.property) === 'Codec'));
+    const intrinsic = laid.edges.find((edge) => edge.domain === 'mlv:c-000034' && edge.forward.path?.[0] === 'mlv:c-000035');
+    ok('docs over the seed: an attribute\'s back edge becomes the intrinsic edge\'s reverse verb', laidModel.label(intrinsic.reverse.verb) === 'Describes');
+    const narrowed = laid.edges.find((edge) => edge.narrow?.domain === 'local:audio');
+    ok('docs over the seed: a relationship is a new edge, its end narrowed to the Subclass of a Property class it holds, its […] and note kept',
+        Boolean(narrowed) && laidModel.label(narrowed.forward.verb) === 'Has' && Boolean(narrowed.forward.cardinality) && narrowed.docs?.note === 'A note.');
+    ok('docs over the seed: a blank Domain takes the row above\'s, and the verbs the documents pair are paired',
+        laid.edges.some((edge) => edge.domain === 'mlv:c-000034' && edge.range === 'mlv:c-000034' && laidModel.label(edge.forward.verb) === 'Refined By')
+        && laid.verbs[laid.edges.find((edge) => laidModel.label(edge.forward.verb ?? '') === 'Refined By')?.forward.verb]?.pair !== undefined);
+    ok('docs over the seed: what changed is listed', changes.some((one) => one.kind === 'row' && /taken off/.test(one.message)));
+    const laidErrors = checkModel(laidModel).filter((f) => f.severity === 'error');
+    ok('docs over the seed: the result passes the model check', !laidErrors.length, laidErrors.map((f) => `${f.where}: ${f.message}`).join('; '));
 }
 
 console.log(`model: ${checked} checks pass`);

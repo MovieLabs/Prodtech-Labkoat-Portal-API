@@ -83,6 +83,12 @@ export function seedEdges(records, model) {
             ? { id: record._id, domain, range, forward, reverse }
             : { id: record._id, domain: range, range: domain, forward: reverse, reverse: null };
         if (record.spread) edge.spread = true;
+        // A qualifier the Edge Editor narrows an end by: Asset narrowed to Production Set.
+        const qualifiers = forward
+            ? { domain: record.domain.qualifier, range: record.range.qualifier }
+            : { domain: record.range.qualifier, range: record.domain.qualifier };
+        const narrow = Object.fromEntries(Object.entries(qualifiers).filter(([, value]) => value));
+        if (Object.keys(narrow).length) edge.narrow = narrow;
         edge.status = record.status;
         edges.push(edge);
     });
