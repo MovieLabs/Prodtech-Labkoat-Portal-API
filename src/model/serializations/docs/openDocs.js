@@ -16,11 +16,22 @@
  * - **Notes:** only what a reader must be told: Deprecated, Required (an attribute is otherwise
  *   optional, so that goes unsaid), the Controlled Vocabulary its values come from and whether that
  *   list is enumerated or suggested, then the row's own note.
+ * - **The back edge of an intrinsic edge** follows its attribute: `Production Scene →<br>←for`.
+ *
+ * A class's relationships table, `Relationships for Narrative Scene`, has the columns Domain,
+ * Relationship, Range and Notes, a row for each edge from it:
+ *
+ * - **A verb edge**, `features→<br>←featuresIn`, `[…]` after a verb that may reach more than one.
+ * - **An intrinsic edge's back edge**, on the class it reaches: `for→`, noted as the inverse of the
+ *   attribute. So one edge record is written in both places it is read.
+ * - **An end narrowed** to a Controlled Vocabulary value is written `Asset[Script]`, or
+ *   `Asset<Digital Moving Image>` where the vocabulary's docs block says so.
  *
  * @module model/serializations/docs/openDocs
  */
 
 import { isLocal } from '../../terms.js';
+import { camel } from '../casing.js';
 
 const DATATYPE = {
     string: 'String',
@@ -68,8 +79,37 @@ export function openDocs(model) {
         return 'value';
     });
 
+    /** A verb as the documents write it: `featuresIn`. */
+    const verbWord = ((verbId) => camel(model.label(verbId)));
+    /** A direction of an edge as the documents write its word: a verb, or an intrinsic property. */
+    const directionWord = ((end) => (end.verb ? verbWord(end.verb) : camel(model.label(end.path[end.path.length - 1]))));
+    /** Whether a direction of an edge may reach more than one. */
+    const reachesMany = ((end, holder) => {
+        if (end.verb) return Boolean(end.cardinality);
+        const last = end.path[end.path.length - 1];
+        return Object.keys(raw.classes).flatMap(model.allRows).some((row) => row.property === last && model.isList(row));
+    });
+
+    /** One end of an edge, in italics and linked, with the value it is narrowed to: `Asset[Script]`. */
+    const endCell = ((edge, at) => {
+        const id = edge[at];
+        const value = edge.narrow?.[at];
+        if (!value) return linked(id);
+        const vocabularyId = model.reachableProperties(id).map((one) => raw.properties[one]?.vocabulary)
+            .find((one) => raw.vocabularies[one]?.values.some((v) => v.term === value));
+        const [open, close] = raw.vocabularies[vocabularyId]?.docs?.narrowMark === 'angle' ? ['<', '>'] : ['\\[', '\\]'];
+        const text = `*${model.label(id)}${open}${model.label(value)}${close}*`;
+        return isLocal(id) ? text : `[${text}](${id})`;
+    });
+
+    /** The back edges an attribute's row carries: the reverse of each intrinsic edge it is the forward direction of. */
+    const backEdges = ((classId, propertyId) => model.edgeEnds()
+        .filter(({ edge, side, end }) => side === 'forward' && end.path?.[end.path.length - 1] === propertyId
+            && (edge.domain === classId || end.path.length > 1))
+        .map(({ edge }) => model.reverseOf(edge)).filter(Boolean));
+
     /** The attribute cell, as plain text (for a tree) or as markdown. */
-    const attribute = ((row, { markdown = true } = {}) => {
+    const attribute = ((row, { markdown = true, classId = null } = {}) => {
         const name = model.label(row.property);
         const kind = kindOf(row);
         // The attribute is the concept it holds: Bounding Box holding a Bounding Box.
@@ -79,7 +119,10 @@ export function openDocs(model) {
             const text = isTheConcept ? `*${name}*` : name;
             shown = isLocal(row.property) ? text : `[${text}](${row.property})`;
         }
-        return `${shown}${kind === 'relationship' ? ' →' : ''}${many(row) ? ' […]' : ''}`;
+        const back = markdown && classId && kind === 'relationship'
+            ? [...new Set(backEdges(classId, row.property).map(directionWord))].map((word) => `<br>←${word}`).join('')
+            : '';
+        return `${shown}${kind === 'relationship' ? ' →' : ''}${many(row) ? ' […]' : ''}${back}`;
     });
 
     /** The type cell. */
@@ -120,9 +163,36 @@ export function openDocs(model) {
     const rows = ((classId) => (model.cls(classId)?.properties ?? []).filter((row) => raw.properties[row.property]).map((row) => ({
         kind: kindOf(row),
         property: row.property,
-        cells: [attribute(row), type(row.property), description(row)],
+        cells: [attribute(row, { classId }), type(row.property), description(row)],
         plain: attribute(row, { markdown: false }),
     })));
+
+    /** The notes on an edge's row: its exceptions, then its own note. */
+    const edgeNotes = ((edge, inverseOf = '') => [
+        inverseOf,
+        edge.deprecated && 'Deprecated.',
+        ...['domain', 'range'].filter((at) => edge.except?.[at]).map((at) => `Not ${model.label(edge[at])}: ${edge.except[at].map((id) => model.label(id)).join(', ')}.`),
+        edge.docs?.note,
+    ].filter(Boolean).join(' '));
+
+    /**
+     * The rows of a class's relationships table: each verb edge it is the domain of, then each
+     * intrinsic edge's back edge to it.
+     */
+    const relationships = ((classId) => model.edgeEnds().flatMap(({
+        edge, side, end,
+    }) => {
+        const reverse = model.reverseOf(edge);
+        if (side === 'forward' && end.verb && edge.domain === classId) {
+            const back = reverse ? `<br>←${directionWord(reverse)}${reachesMany(reverse) ? '[…]' : ''}` : '';
+            return [[endCell(edge, 'domain'), `${verbWord(end.verb)}→${reachesMany(end) ? '[…]' : ''}${back}`, endCell(edge, 'range'), edgeNotes(edge)]];
+        }
+        if (side === 'reverse' && end.verb && edge.forward.path && edge.range === classId) {
+            const inverse = `The inverse of ${model.label(edge.domain)}'s ${model.label(edge.forward.path[edge.forward.path.length - 1])} attribute.`;
+            return [[endCell(edge, 'range'), `${verbWord(end.verb)}→${reachesMany(end) ? '[…]' : ''}`, endCell(edge, 'domain'), edgeNotes(edge, inverse)]];
+        }
+        return [];
+    }));
 
     /** What the class is, for the table's caption. */
     const caption = ((classId) => {
@@ -145,11 +215,14 @@ export function openDocs(model) {
     const classMarkdown = ((classId) => {
         const made = rows(classId);
         const subclasses = model.subclasses(classId);
+        const related = relationships(classId);
         return [
             `*${caption(classId)}*`,
             made.length ? table(['Attribute', 'Type', 'Notes'], made.map((row) => row.cells)) : 'No attributes of its own.',
             key(made) && `*${key(made)}.*`,
             subclasses.length && `Subclasses: ${subclasses.map(linked).join(', ')}.`,
+            related.length && `*Relationships for ${model.label(classId)}*`,
+            related.length && table(['Domain', 'Relationship', 'Range', 'Notes'], related),
         ].filter(Boolean).join('\n\n');
     });
 
@@ -167,6 +240,6 @@ export function openDocs(model) {
     });
 
     return {
-        datatypeMarkdown, attribute, type, description, rows, classMarkdown, linked,
+        datatypeMarkdown, attribute, type, description, rows, relationships, classMarkdown, linked,
     };
 }

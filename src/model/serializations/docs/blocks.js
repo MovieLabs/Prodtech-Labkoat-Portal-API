@@ -6,6 +6,19 @@
  */
 
 export const blocks = {
+    vocabulary: {
+        schema: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+                narrowMark: {
+                    enum: ['square', 'angle'],
+                    title: 'Narrowing mark',
+                    description: 'How an edge end narrowed to one of its values is written: Asset[Script] (square, the default) or Asset<Digital Moving Image> (angle).',
+                },
+            },
+        },
+    },
     edge: {
         schema: {
             type: 'object',

@@ -144,6 +144,20 @@ ok('docs: the Notes leave the definition to the term', !entityDocs.includes(mode
 ok('docs: a class with Subclasses lists them', docsOf('class', 'mlv:c-000035').includes('Subclasses: '));
 const valued = Object.keys(raw.properties).find((id) => raw.properties[id].vocabulary && raw.classes[Object.keys(raw.classes).find((c) => raw.classes[c].properties.some((row) => row.property === id))]);
 ok('docs: a property from a Controlled Vocabulary says which, and how strict it is', valued && /Values from .*, (enumerated|suggested)\./.test(docsOf('property', valued)));
+ok('docs: an intrinsic edge\'s back edge follows its attribute', tableRow(assetDocs, '[Asset Structure](mlv:c-000035) →<br>←for |').length > 0);
+ok('docs: and is a row of the relationships table of the class it reaches, noted as the attribute\'s inverse',
+    tableRow(docsOf('class', 'mlv:c-000035'), '[*Asset Structure*](mlv:c-000035) | for→').includes('The inverse of Asset\'s Asset Structure attribute.'));
+{
+    const related = structuredClone(raw);
+    related.verbs = { ...related.verbs, 'local:has': { pair: 'local:for' }, 'local:for': { pair: 'local:has' } };
+    related.terms['local:has'] = { label: 'Has', definition: '' };
+    related.edges.push({
+        id: 'mlv:e-000004', domain: 'mlv:c-000034', range: 'mlv:c-000035', forward: { verb: 'local:has' }, narrow: { range: 'local:mesh' }, docs: { note: 'A note.' },
+    });
+    const relatedDocs = SERIALIZATIONS.find((one) => one.name === 'docs').view(openModel(related), 'class', 'mlv:c-000034').snippet.text;
+    ok('docs: a verb edge is a row from its domain, its reverse after it, its narrowed end marked, its note last',
+        tableRow(relatedDocs, '[*Asset*](mlv:c-000034) | has→<br>←for |') === `| [*Asset*](mlv:c-000034) | has→<br>←for | [*Asset Structure\\[${model.label('local:mesh')}\\]*](mlv:c-000035) | A note. |`);
+}
 
 // ---- the model check passes the slice ----
 
