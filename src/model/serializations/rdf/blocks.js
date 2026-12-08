@@ -24,7 +24,10 @@ export const blocks = {
         schema: {
             type: 'object',
             additionalProperties: false,
-            properties: { forward: direction, reverse: direction },
+            properties: {
+                forward: { ...direction, title: 'Name the forward direction', description: 'Overrides the forward direction\'s generated name ({verb}{Range}).' },
+                reverse: { ...direction, title: 'Name the reverse direction', description: 'Overrides the reverse direction\'s generated name ({verb}{Range}).' },
+            },
         },
     },
     version: {

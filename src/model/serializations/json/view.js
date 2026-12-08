@@ -148,7 +148,7 @@ export function jsonView(model, kind, key) {
                     value: one.end.verb ? `edges.${json.verbKey(one.end.verb)}` : json.keysAlong(one.holder, one.end.path).join('.'),
                 })),
                 derived: {},
-                snippet: text(rows.map(shown)),
+                snippet: { ...text(rows.map(shown)), title: 'Where OMC-JSON stores it' },
             };
         }
         const verbKey = json.verbKey(key);
@@ -156,7 +156,7 @@ export function jsonView(model, kind, key) {
         return {
             facts: [{ label: 'Key', value: verbKey }, ...(pair ? [{ label: 'Pairs with', value: json.verbKey(pair) }] : [])],
             derived: { name: json.derivedVerbKey(key) },
-            snippet: text(document.rows.filter((row) => row.bucket === 'edges' && row.predicate === verbKey).map(shown)),
+            snippet: { ...text(document.rows.filter((row) => row.bucket === 'edges' && row.predicate === verbKey).map(shown)), title: 'Where OMC-JSON stores it' },
         };
     }
     return { facts: [], derived: {}, snippet: null };
