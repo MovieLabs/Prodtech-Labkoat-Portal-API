@@ -170,6 +170,17 @@ ok('docs: and is a row of the relationships table of the class it reaches, noted
         tableRow(relatedDocs, '[*Asset*](mlv:c-000034) | has→<br>←for |') === `| [*Asset*](mlv:c-000034) | has→<br>←for | [*Asset Structure\\[${model.label('local:mesh')}\\]*](mlv:c-000035) | A note. |`);
 }
 
+{
+    const namesOf = ((name) => SERIALIZATIONS.find((one) => one.name === name).names(model));
+    ok('names: each direction of an edge as each serialization writes it, and each verb',
+        JSON.stringify(['json', 'rdf', 'docs'].map((name) => [namesOf(name).edges['mlv:e-000001'], namesOf(name).verbs['local:for']]))
+        === JSON.stringify([
+            [{ forward: 'AssetStructure', reverse: 'for' }, 'for'],
+            [{ forward: 'hasAssetStructure', reverse: 'forAsset' }, 'for'],
+            [{ forward: 'Asset Structure', reverse: 'for' }, 'for'],
+        ]));
+}
+
 // ---- the model check passes the slice ----
 
 const findings = checkModel(model);

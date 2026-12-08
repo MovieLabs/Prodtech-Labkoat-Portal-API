@@ -6,6 +6,8 @@
  * @module model/serializations/docs/view
  */
 
+import { edgeNames } from '../edgeNames.js';
+
 import { openDocs, table } from './openDocs.js';
 
 /**
@@ -29,6 +31,8 @@ export function docsNames(model) {
         properties,
         vocabularies: Object.fromEntries(Object.keys(raw.vocabularies).map((id) => [id, model.label(id)])),
         values: {},
+        // A direction is its verb's word, or the attribute holding it.
+        ...edgeNames(model, ((one) => (one.end.verb ? docs.verbWord(one.end.verb) : model.label(one.end.path.at(-1)))), docs.verbWord),
     };
 }
 

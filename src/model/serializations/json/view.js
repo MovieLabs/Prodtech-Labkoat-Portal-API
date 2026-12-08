@@ -6,6 +6,7 @@
  */
 
 import { genEdgeRows } from '../../build/edgeRows.js';
+import { edgeNames } from '../edgeNames.js';
 import { lastMade } from '../lastMade.js';
 
 import { openJson } from './openJson.js';
@@ -31,6 +32,8 @@ export function jsonNames(model) {
         vocabularies: {},
         values: Object.fromEntries(Object.entries(raw.vocabularies).map(([id, vocabulary]) => [id,
             Object.fromEntries(vocabulary.values.map((value) => [value.term, json.valueName(id, value)]))])),
+        // A direction is its verb's key under `edges`, or the keys leading to its property.
+        ...edgeNames(model, ((one) => (one.end.verb ? json.verbKey(one.end.verb) : json.keysAlong(one.holder, one.end.path).join('.'))), json.verbKey),
     };
 }
 

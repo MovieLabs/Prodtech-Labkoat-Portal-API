@@ -5,6 +5,7 @@
  * @module model/serializations/rdf/view
  */
 
+import { edgeNames } from '../edgeNames.js';
 import { lastMade } from '../lastMade.js';
 
 import {
@@ -38,6 +39,7 @@ export function rdfNames(model) {
         datatypes: Object.fromEntries(Object.keys(raw.datatypes).map((id) => [id, rdf.datatypeName(id)])),
         values: Object.fromEntries([...vocabularies.values()].map((vocabulary) => [vocabulary.id,
             Object.fromEntries(vocabulary.values.map((value) => [value.term, value.local]))])),
+        ...edgeNames(model, rdf.endName, rdf.verbName),
     };
 }
 
