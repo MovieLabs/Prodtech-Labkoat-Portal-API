@@ -19,6 +19,7 @@
  *   written `draft:`, and takes the `status` off a local term's record.
  * - `edges-to-model` makes the edges over into the format in which they are the Version's own
  *   records, with its verbs (OMC-Development ADR-0008).
+ * - `verbs-camel-case` writes each verb's name in camelCase (`Features In` → `featuresIn`).
  *
  * `snapshot` rewrites the folder's files. `db` reads the Version from `model_records`, says what it
  * would change, and checks what it would load as a write does; only with `--write` does it write the

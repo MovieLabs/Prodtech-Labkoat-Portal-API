@@ -10,6 +10,7 @@
 
 import { toModelEdges } from '../seed/edgeRecords.js';
 import { fillFromSeed } from '../seed/fill.js';
+import { camel } from '../serializations/casing.js';
 import { localId } from '../terms.js';
 
 import { canonical, record } from './records.js';
@@ -73,6 +74,25 @@ export function draftToLocal(records, restamp) {
         if (!fields.length) return one;
         changed.push({ kind: one.kind, key, fields });
         return restamp({ ...one, ...record(one.version, one.kind, key, body) });
+    });
+    return { records: after, changed };
+}
+
+/**
+ * Write each verb's name in camelCase (`Features In` → `featuresIn`), as a verb is written in every
+ * serialization. The names they generate do not change, since each is the camelCase of the label.
+ *
+ * @param {Array<object>} records
+ * @param {function(object): object} restamp
+ * @returns {Migrated}
+ */
+export function verbsCamelCase(records, restamp) {
+    const verbs = new Set(records.filter((one) => one.kind === 'verb').map((one) => one.key));
+    const changed = [];
+    const after = records.map((one) => {
+        if (one.kind !== 'term' || !verbs.has(one.key) || camel(one.body.label) === one.body.label) return one;
+        changed.push({ kind: one.kind, key: one.key, fields: ['body'] });
+        return restamp({ ...one, ...record(one.version, one.kind, one.key, { ...one.body, label: camel(one.body.label) }) });
     });
     return { records: after, changed };
 }
@@ -179,4 +199,5 @@ export const MIGRATIONS = {
     'bags-to-root': { seed: true, run: ((records, { seeded, restamp }) => bagsToRoot(records, seeded, restamp)) },
     'draft-to-local': { seed: false, run: ((records, { restamp }) => draftToLocal(records, restamp)) },
     'edges-to-model': { seed: false, run: ((records, { restamp }) => edgesToModel(records, restamp)) },
+    'verbs-camel-case': { seed: false, run: ((records, { restamp }) => verbsCamelCase(records, restamp)) },
 };

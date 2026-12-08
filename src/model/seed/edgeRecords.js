@@ -93,7 +93,7 @@ export function toModelEdges(edges, { rdfClassName = null, terms: held = new Set
     });
 
     const terms = Object.fromEntries([...verbIds].filter((id) => !held.has(id))
-        .map((id) => [id, { label: wordsOf(id.slice(id.indexOf(':') + 1)), definition: '' }]));
+        .map((id) => [id, { label: id.slice(id.indexOf(':') + 1), definition: '' }]));
     return {
         edges: converted, verbs, terms, notes,
     };

@@ -25,7 +25,7 @@
  */
 
 import { openModel } from '../openModel.js';
-import { camel, wordsOf } from '../serializations/casing.js';
+import { camel } from '../serializations/casing.js';
 import { localId } from '../terms.js';
 
 import { endsOf, readAttribute, readRelationship } from './readDocs.js';
@@ -172,7 +172,7 @@ export function applyDocs(seeded, docs) {
     const verbFor = ((word, where) => {
         if (verbByKey.has(word)) return verbByKey.get(word);
         const id = localId(word);
-        raw.terms[id] ??= { label: wordsOf(word), definition: '' };
+        raw.terms[id] ??= { label: word, definition: '' };
         raw.verbs[id] = {};
         verbByKey.set(word, id);
         note('verb', where, `new verb ${word}`);

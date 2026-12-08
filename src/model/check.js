@@ -14,7 +14,7 @@ import Ajv2019 from 'ajv/dist/2019.js';
 import addFormats from 'ajv-formats';
 
 import { formatSchema } from './format.js';
-import { isWords } from './serializations/casing.js';
+import { camel, isWords } from './serializations/casing.js';
 import { SERIALIZATIONS } from './serializations/index.js';
 import { isLocal, isSettled } from './terms.js';
 
@@ -185,9 +185,11 @@ export function checkModel(model) {
         settled(id, `vocabulary ${id}`);
     });
 
-    // Verbs: each a term, its pair a verb that pairs back.
+    // Verbs: each a term named in camelCase, as every serialization writes it, its pair a verb that pairs back.
     Object.entries(raw.verbs).forEach(([id, v]) => {
         needTerm(id, `verb ${id}`);
+        const name = raw.terms[id]?.label;
+        if (name !== undefined && camel(name) !== name) add('warning', `verb ${id}`, `its name "${name}" is not written in camelCase (${camel(name)})`);
         filed(v, `verb ${id}`);
         settled(id, `verb ${id}`);
         if (v.pair === undefined) return;

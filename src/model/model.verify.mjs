@@ -40,7 +40,7 @@ import { checkTurtle } from './serializations/rdf/checkTurtle.js';
 import { jsonToRdf } from './serializations/rdf/fromJson.js';
 import { genOntology, genShapes, openRdf } from './serializations/rdf/index.js';
 import {
-    bagsToRoot, draftToLocal, dropMixins, edgesToModel,
+    bagsToRoot, draftToLocal, dropMixins, edgesToModel, verbsCamelCase,
 } from './store/migrations.js';
 import { termEntry } from './terms.js';
 
@@ -301,7 +301,7 @@ refuses('an edge to a class that is not an Entity', (m) => {
 }, /is not an Entity/);
 refuses('two edges holding one verb to one Entity', (m) => {
     m.edges.push({ ...structuredClone(m.edges[0]), id: 'mlv:e-000002' });
-}, /For to Asset is held by two edges/);
+}, /for to Asset is held by two edges/);
 refuses('an edge naming a verb the Version does not have', (m) => {
     m.edges[0].reverse.verb = 'local:has';
     m.terms['local:has'] = { label: 'Has', definition: '' };
@@ -398,6 +398,15 @@ ok('seed: a header colour is the swatch whose light fill it is, and another colo
         && after.some((one) => one.kind === 'verb' && one.key === 'local:for') && after.some((one) => one.kind === 'term' && one.key === 'local:for')
         && !('status' in edge));
     ok('migration: a direction once left out of RDF is reported, now in both', unmatched.some((note) => /left out of RDF/.test(note)));
+    const named = verbsCamelCase([
+        { version: 'v', kind: 'verb', key: 'local:featuresIn', body: {} },
+        { version: 'v', kind: 'term', key: 'local:featuresIn', body: { label: 'Features In', definition: '' } },
+        { version: 'v', kind: 'term', key: 'local:other', body: { label: 'Some Thing', definition: '' } },
+    ], (one) => one);
+    ok('migration: a verb is named in camelCase, any other term left as it is',
+        named.records[1].body.label === 'featuresIn' && named.records[2].body.label === 'Some Thing' && named.changed.length === 1);
+    ok('a verb not named in camelCase is a warning', checkModel(openModel({ ...raw, terms: { ...raw.terms, [Object.keys(raw.verbs)[0]]: { label: 'Features In', definition: '' } } }))
+        .some((f) => f.severity === 'warning' && /not written in camelCase \(featuresIn\)/.test(f.message)));
 }
 {
     const stored = [{ kind: 'version', key: 'x', body: {} }, { kind: 'class', key: 'mlv:c-000034', body: { abstract: false, is_a: null, mixins: [], properties: [] } }];
@@ -697,13 +706,13 @@ cases.filter((one) => one.instance && one.expect.json === 'valid').forEach((one)
         laid.classes['mlv:c-000481'].properties.some((row) => laidModel.label(row.property) === 'Codec')
         && !laid.classes['mlv:c-00003D'].properties.some((row) => laidModel.label(row.property) === 'Codec'));
     const intrinsic = laid.edges.find((edge) => edge.domain === 'mlv:c-000034' && edge.forward.path?.[0] === 'mlv:c-000035');
-    ok('docs over the seed: an attribute\'s back edge becomes the intrinsic edge\'s reverse verb', laidModel.label(intrinsic.reverse.verb) === 'Describes');
+    ok('docs over the seed: an attribute\'s back edge becomes the intrinsic edge\'s reverse verb, named in camelCase', laidModel.label(intrinsic.reverse.verb) === 'describes');
     const narrowed = laid.edges.find((edge) => edge.narrow?.domain === 'local:audio');
     ok('docs over the seed: a relationship is a new edge, its end narrowed to the Subclass of a Property class it holds, its […] and note kept',
-        Boolean(narrowed) && laidModel.label(narrowed.forward.verb) === 'Has' && Boolean(narrowed.forward.cardinality) && narrowed.docs?.note === 'A note.');
+        Boolean(narrowed) && laidModel.label(narrowed.forward.verb) === 'has' && Boolean(narrowed.forward.cardinality) && narrowed.docs?.note === 'A note.');
     ok('docs over the seed: a blank Domain takes the row above\'s, and the verbs the documents pair are paired',
-        laid.edges.some((edge) => edge.domain === 'mlv:c-000034' && edge.range === 'mlv:c-000034' && laidModel.label(edge.forward.verb) === 'Refined By')
-        && laid.verbs[laid.edges.find((edge) => laidModel.label(edge.forward.verb ?? '') === 'Refined By')?.forward.verb]?.pair !== undefined);
+        laid.edges.some((edge) => edge.domain === 'mlv:c-000034' && edge.range === 'mlv:c-000034' && laidModel.label(edge.forward.verb) === 'refinedBy')
+        && laid.verbs[laid.edges.find((edge) => laidModel.label(edge.forward.verb ?? '') === 'refinedBy')?.forward.verb]?.pair !== undefined);
     ok('docs over the seed: what changed is listed', changes.some((one) => one.kind === 'row' && /taken off/.test(one.message)));
     const laidErrors = checkModel(laidModel).filter((f) => f.severity === 'error');
     ok('docs over the seed: the result passes the model check', !laidErrors.length, laidErrors.map((f) => `${f.where}: ${f.message}`).join('; '));
