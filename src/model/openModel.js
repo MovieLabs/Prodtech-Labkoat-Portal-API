@@ -174,11 +174,59 @@ export function openModel(raw) {
         return withSubclasses(at).includes(target) || ancestors(target).some((id) => at.includes(id));
     });
 
-    /** Each end of each edge, with the Entity holding it and the one it reaches. */
-    const edgeEnds = (() => raw.edges.flatMap((edge) => [
-        { edge, end: edge.forward, holder: edge.domain, target: edge.range },
-        ...(edge.reverse ? [{ edge, end: edge.reverse, holder: edge.range, target: edge.domain }] : []),
-    ]));
+    /** A verb's record, or undefined. */
+    const verb = ((verbId) => raw.verbs?.[verbId]);
+    /** An edge's reverse direction: its own, else its forward verb's pair, else null. */
+    const reverseOf = ((edge) => {
+        if (edge.reverse !== undefined) return edge.reverse;
+        const pair = edge.forward.verb ? verb(edge.forward.verb)?.pair : undefined;
+        return pair ? { verb: pair } : null;
+    });
+    /**
+     * Each direction of each edge: `holder` is the class at the end it starts from (`from`), `target`
+     * the class at the end it leads to (`to`).
+     */
+    const edgeEnds = (() => raw.edges.flatMap((edge) => {
+        const reverse = reverseOf(edge);
+        return [
+            {
+                edge, side: 'forward', end: edge.forward, holder: edge.domain, target: edge.range, from: 'domain', to: 'range',
+            },
+            ...(reverse
+                ? [{
+                    edge, side: 'reverse', end: reverse, holder: edge.range, target: edge.domain, from: 'range', to: 'domain',
+                }]
+                : []),
+        ];
+    }));
+    /**
+     * The fewest classes whose Subclasses together make up what one end of an edge reaches: its
+     * class, or where it has exceptions, the classes beneath it that hold none. What JSON and RDF
+     * state an end over, so the two agree; an instance of a class above an exception is not
+     * reached, since neither can say "this class but not that one beneath it".
+     */
+    const edgeCover = ((edge, at) => {
+        const excluded = new Set(withSubclasses(edge.except?.[at] ?? []));
+        const cover = ((id) => {
+            if (excluded.has(id)) return [];
+            if (!descendants(id).some((one) => excluded.has(one))) return [id];
+            return subclasses(id).flatMap(cover);
+        });
+        return cover(edge[at]);
+    });
+    /** Every class one end of an edge reaches: those covering it, and the Subclasses beneath them. */
+    const edgeReach = ((edge, at) => withSubclasses(edgeCover(edge, at)));
+    /** The properties a class reaches through its rows and the Property classes they hold, each once. */
+    const reachableProperties = ((classId) => {
+        const seen = new Set();
+        const walk = ((ids) => withSubclasses(ids).flatMap(allRows).forEach(({ property }) => {
+            if (seen.has(property)) return;
+            seen.add(property);
+            walk(classTypes(property).filter((id) => !isEntity(id)));
+        }));
+        walk([classId]);
+        return [...seen];
+    });
 
     /** The classes whose own rows hold a property. */
     const holders = ((propertyId) => Object.keys(raw.classes).filter((id) => cls(id).properties.some((row) => row.property === propertyId)));
@@ -203,7 +251,8 @@ export function openModel(raw) {
     return {
         raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows,
-        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathReaches, edgeEnds, holders, valuePath,
+        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathReaches, verb, reverseOf, edgeEnds, edgeReach, edgeCover,
+        reachableProperties, holders, valuePath,
         propertiesOfDatatype, propertiesUsing,
     };
 }

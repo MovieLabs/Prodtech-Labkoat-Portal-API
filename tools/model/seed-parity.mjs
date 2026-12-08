@@ -91,6 +91,8 @@ raw.version.json.referenceProperty = raw.classes[ROOT_ENTITY].properties.map((ro
     .find((id) => seededJson.jsonKey(id) === referenceKey);
 const seededEdges = seedEdges(edgeRecords, openModel(raw));
 raw.edges = seededEdges.edges;
+raw.verbs = seededEdges.verbs;
+Object.assign(raw.terms, seededEdges.terms);
 decisions.push(...seededEdges.decisions);
 // The groups, header colours and merge keys omc-util hand-writes for each Entity today.
 const schemaVersion = version.json.schemaVersion;

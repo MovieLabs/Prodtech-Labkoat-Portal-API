@@ -129,32 +129,41 @@ export function declarations(model) {
         one.entityRange = classes.some((classId) => model.isEntity(classId));
     });
 
-    // Edges: each end's RDF name, the generic verb above a verb end, and the inverse pair.
-    const endName = ((end) => (end.placement === 'edges' ? end.rdfName : rdf.propertyName(end.path[end.path.length - 1])));
+    // Edges: each direction's RDF name, the verb above a verb direction, and the inverse pair. A
+    // direction is stated over the classes covering what each end reaches (`edgeCover`), as JSON's is.
+    const ends = model.edgeEnds();
+    const statedOver = model.edgeCover;
     const verbPairs = new Map();
-    model.edgeEnds().filter(({ end }) => end.rdf).forEach(({ edge, end, holder, target }) => {
-        const name = endName(end);
+    ends.forEach((at) => {
+        const {
+            edge, end, from, to, target,
+        } = at;
+        const name = rdf.endName(at);
         const one = property(name);
         one.object = true;
-        if (end.placement === 'edges') {
-            one.domains.add(classIri(holder));
-            one.ranges.add(classIri(target));
-            one.edgeTargets.add(classIri(target));
+        if (end.verb) {
+            statedOver(edge, from).forEach((classId) => one.domains.add(classIri(classId)));
+            statedOver(edge, to).forEach((classId) => {
+                one.ranges.add(classIri(classId));
+                one.edgeTargets.add(classIri(classId));
+            });
             one.entityRange = true;
-            one.subPropertyOf = omc(end.verb);
-            one.labels.add(`${end.verb} ${model.label(target).toLowerCase()}`);
-            const verb = property(end.verb);
+            const verbName = rdf.verbName(end.verb);
+            one.subPropertyOf = omc(verbName);
+            one.labels.add(`${model.label(end.verb).toLowerCase()} ${model.label(target).toLowerCase()}`);
+            const verb = property(verbName);
             verb.object = true;
             verb.generic = true;
-            verb.labels.add(end.verb);
+            verb.labels.add(model.label(end.verb).toLowerCase());
         }
-        const other = edge.forward === end ? edge.reverse : edge.forward;
-        if (other?.rdf) {
-            const otherName = endName(other);
+        const other = ends.find((next) => next.edge === edge && next !== at);
+        if (other) {
+            const otherName = rdf.endName(other);
             if (otherName !== name) one.inverseOf.add(otherName);
-            if (end.placement === 'edges' && other.placement === 'edges') {
-                if (!verbPairs.has(end.verb)) verbPairs.set(end.verb, new Set());
-                verbPairs.get(end.verb).add(other.verb);
+            if (end.verb && other.end.verb) {
+                const verbName = rdf.verbName(end.verb);
+                if (!verbPairs.has(verbName)) verbPairs.set(verbName, new Set());
+                verbPairs.get(verbName).add(rdf.verbName(other.end.verb));
             }
         }
     });
@@ -380,11 +389,8 @@ export function shapeParts(model, declared = declarations(model)) {
     });
 
     // The RDF names of the edges a class holds, here or above, so a closed shape lets them through.
-    const heldEdges = ((classId) => {
-        const lineage = [classId, ...model.ancestors(classId)];
-        return model.edgeEnds().filter(({ end, holder }) => end.rdf && end.placement === 'edges' && lineage.includes(holder))
-            .map(({ end }) => omc(end.rdfName));
-    });
+    const heldEdges = ((classId) => model.edgeEnds().filter(({ edge, end, from }) => end.verb && model.edgeReach(edge, from).includes(classId))
+        .map((at) => omc(rdf.endName(at))));
     /** Every property a class's own rows and edges give it, by RDF name. */
     const allowedOn = ((classId, rows) => [...new Set([
         ...rows.map((row) => omc(rdf.propertyName(row.property))),

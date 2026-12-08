@@ -12,6 +12,7 @@
     "vocabularies",
     "datatypes",
     "edges",
+    "verbs",
     "rules"
   ],
   "additionalProperties": false,
@@ -172,28 +173,8 @@
                   "description": "A value must be given."
                 },
                 "cardinality": {
-                  "type": "object",
-                  "description": "The property holds a list of values; absent, it holds one.",
-                  "required": [
-                    "minItems",
-                    "maxItems"
-                  ],
-                  "additionalProperties": false,
-                  "properties": {
-                    "minItems": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "description": "The fewest items the list holds when given. A required list holds at least one."
-                    },
-                    "maxItems": {
-                      "type": [
-                        "integer",
-                        "null"
-                      ],
-                      "minimum": 1,
-                      "description": "The most items; null for any number."
-                    }
-                  }
+                  "$ref": "#/$defs/cardinality",
+                  "description": "The property holds a list of values; absent, it holds one."
                 },
                 "note": {
                   "type": "string",
@@ -389,7 +370,7 @@
       }
     },
     "edges": {
-      "description": "Every relationship between two Entities, as the Edge Editor holds it. Each end is held by one Entity: the forward end by the domain, the reverse end by the range.",
+      "description": "Every relationship between two Entities, one record each however it is shown. The forward direction is held by the domain, the reverse by the range; each reaches the Subclasses of the end it leads to, as rows do.",
       "type": "array",
       "items": {
         "type": "object",
@@ -397,9 +378,7 @@
           "id",
           "domain",
           "range",
-          "forward",
-          "reverse",
-          "status"
+          "forward"
         ],
         "additionalProperties": false,
         "properties": {
@@ -409,7 +388,7 @@
           "id": {
             "type": "string",
             "pattern": "^(mlv:e-[0-9A-Fa-f]{6}|local:e[A-Za-z0-9]+)$",
-            "description": "The Edge Editor record this edge is, or a local: id for an edge the Version holds itself."
+            "description": "The edge's id in the Version."
           },
           "domain": {
             "$ref": "#/$defs/termId"
@@ -417,27 +396,86 @@
           "range": {
             "$ref": "#/$defs/termId"
           },
-          "spread": {
-            "type": "boolean",
-            "description": "Reaches the range and every Subclass of it, as one edge."
-          },
           "forward": {
-            "$ref": "#/$defs/edgeEnd"
+            "$ref": "#/$defs/edgeDirection"
           },
           "reverse": {
             "anyOf": [
               {
-                "$ref": "#/$defs/edgeEnd"
+                "$ref": "#/$defs/edgeDirection"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Absent, the forward verb's pair; null, no reverse, which the model check warns of."
           },
-          "status": {
-            "type": "string",
-            "minLength": 1,
-            "description": "The edge's status in the Edge Editor, as it names it."
+          "except": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "description": "Subclasses of an end the edge does not reach, each with the classes beneath it.",
+            "properties": {
+              "domain": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "#/$defs/termId"
+                }
+              },
+              "range": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "#/$defs/termId"
+                }
+              }
+            }
+          },
+          "narrow": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "description": "An end narrowed to one value of a Controlled Vocabulary its class holds, such as an Asset whose Asset Function is Script.",
+            "properties": {
+              "domain": {
+                "$ref": "#/$defs/termId"
+              },
+              "range": {
+                "$ref": "#/$defs/termId"
+              }
+            }
+          },
+          "inSubset": {
+            "$ref": "#/$defs/inSubset"
+          },
+          "deprecated": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "verbs": {
+      "type": "object",
+      "description": "The words edges are named by, one per direction, each by its term.",
+      "propertyNames": {
+        "$ref": "#/$defs/termId"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "pair": {
+            "$ref": "#/$defs/termId",
+            "description": "The verb for the other direction, which an edge takes when it names no reverse; itself for a symmetric verb."
+          },
+          "inSubset": {
+            "$ref": "#/$defs/inSubset"
+          },
+          "deprecated": {
+            "type": "boolean"
           }
         }
       }
@@ -468,72 +506,6 @@
         "$ref": "#/$defs/termId"
       }
     },
-    "edgeEnd": {
-      "description": "One direction of an edge: an intrinsic property the Entity holding it reaches by a path, or a verb in its edges object. json and rdf say which serialisations carry it.",
-      "type": "object",
-      "required": [
-        "placement",
-        "json",
-        "rdf"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "placement": {
-          "enum": [
-            "property",
-            "edges"
-          ]
-        },
-        "path": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "$ref": "#/$defs/termId"
-          },
-          "description": "The properties from the holding Entity to the edge, the last one intrinsic: versionInfo then Revision. A Subclass-only property is reached through its Subclass, with no step for the open properties object."
-        },
-        "verb": {
-          "type": "string",
-          "pattern": "^[a-z][A-Za-z0-9]*$"
-        },
-        "rdfName": {
-          "type": "string",
-          "pattern": "^[a-z][A-Za-z0-9]*$"
-        },
-        "json": {
-          "type": "boolean"
-        },
-        "rdf": {
-          "type": "boolean"
-        }
-      },
-      "oneOf": [
-        {
-          "properties": {
-            "placement": {
-              "const": "property"
-            },
-            "path": true
-          },
-          "required": [
-            "path"
-          ]
-        },
-        {
-          "properties": {
-            "placement": {
-              "const": "edges"
-            },
-            "verb": true,
-            "rdfName": true
-          },
-          "required": [
-            "verb",
-            "rdfName"
-          ]
-        }
-      ]
-    },
     "inSubset": {
       "type": "array",
       "minItems": 1,
@@ -542,6 +514,74 @@
         "$ref": "#/$defs/subsetName"
       },
       "description": "The Version's subsets this is filed in (LinkML's in_subset), any number of them. Each part names its own: a subset does not pass down is_a."
+    },
+    "cardinality": {
+      "type": "object",
+      "description": "A list of values; absent, one value.",
+      "required": [
+        "minItems",
+        "maxItems"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "minItems": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The fewest items the list holds when given. A required list holds at least one."
+        },
+        "maxItems": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "The most items; null for any number."
+        }
+      }
+    },
+    "edgeDirection": {
+      "description": "One direction of an edge, as the Entity at its start holds it: an intrinsic property it reaches by a path of rows, or a verb.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/termId"
+          },
+          "description": "The properties from the Entity at the start to the edge, the last one intrinsic: versionInfo then Revision. A Subclass-only property is reached through its Subclass. Its cardinality is the last row's."
+        },
+        "verb": {
+          "$ref": "#/$defs/termId",
+          "description": "A verb of the Version (verbs)."
+        },
+        "cardinality": {
+          "$ref": "#/$defs/cardinality"
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "path": true,
+            "verb": false,
+            "cardinality": false
+          },
+          "required": [
+            "path"
+          ]
+        },
+        {
+          "properties": {
+            "path": false,
+            "verb": true,
+            "cardinality": true
+          },
+          "required": [
+            "verb"
+          ]
+        }
+      ]
     }
   }
 }

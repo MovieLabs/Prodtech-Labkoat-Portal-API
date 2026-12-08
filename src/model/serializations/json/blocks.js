@@ -91,6 +91,13 @@ export const blocks = {
             properties: { name: { ...NAME, title: 'Key override', description: 'Overrides the JSON key. Listed by the JSON check.' } },
         },
     },
+    verb: {
+        schema: {
+            type: 'object',
+            additionalProperties: false,
+            properties: { name: { type: 'string', pattern: '^[a-z][A-Za-z0-9]*$', title: 'Key override', description: 'Overrides the verb\'s key in an edges object. Listed by the JSON check.' } },
+        },
+    },
     datatype: {
         schema: {
             type: 'object',

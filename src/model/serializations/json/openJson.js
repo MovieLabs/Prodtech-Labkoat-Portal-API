@@ -57,6 +57,9 @@ export function openJson(model) {
     /** The key a property's key override replaces. */
     const derivedKey = ((propertyId) => (model.isIntrinsic(propertyId) ? pascal : camel)(model.label(propertyId)));
     const jsonKey = ((propertyId) => propertyBlock(propertyId).name ?? derivedKey(propertyId));
+    /** A verb's key in an `edges` object: its name in camelCase, `featuresIn`. */
+    const derivedVerbKey = ((verbId) => camel(model.label(verbId)));
+    const verbKey = ((verbId) => model.verb(verbId)?.json?.name ?? derivedVerbKey(verbId));
 
     /** The value of its root's Type field that chooses a class. */
     const typeValue = ((classId) => {
@@ -173,7 +176,7 @@ export function openJson(model) {
     })));
 
     return {
-        typeRoot, isTyped, className, derivedClassName, jsonKey, derivedKey, typeValue, typeKey, bagKey, typeValues, typeRoots, valueName,
+        typeRoot, isTyped, className, derivedClassName, jsonKey, derivedKey, verbKey, derivedVerbKey, typeValue, typeKey, bagKey, typeValues, typeRoots, valueName,
         isBagged, topRows, bagRows, jsonEntities, jsonPropertyClasses, jsonEntityOf, resolvePath, keysAlong, subclassTable,
     };
 }

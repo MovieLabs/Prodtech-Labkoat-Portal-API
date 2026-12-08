@@ -6,6 +6,20 @@
  */
 
 export const blocks = {
+    edge: {
+        schema: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+                note: {
+                    type: 'string',
+                    minLength: 1,
+                    title: 'Note',
+                    description: 'Markdown, written in the Notes cell of the edge\'s row in a relationships table.',
+                },
+            },
+        },
+    },
     subset: {
         schema: {
             type: 'object',

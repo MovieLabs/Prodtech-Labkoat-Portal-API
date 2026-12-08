@@ -4,8 +4,11 @@
  *
  * - **Classes** and value-set classes are named in PascalCase: `Asset Structure` → `AssetStructure`.
  * - **Properties** are `has` and the name in PascalCase (`hasStartDate`, `hasBoundingBox`), except
- *   one whose name already starts with Is or Has, which is camelCase (`isDropFrame`). An edge end
- *   in the edges object is named by the edge record itself (`rdfName`), not here.
+ *   one whose name already starts with Is or Has, which is camelCase (`isDropFrame`).
+ * - **Verbs** are their name in camelCase (`featuresIn`), the super-property of every edge direction
+ *   named by them. **An edge direction** is its property's name when it is intrinsic, and otherwise
+ *   its verb and the class it leads to (`featuresInCharacter`); the edge's `rdf` block may override
+ *   either direction.
  * - **Values** are their own and their broader values' names in PascalCase: `OrganicHair`.
  *
  * @module model/serializations/rdf/openRdf
@@ -36,9 +39,15 @@ export function openRdf(model) {
     const derivedDatatypeName = ((datatypeId) => pascal(model.label(datatypeId)));
     const datatypeName = ((datatypeId) => model.datatype(datatypeId)?.rdf?.name ?? derivedDatatypeName(datatypeId));
     const valueName = ((vocabularyId, value) => model.valuePath(vocabularyId, value).map((one) => pascal(model.label(one.term))).join('') || 'Value');
+    const derivedVerbName = ((verbId) => camel(model.label(verbId)));
+    const verbName = ((verbId) => model.verb(verbId)?.rdf?.name ?? derivedVerbName(verbId));
+    /** An edge direction's name as generated: its property's, or its verb's and its target's. */
+    const derivedEndName = (({ end, target }) => (end.path ? propertyName(end.path[end.path.length - 1]) : `${verbName(end.verb)}${className(target)}`));
+    /** An edge direction's name, from `edgeEnds`. */
+    const endName = ((one) => one.edge.rdf?.[one.side]?.name ?? derivedEndName(one));
 
     return {
         className, derivedClassName, propertyName, derivedPropertyName, propertyLabel, vocabularyName, derivedVocabularyName, valueName,
-        datatypeName, derivedDatatypeName,
+        datatypeName, derivedDatatypeName, verbName, derivedVerbName, endName, derivedEndName,
     };
 }

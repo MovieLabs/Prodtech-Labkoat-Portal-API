@@ -167,22 +167,26 @@ export function genJsonSchema(model) {
 
     /**
      * An `edges` object: by verb, then by the type of Entity at the other end, as v3.0 has it. For
-     * one Entity it holds that Entity's ends; shared (`holder` null), every Entity's. An end
-     * reaching an abstract class names no type, so the verb accepts any.
+     * one Entity it holds the verb directions that start at it or above it; shared (`holder` null),
+     * every Entity's. A direction reaches the classes covering its far end (`edgeCover`, as RDF's
+     * does) and those beneath, each written as the Entity a document holds it as. One leading to a
+     * class no document holds (an abstract root) names no type, so the verb accepts any, unless it has
+     * exceptions.
      */
     const edgesSchema = ((holder) => {
         const properties = {};
-        model.edgeEnds().filter(({ end, holder: at }) => end.placement === 'edges' && end.json && (holder === null || at === holder))
-            .forEach(({ end, target }) => {
-                properties[end.verb] ??= { type: ['object', 'null'], properties: {} };
-                // A Subclass is written as the Entity a document holds it as.
-                const entity = json.jsonEntityOf(target);
-                if (!entity) return;
-                properties[end.verb].properties[json.className(entity)] = {
-                    title: model.label(entity),
-                    type: ['array', 'null'],
-                    items: { anyOf: [REFERENCE, ref(entity)] },
-                };
+        model.edgeEnds().filter(({ edge, end, from }) => end.verb && (holder === null || model.edgeReach(edge, from).includes(holder)))
+            .forEach(({ edge, end, to }) => {
+                const key = json.verbKey(end.verb);
+                properties[key] ??= { type: ['object', 'null'], properties: {} };
+                if (!json.jsonEntityOf(edge[to]) && !edge.except?.[to]) return;
+                new Set(model.edgeReach(edge, to).map(json.jsonEntityOf).filter(Boolean)).forEach((entity) => {
+                    properties[key].properties[json.className(entity)] = {
+                        title: model.label(entity),
+                        type: ['array', 'null'],
+                        items: { anyOf: [REFERENCE, ref(entity)] },
+                    };
+                });
             });
         return { type: ['object', 'null'], title: 'Edges', properties, additionalProperties: true };
     });

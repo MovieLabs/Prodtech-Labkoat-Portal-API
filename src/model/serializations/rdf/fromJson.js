@@ -71,10 +71,12 @@ export function jsonToRdf(model, document) {
     /** The edge property for `edges.<verb>.<Type>` on an Entity of a class, or null. */
     const edgeProperty = ((classId, verb, type) => {
         const lineage = [classId, ...model.ancestors(classId)];
-        const hit = model.edgeEnds().find(({ end, holder, target }) => end.placement === 'edges' && end.verb === verb && end.rdf
-            && (lineage.includes(holder) || model.ancestors(holder).includes(classId))
-            && json.className(json.jsonEntityOf(target) ?? target) === type);
-        return hit ? `omc:${hit.end.rdfName}` : null;
+        const hit = model.edgeEnds().find(({
+            edge, end, holder, from, to,
+        }) => end.verb && json.verbKey(end.verb) === verb
+            && (lineage.includes(holder) || model.edgeReach(edge, from).includes(classId))
+            && model.edgeReach(edge, to).some((id) => json.className(json.jsonEntityOf(id) ?? id) === type));
+        return hit ? `omc:${rdf.endName(hit)}` : null;
     });
 
     /** Write an object's keys as triples on a subject, for the class it is. */

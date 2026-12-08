@@ -363,6 +363,7 @@ export function assemble(read, matched, version, rootEntityId) {
         vocabularies,
         datatypes,
         edges: [],
+        verbs: {},
         rules: [],
     };
 

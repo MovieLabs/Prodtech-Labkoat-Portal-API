@@ -16,7 +16,17 @@ const named = ((what) => ({
     },
 }));
 
+const direction = named('edge direction').schema;
+
 export const blocks = {
+    verb: named('verb'),
+    edge: {
+        schema: {
+            type: 'object',
+            additionalProperties: false,
+            properties: { forward: direction, reverse: direction },
+        },
+    },
     version: {
         required: true,
         schema: {

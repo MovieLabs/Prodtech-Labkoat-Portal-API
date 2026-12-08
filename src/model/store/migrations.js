@@ -8,6 +8,7 @@
  * @module model/store/migrations
  */
 
+import { toModelEdges } from '../seed/edgeRecords.js';
 import { fillFromSeed } from '../seed/fill.js';
 import { localId } from '../terms.js';
 
@@ -134,6 +135,40 @@ export function bagsToRoot(records, seeded, restamp) {
 }
 
 /**
+ * Make the Version's edges over into the format in which edges are its own records (`edgeRecords.js`):
+ * each direction a path or a verb, the verbs its records, each verb's term a local term. Every RDF
+ * name an edge had is kept as an override, since the class names it was made from are not in the
+ * records. What the change means for an edge is listed in `unmatched`.
+ *
+ * @param {Array<object>} records
+ * @param {function(object): object} restamp
+ * @returns {Migrated}
+ */
+export function edgesToModel(records, restamp) {
+    const old = records.filter((one) => one.kind === 'edge');
+    if (old.some((one) => !('status' in one.body))) throw new Error('These edges are in the current format already');
+    const version = records.find((one) => one.kind === 'version').key;
+    const made = toModelEdges(old.map((one) => ({ id: one.key, ...one.body })), {
+        terms: new Set(records.filter((one) => one.kind === 'term').map((one) => one.key)),
+    });
+    const byId = new Map(made.edges.map(({ id, ...body }) => [id, body]));
+    const after = [
+        ...records.map((one) => (one.kind === 'edge' ? restamp({ ...one, body: byId.get(one.key) }) : one)),
+        ...Object.entries(made.verbs).map(([key, body]) => restamp(record(version, 'verb', key, body))),
+        ...Object.entries(made.terms).map(([key, body]) => restamp(record(version, 'term', key, body))),
+    ];
+    return {
+        records: after,
+        changed: [
+            ...old.map((one) => ({ kind: 'edge', key: one.key, fields: ['forward', 'reverse', 'status'] })),
+            ...Object.keys(made.verbs).map((key) => ({ kind: 'verb', key, fields: ['new'] })),
+            ...Object.keys(made.terms).map((key) => ({ kind: 'term', key, fields: ['new'] })),
+        ],
+        unmatched: made.notes,
+    };
+}
+
+/**
  * Each migration, by name: whether it needs a seeded model.json, and how it runs.
  *
  * @type {Object<string, {seed: boolean, run: function(Array<object>, {seeded?: object, restamp: function(object): object}): Migrated}>}
@@ -143,4 +178,5 @@ export const MIGRATIONS = {
     'drop-mixins': { seed: false, run: ((records, { restamp }) => dropMixins(records, restamp)) },
     'bags-to-root': { seed: true, run: ((records, { seeded, restamp }) => bagsToRoot(records, seeded, restamp)) },
     'draft-to-local': { seed: false, run: ((records, { restamp }) => draftToLocal(records, restamp)) },
+    'edges-to-model': { seed: false, run: ((records, { restamp }) => edgesToModel(records, restamp)) },
 };

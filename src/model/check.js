@@ -4,8 +4,8 @@
  *
  * Each finding is `{severity, where, message, layer}`, `layer` being `model` or the serialization
  * that raised it. `error` refuses a Build; `warning` is listed; `release` is refused only at the
- * release cut: a vocabulary term or an Edge Editor edge its owner has not Published, since a Version
- * releases only settled ones. A local term or edge is the Version's own, complete as it is.
+ * release cut: a vocabulary term the vocabulary has not Published, since a Version releases only
+ * settled ones. A local term is the Version's own, complete as it is.
  *
  * @module model/check
  */
@@ -185,7 +185,17 @@ export function checkModel(model) {
         settled(id, `vocabulary ${id}`);
     });
 
-    // Edges: each end is held by an Entity, as an intrinsic property it has or a verb in its edges object.
+    // Verbs: each a term, its pair a verb that pairs back.
+    Object.entries(raw.verbs).forEach(([id, v]) => {
+        needTerm(id, `verb ${id}`);
+        filed(v, `verb ${id}`);
+        settled(id, `verb ${id}`);
+        if (v.pair === undefined) return;
+        if (!raw.verbs[v.pair]) add('error', `verb ${id}`, `its pair ${v.pair} is not a verb`);
+        else if (raw.verbs[v.pair].pair !== id) add('warning', `verb ${id}`, `pairs with ${model.label(v.pair)}, which does not pair back`);
+    });
+
+    // Edges: between two Entities, each direction held by its start as an intrinsic property it reaches or a verb.
     const edgeIds = new Set();
     raw.edges.forEach((edge) => {
         const where = `edge ${edge.id} ${model.label(edge.domain)} → ${model.label(edge.range)}`;
@@ -194,12 +204,23 @@ export function checkModel(model) {
         [edge.domain, edge.range].forEach((id) => {
             if (!model.isEntity(id)) add('error', where, `${id} is not an Entity`);
         });
-        if (!isLocal(edge.id) && !isSettled(edge.status)) add('release', where, `the edge is ${edge.status} in the Edge Editor, not published`);
+        filed(edge, where);
+        if (!model.reverseOf(edge)) add('warning', where, 'has no inverse');
+        ['domain', 'range'].forEach((at) => {
+            (edge.except?.[at] ?? []).forEach((id) => {
+                if (!model.descendants(edge[at]).includes(id)) add('error', where, `excepts ${model.label(id)}, which is not beneath ${model.label(edge[at])}`);
+            });
+            const value = edge.narrow?.[at];
+            if (value === undefined) return;
+            const holds = model.reachableProperties(edge[at]).map((id) => raw.properties[id]?.vocabulary).filter(Boolean)
+                .some((vocabularyId) => raw.vocabularies[vocabularyId]?.values.some((one) => one.term === value));
+            if (!holds) add('error', where, `narrows ${model.label(edge[at])} to ${model.label(value)}, which no Controlled Vocabulary it holds has`);
+        });
     });
     const held = new Map();
     model.edgeEnds().forEach(({ edge, end, holder, target }) => {
-        const where = `edge ${model.label(holder)} → ${model.label(target)}`;
-        if (end.placement === 'property') {
+        const where = `edge ${edge.id} ${model.label(holder)} → ${model.label(target)}`;
+        if (end.path) {
             // A path that stopped reaching its target keeps its edge, flagged rather than deleted.
             if (raw.classes[holder] && !model.pathReaches(holder, end.path, target)) {
                 add('error', where, `${end.path.map(model.label).join('.')} does not lead from ${model.label(holder)} to ${model.label(target)}`);
@@ -208,9 +229,10 @@ export function checkModel(model) {
             }
             return;
         }
+        if (!raw.verbs[end.verb]) add('error', where, `${end.verb} is not a verb`);
         // A symmetric edge (related, both ways) holds the same verb at both ends: one edge, not two.
         const key = `${holder} ${end.verb} ${target}`;
-        if (held.has(key) && held.get(key) !== edge) add('error', where, `${end.verb} to ${model.label(target)} is held by two edges`);
+        if (held.has(key) && held.get(key) !== edge) add('error', where, `${model.label(end.verb)} to ${model.label(target)} is held by two edges`);
         held.set(key, edge);
     });
 

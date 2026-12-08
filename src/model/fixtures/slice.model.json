@@ -32,25 +32,159 @@
     "entity": "mlv:c-000552"
   },
   "terms": {
-    "mlv:c-000552": {
-      "label": "Entity",
-      "status": "published",
-      "definition": "Anything in OMC that has meaningful existence on its own. In concrete terms, an Entity has an Identifier."
+    "local:assetName": {
+      "label": "Asset Name",
+      "definition": "The name of the Asset."
+    },
+    "local:assetStructureName": {
+      "label": "Asset Structure Name",
+      "definition": "The name of the Asset Structure."
+    },
+    "local:audio": {
+      "label": "Audio",
+      "definition": "An Asset used for its sound."
+    },
+    "local:audioTrackName": {
+      "label": "Audio Track Name",
+      "definition": "Further differentiation for the Audio Track."
+    },
+    "local:cg": {
+      "label": "CG",
+      "definition": "An Asset used in computer graphics."
+    },
+    "local:cube": {
+      "label": "Cube",
+      "definition": "A primitive cube."
+    },
+    "local:for": {
+      "label": "For",
+      "definition": ""
+    },
+    "local:label": {
+      "label": "Label",
+      "definition": "A label for the entity, primarily for human consumption in things like user interfaces. It should not be considered a canonical name."
+    },
+    "local:levelOfDetailRange": {
+      "label": "Level of Detail Range",
+      "definition": "A level of detail, from 1 to 100."
+    },
+    "local:mesh": {
+      "label": "Mesh",
+      "definition": "A surface made of polygons."
+    },
+    "local:nurbsSurface": {
+      "label": "NURBS Surface",
+      "definition": "A surface defined by non-uniform rational B-splines."
     },
     "mlv:c-000020": {
       "label": "Identifier",
       "status": "published",
       "definition": "A string of characters that uniquely identifies an object within a particular scope."
     },
+    "mlv:c-000034": {
+      "label": "Asset",
+      "status": "published",
+      "definition": "A physical or digital object or collection of objects specific to the creation of a Creative Work."
+    },
+    "mlv:c-000035": {
+      "label": "Asset Structure",
+      "status": "published",
+      "definition": "Describes the form of an Asset along with the attributes specific to that asset's form."
+    },
+    "mlv:c-00003D": {
+      "label": "Digital Image",
+      "status": "published",
+      "definition": "An Image stored digitally that represents individual pixel values."
+    },
+    "mlv:c-000043": {
+      "label": "Digital Audio",
+      "status": "published",
+      "definition": "Sound stored as a set of digital values."
+    },
+    "mlv:c-00004D": {
+      "label": "Asset Function",
+      "status": "published",
+      "definition": "Describes the use or purpose of an Asset within the production process."
+    },
     "mlv:c-0003AC": {
       "label": "Identifier Scope",
       "status": "published",
       "definition": "The universe within which an identifier is valid and unique."
     },
+    "mlv:c-0003e4": {
+      "label": "Codec",
+      "status": "published",
+      "definition": "A system that compresses or decompresses digitized audio, video, or images."
+    },
+    "mlv:c-0003ef": {
+      "label": "Geometry",
+      "status": "published",
+      "definition": "A shape defined in three dimensions."
+    },
+    "mlv:c-0003f0": {
+      "label": "Geometry Type",
+      "status": "published",
+      "definition": "A description of the general underlying form of a three-dimensional shape."
+    },
+    "mlv:c-0003f5": {
+      "label": "Level Of Detail",
+      "status": "published",
+      "definition": "Percentage of the screen that an object can reasonably take up."
+    },
+    "mlv:c-00043f": {
+      "label": "CG Model",
+      "status": "published",
+      "definition": "A generic use for Geometry."
+    },
+    "mlv:c-000443": {
+      "label": "Audio Sample Rate",
+      "status": "published",
+      "definition": "The average number of samples per second taken from the source audio input in KHz."
+    },
+    "mlv:c-000444": {
+      "label": "Audio Sample Size",
+      "status": "published",
+      "definition": "The number of bits per audio sample."
+    },
+    "mlv:c-000445": {
+      "label": "Audio Bit Rate",
+      "status": "published",
+      "definition": "The number of bits in one second of sampled audio, expressed in Kbits per second."
+    },
+    "mlv:c-000448": {
+      "label": "Audio Track",
+      "status": "published",
+      "definition": "A temporally continuous sequence of related samples."
+    },
+    "mlv:c-00045a": {
+      "label": "Analog Object",
+      "status": "published",
+      "definition": "An Asset Structure that is analog."
+    },
+    "mlv:c-000481": {
+      "label": "Digital Object",
+      "status": "published",
+      "definition": "An Asset Structure that consists of digital data or information."
+    },
+    "mlv:c-0004a2": {
+      "label": "Physical Object",
+      "status": "published",
+      "definition": "An Asset Structure that is a physical thing."
+    },
     "mlv:c-000551": {
       "label": "Identifier Value",
       "status": "published",
       "definition": "A string of characters that uniquely identifies an object within a particular scope."
+    },
+    "mlv:c-000552": {
+      "label": "Entity",
+      "status": "published",
+      "definition": "Anything in OMC that has meaningful existence on its own. In concrete terms, an Entity has an Identifier."
+    },
+    "mlv:c-000553": {
+      "label": "Description",
+      "status": "published",
+      "definition": "A brief description of the entity, primarily for human consumption."
     },
     "mlv:c-00055a": {
       "label": "Combined Form",
@@ -61,15 +195,6 @@
       "label": "URL",
       "status": "published",
       "definition": "A URL or IRI that can be used for resolving the Identifier Value within the Identifier Scope."
-    },
-    "local:label": {
-      "label": "Label",
-      "definition": "A label for the entity, primarily for human consumption in things like user interfaces. It should not be considered a canonical name."
-    },
-    "mlv:c-000553": {
-      "label": "Description",
-      "status": "published",
-      "definition": "A brief description of the entity, primarily for human consumption."
     },
     "mlv:c-000560": {
       "label": "Entity Name",
@@ -85,127 +210,6 @@
       "label": "Alt Name",
       "status": "published",
       "definition": "An alternative name."
-    },
-    "mlv:c-000034": {
-      "label": "Asset",
-      "status": "published",
-      "definition": "A physical or digital object or collection of objects specific to the creation of a Creative Work."
-    },
-    "local:assetName": {
-      "label": "Asset Name",
-      "definition": "The name of the Asset."
-    },
-    "mlv:c-00004D": {
-      "label": "Asset Function",
-      "status": "published",
-      "definition": "Describes the use or purpose of an Asset within the production process."
-    },
-    "mlv:c-000448": {
-      "label": "Audio Track",
-      "status": "published",
-      "definition": "A temporally continuous sequence of related samples."
-    },
-    "local:audioTrackName": {
-      "label": "Audio Track Name",
-      "definition": "Further differentiation for the Audio Track."
-    },
-    "mlv:c-00043f": {
-      "label": "CG Model",
-      "status": "published",
-      "definition": "A generic use for Geometry."
-    },
-    "local:audio": {
-      "label": "Audio",
-      "definition": "An Asset used for its sound."
-    },
-    "local:cg": {
-      "label": "CG",
-      "definition": "An Asset used in computer graphics."
-    },
-    "mlv:c-000035": {
-      "label": "Asset Structure",
-      "status": "published",
-      "definition": "Describes the form of an Asset along with the attributes specific to that asset's form."
-    },
-    "local:assetStructureName": {
-      "label": "Asset Structure Name",
-      "definition": "The name of the Asset Structure."
-    },
-    "mlv:c-000481": {
-      "label": "Digital Object",
-      "status": "published",
-      "definition": "An Asset Structure that consists of digital data or information."
-    },
-    "mlv:c-000043": {
-      "label": "Digital Audio",
-      "status": "published",
-      "definition": "Sound stored as a set of digital values."
-    },
-    "mlv:c-00003D": {
-      "label": "Digital Image",
-      "status": "published",
-      "definition": "An Image stored digitally that represents individual pixel values."
-    },
-    "mlv:c-0003ef": {
-      "label": "Geometry",
-      "status": "published",
-      "definition": "A shape defined in three dimensions."
-    },
-    "mlv:c-00045a": {
-      "label": "Analog Object",
-      "status": "published",
-      "definition": "An Asset Structure that is analog."
-    },
-    "mlv:c-0004a2": {
-      "label": "Physical Object",
-      "status": "published",
-      "definition": "An Asset Structure that is a physical thing."
-    },
-    "mlv:c-000443": {
-      "label": "Audio Sample Rate",
-      "status": "published",
-      "definition": "The average number of samples per second taken from the source audio input in KHz."
-    },
-    "mlv:c-000445": {
-      "label": "Audio Bit Rate",
-      "status": "published",
-      "definition": "The number of bits in one second of sampled audio, expressed in Kbits per second."
-    },
-    "mlv:c-000444": {
-      "label": "Audio Sample Size",
-      "status": "published",
-      "definition": "The number of bits per audio sample."
-    },
-    "mlv:c-0003e4": {
-      "label": "Codec",
-      "status": "published",
-      "definition": "A system that compresses or decompresses digitized audio, video, or images."
-    },
-    "mlv:c-0003f0": {
-      "label": "Geometry Type",
-      "status": "published",
-      "definition": "A description of the general underlying form of a three-dimensional shape."
-    },
-    "mlv:c-0003f5": {
-      "label": "Level Of Detail",
-      "status": "published",
-      "definition": "Percentage of the screen that an object can reasonably take up."
-    },
-    "local:mesh": {
-      "label": "Mesh",
-      "definition": "A surface made of polygons."
-    },
-    "local:nurbsSurface": {
-      "label": "NURBS Surface",
-      "definition": "A surface defined by non-uniform rational B-splines."
-    },
-    "local:cube": {
-      "label": "Cube",
-      "definition": "A primitive cube."
-    },
-    "local:levelOfDetailRange": {
-      "label": "Level of Detail Range",
-      "definition": "A level of detail, from 1 to 100."
     }
   },
   "classes": {
@@ -568,22 +572,21 @@
       "domain": "mlv:c-000034",
       "range": "mlv:c-000035",
       "forward": {
-        "placement": "property",
         "path": [
           "mlv:c-000035"
-        ],
-        "json": true,
-        "rdf": true
+        ]
       },
       "reverse": {
-        "placement": "edges",
-        "verb": "for",
-        "rdfName": "forAsset",
-        "json": true,
-        "rdf": true
-      },
-      "status": "published"
+        "verb": "local:for",
+        "cardinality": {
+          "minItems": 0,
+          "maxItems": null
+        }
+      }
     }
   ],
+  "verbs": {
+    "local:for": {}
+  },
   "rules": []
 }

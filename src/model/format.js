@@ -18,6 +18,8 @@ const PLACES = {
     vocabulary: ['properties', 'vocabularies', 'additionalProperties'],
     datatype: ['properties', 'datatypes', 'additionalProperties'],
     subset: ['properties', 'version', 'properties', 'subsets', 'additionalProperties'],
+    edge: ['properties', 'edges', 'items'],
+    verb: ['properties', 'verbs', 'additionalProperties'],
     value: ['properties', 'vocabularies', 'additionalProperties', 'properties', 'values', 'items'],
 };
 

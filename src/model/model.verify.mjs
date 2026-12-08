@@ -34,7 +34,9 @@ import { parity } from './serializations/json/parity.js';
 import { checkTurtle } from './serializations/rdf/checkTurtle.js';
 import { jsonToRdf } from './serializations/rdf/fromJson.js';
 import { genOntology, genShapes, openRdf } from './serializations/rdf/index.js';
-import { bagsToRoot, draftToLocal, dropMixins } from './store/migrations.js';
+import {
+    bagsToRoot, draftToLocal, dropMixins, edgesToModel,
+} from './store/migrations.js';
 import { termEntry } from './terms.js';
 
 let checked = 0;
@@ -157,9 +159,16 @@ ok('a term keeps the vocabulary\'s own status', termEntry({ prefLabel: [], defin
 const inReview = { ...raw, terms: { ...raw.terms, 'mlv:c-000034': { ...raw.terms['mlv:c-000034'], status: 'review' } } };
 ok('a term the vocabulary has not yet Published is left for the release cut, its status named',
     checkModel(openModel(inReview)).some((f) => f.severity === 'release' && f.message === 'the term for Asset is review in the vocabulary, not published'));
-const edgeReleases = ((edge) => checkModel(openModel({ ...raw, edges: [{ ...raw.edges[0], ...edge }] })).filter((f) => f.severity === 'release' && f.where.startsWith('edge')));
-ok('an edge the Edge Editor has not yet Published is left for the release cut, its status named, and a deprecated one is not',
-    edgeReleases({ status: 'review' })[0]?.message === 'the edge is review in the Edge Editor, not published' && !edgeReleases({ status: 'deprecated' }).length);
+const edgeWarnings = ((edge, verbs = raw.verbs) => checkModel(openModel({ ...raw, verbs, edges: [{ ...raw.edges[0], ...edge }] }))
+    .filter((f) => f.severity === 'warning' && f.where.startsWith('edge')).map((f) => f.message));
+ok('an edge with no inverse is warned of, and one with an inverse is not',
+    edgeWarnings({ reverse: null }).includes('has no inverse') && !edgeWarnings({}).includes('has no inverse'));
+{
+    const paired = { 'local:for': { pair: 'local:has' }, 'local:has': { pair: 'local:for' } };
+    const turned = { id: 'mlv:e-000009', domain: 'mlv:c-000035', range: 'mlv:c-000034', forward: { verb: 'local:for' } };
+    const ends = openModel({ ...raw, verbs: paired, terms: { ...raw.terms, 'local:has': { label: 'Has', definition: '' } }, edges: [turned] }).edgeEnds();
+    ok('an edge naming no reverse takes its forward verb\'s pair', ends.length === 2 && ends[1].end.verb === 'local:has');
+}
 ok('a class is an Entity beneath the Version\'s root Entity, and otherwise a Property class',
     model.kindOf('mlv:c-000552') === 'entity' && model.kindOf('mlv:c-000043') === 'entity' && model.kindOf('mlv:c-000020') === 'propertyClass');
 
@@ -267,7 +276,20 @@ refuses('an edge to a class that is not an Entity', (m) => {
 }, /is not an Entity/);
 refuses('two edges holding one verb to one Entity', (m) => {
     m.edges.push({ ...structuredClone(m.edges[0]), id: 'mlv:e-000002' });
-}, /for to Asset is held by two edges/);
+}, /For to Asset is held by two edges/);
+refuses('an edge naming a verb the Version does not have', (m) => {
+    m.edges[0].reverse.verb = 'local:has';
+    m.terms['local:has'] = { label: 'Has', definition: '' };
+}, /is not a verb/);
+refuses('an edge excepting a class not beneath its end', (m) => {
+    m.edges[0].except = { range: ['mlv:c-000034'] };
+}, /which is not beneath/);
+refuses('an edge narrowed to a value no vocabulary of its class holds', (m) => {
+    m.edges[0].narrow = { domain: 'mlv:c-000034' };
+}, /no Controlled Vocabulary it holds has/);
+refuses('a verb paired with one that is not a verb', (m) => {
+    m.verbs['local:for'].pair = 'mlv:c-000034';
+}, /is not a verb/);
 refuses('two edges with one id', (m) => {
     m.edges.push({ ...structuredClone(m.edges[0]), reverse: null });
 }, /id is held by two edges/);
@@ -333,6 +355,25 @@ refuses('a vocabulary filed in a subset the Version does not declare', (m) => {
 }
 ok('seed: a header colour is the swatch whose light fill it is, and another colour is none',
     swatchOf('#EBDEF0') === 'purple.100' && swatchOf('#2980B9') === 'blue.500' && swatchOf('#123456') === null);
+{
+    const verbEnd = ((verb, rdfName) => ({
+        placement: 'edges', verb, rdfName, json: true, rdf: true,
+    }));
+    const stored = [{ kind: 'version', key: 'x', body: {} }, {
+        kind: 'edge',
+        key: 'mlv:e-000005',
+        body: {
+            domain: 'mlv:c-000035', range: 'mlv:c-000034', forward: verbEnd('for', 'forAsset'), reverse: { placement: 'property', path: ['mlv:c-000035'], json: true, rdf: false }, status: 'draft',
+        },
+    }];
+    const { records: after, unmatched } = edgesToModel(stored, (one) => one);
+    const edge = after.find((one) => one.kind === 'edge').body;
+    ok('migration: an edge is turned so its intrinsic direction is forward, its verb a local term and a verb record',
+        edge.domain === 'mlv:c-000034' && edge.forward.path?.[0] === 'mlv:c-000035' && edge.reverse.verb === 'local:for'
+        && after.some((one) => one.kind === 'verb' && one.key === 'local:for') && after.some((one) => one.kind === 'term' && one.key === 'local:for')
+        && !('status' in edge));
+    ok('migration: a direction once left out of RDF is reported, now in both', unmatched.some((note) => /left out of RDF/.test(note)));
+}
 {
     const stored = [{ kind: 'version', key: 'x', body: {} }, { kind: 'class', key: 'mlv:c-000034', body: { abstract: false, is_a: null, mixins: [], properties: [] } }];
     const dropped = dropMixins(stored, (one) => ({ ...one, modified: 'now' }));
@@ -437,11 +478,14 @@ refuses('a merge key on a value class', (m) => {
 const withEdge = ((edge) => {
     const copy = structuredClone(raw);
     copy.edges.push(edge);
+    copy.verbs['local:related'] = { pair: 'local:related' };
+    copy.terms['local:related'] = { label: 'Related', definition: '' };
     return checkModel(openModel(copy)).filter((f) => f.severity === 'error');
 });
-const verbEnd = ((verb) => ({ placement: 'edges', verb, rdfName: verb, json: true, rdf: true }));
 ok('a symmetric edge holding one verb at both ends is one edge, not two',
-    !withEdge({ id: 'mlv:e-000002', domain: 'mlv:c-000034', range: 'mlv:c-000034', forward: verbEnd('related'), reverse: verbEnd('related'), status: 'published' }).length);
+    !withEdge({ id: 'mlv:e-000002', domain: 'mlv:c-000034', range: 'mlv:c-000034', forward: { verb: 'local:related' } }).length);
+ok('a verb paired with itself is symmetric, and pairs back',
+    !edgeWarnings({}, { ...raw.verbs, 'local:for': { pair: 'local:for' } }).length);
 
 // ---- the JSON Schema ----
 
@@ -555,6 +599,26 @@ ok('a Subclass-only property used elsewhere is a warning, not a violation',
 }
 ok('an edge verb is a property beneath the generic verb, inverse of the intrinsic end',
     /omc:forAsset\n[^.]*rdfs:subPropertyOf omc:for[^.]*owl:inverseOf omc:hasAssetStructure/s.test(sliceOntology));
+{
+    const below = Object.keys(raw.classes).find((id) => model.isEntity(id) && model.subclasses(id).length > 1);
+    const [kept, dropped] = model.subclasses(below);
+    const excepting = structuredClone(raw);
+    excepting.edges.push({
+        id: 'mlv:e-000003', domain: 'mlv:c-000035', range: below, forward: { verb: 'local:for' }, reverse: null, except: { range: [dropped] },
+    });
+    const reach = openModel(excepting).edgeReach(excepting.edges[1], 'range');
+    ok('an edge reaches the Subclasses of its end, less its exceptions, theirs, and the classes above them',
+        !reach.includes(below) && reach.includes(kept) && !reach.includes(dropped));
+    const statedRdf = openRdf(openModel(excepting));
+    const name = `${statedRdf.verbName('local:for')}${statedRdf.className(below)}`;
+    const turtle = genOntology(openModel(excepting));
+    const ranges = turtle.slice(turtle.indexOf(`omc:${name}\n`)).split(' .\n')[0].split('\n').find((line) => line.includes('rangeIncludes'));
+    ok('RDF states an edge with exceptions over the classes covering what it reaches, not the class above them',
+        ranges.includes(`omc:${statedRdf.className(kept)}`) && !ranges.includes(`omc:${statedRdf.className(dropped)}`)
+        && !ranges.includes(`omc:${statedRdf.className(below)},`) && !ranges.endsWith(`omc:${statedRdf.className(below)}`));
+    const edgesOf = genJsonSchema(openModel(excepting)).$defs.Asset.properties.AssetStructure.properties.edges.properties.for.properties;
+    ok('and JSON writes the same ends', Boolean(edgesOf.Asset) && !edgesOf.AssetStructure);
+}
 cases.filter((one) => one.instance && one.expect.json === 'valid').forEach((one) => {
     const { unknown } = jsonToRdf(model, one.instance);
     ok(`${one.name} converts to RDF with every key known`, !unknown.length, unknown.join(', '));

@@ -1,10 +1,10 @@
 /**
- * A Version as stored: one record per Version setting, class, property, Controlled Vocabulary, edge and
- * term it holds, each keyed by Version and id. model.json is assembled from them.
+ * A Version as stored: one record per Version setting, class, property, Controlled Vocabulary, verb, edge
+ * and term it holds, each keyed by Version and id. model.json is assembled from them.
  *
  * - `version`: the Version's own settings (label, forkedFrom, frozen, its root Entity, and each
  *   serialization's block), keyed by the Version id.
- * - `class`, `property`, `vocabulary`, `datatype`: keyed by term id, the body as model.json holds it.
+ * - `class`, `property`, `vocabulary`, `datatype`, `verb`: keyed by term id, the body as model.json holds it.
  * - `edge`: keyed by the edge id, the body without it.
  * - `term`: keyed by term id, `{label, definition, status?}`. A local term (`local:…`), which the
  *   vocabulary does not hold; or a copy of a vocabulary term, made when the Version is frozen and kept
@@ -19,11 +19,11 @@
 import { classIdOf, classType, datatypeIdOf, datatypeType } from '../openModel.js';
 import { TERM_ID, isLocal, termEntry } from '../terms.js';
 
-export const KINDS = ['version', 'class', 'property', 'vocabulary', 'datatype', 'edge', 'term'];
+export const KINDS = ['version', 'class', 'property', 'vocabulary', 'datatype', 'verb', 'edge', 'term'];
 
 /** The model.json section each kind fills, for the kinds keyed into one. */
 export const SECTION = {
-    class: 'classes', property: 'properties', vocabulary: 'vocabularies', datatype: 'datatypes', term: 'terms',
+    class: 'classes', property: 'properties', vocabulary: 'vocabularies', datatype: 'datatypes', verb: 'verbs', term: 'terms',
 };
 
 export const MODEL_FORMAT = 1;
@@ -45,7 +45,7 @@ export function toRecords(raw) {
     const { id: _id, ...settings } = raw.version;
     return [
         record(version, 'version', version, settings),
-        ...['class', 'property', 'vocabulary', 'datatype'].flatMap((kind) => Object.entries(raw[SECTION[kind]] ?? {})
+        ...['class', 'property', 'vocabulary', 'datatype', 'verb'].flatMap((kind) => Object.entries(raw[SECTION[kind]] ?? {})
             .map(([key, body]) => record(version, kind, key, body))),
         ...raw.edges.map(({ id, ...body }) => record(version, 'edge', id, body)),
         ...Object.entries(raw.terms).filter(([key]) => raw.version.frozen || isLocal(key))
@@ -113,6 +113,7 @@ export function fromRecords(records, vocabTerms, imported = {}) {
         properties: section('property'),
         vocabularies: section('vocabulary'),
         datatypes: section('datatype'),
+        verbs: section('verb'),
         edges: sorted.filter((one) => one.kind === 'edge').map((one) => ({ id: one.key, ...one.body })),
         rules: [],
     };
@@ -186,6 +187,7 @@ export const SNAPSHOT_FILES = {
     property: 'properties.jsonl',
     vocabulary: 'vocabularies.jsonl',
     datatype: 'datatypes.jsonl',
+    verb: 'verbs.jsonl',
     edge: 'edges.jsonl',
     term: 'terms.jsonl',
 };
