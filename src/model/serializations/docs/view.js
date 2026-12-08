@@ -1,6 +1,7 @@
 /**
  * What an editor shows of one record as the model documents write it: the attributes table, as
- * markdown, and the reference a document puts it in with.
+ * markdown, and the reference a document puts it in with. A class's view also gives its attributes
+ * and relationships tables apart (`tables`), which the Doc Editor draws where a document cites them.
  *
  * @module model/serializations/docs/view
  */
@@ -53,6 +54,8 @@ export function docsView(model, kind, key) {
             ],
             derived: {},
             snippet: markdown(docs.classMarkdown(key)),
+            // Each on its own, as a document places them: `{{properties=…}}` and `{{edges=…}}`.
+            tables: { properties: docs.attributesTable(key), edges: docs.relationshipsTable(key) },
         };
     }
 

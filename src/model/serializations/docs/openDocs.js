@@ -224,17 +224,47 @@ export function openDocs(model) {
      * @returns {string}
      */
     const classMarkdown = ((classId) => {
+        const attributes = attributesTable(classId);
+        const related = relationshipsTable(classId);
+        return [
+            `*${attributes.caption}*`,
+            attributes.markdown,
+            related && `*${related.caption}*`,
+            related?.markdown,
+        ].filter(Boolean).join('\n\n');
+    });
+
+    /**
+     * A class's attributes table, for a document's `{{properties=…}}`: its caption, and the table with
+     * its key and its Subclasses beneath it.
+     *
+     * @param {string} classId
+     * @returns {{caption: string, markdown: string}}
+     */
+    const attributesTable = ((classId) => {
         const made = rows(classId);
         const subclasses = model.subclasses(classId);
+        return {
+            caption: caption(classId),
+            markdown: [
+                made.length ? table(['Attribute', 'Type', 'Notes'], made.map((row) => row.cells)) : 'No attributes of its own.',
+                key(made) && `*${key(made)}.*`,
+                subclasses.length && `Subclasses: ${subclasses.map(linked).join(', ')}.`,
+            ].filter(Boolean).join('\n\n'),
+        };
+    });
+
+    /**
+     * A class's relationships table, for a document's `{{edges=…}}`, or null where it has none.
+     *
+     * @param {string} classId
+     * @returns {{caption: string, markdown: string}|null}
+     */
+    const relationshipsTable = ((classId) => {
         const related = relationships(classId);
-        return [
-            `*${caption(classId)}*`,
-            made.length ? table(['Attribute', 'Type', 'Notes'], made.map((row) => row.cells)) : 'No attributes of its own.',
-            key(made) && `*${key(made)}.*`,
-            subclasses.length && `Subclasses: ${subclasses.map(linked).join(', ')}.`,
-            related.length && `*Relationships for ${model.label(classId)}*`,
-            related.length && table(['Domain', 'Relationship', 'Range', 'Notes'], related),
-        ].filter(Boolean).join('\n\n');
+        return related.length
+            ? { caption: `Relationships for ${model.label(classId)}`, markdown: table(['Domain', 'Relationship', 'Range', 'Notes'], related) }
+            : null;
     });
 
     /** A named datatype's own table: what it narrows, and how. */
@@ -251,6 +281,6 @@ export function openDocs(model) {
     });
 
     return {
-        datatypeMarkdown, attribute, type, description, rows, relationships, relationshipRows, classMarkdown, linked, verbWord,
+        datatypeMarkdown, attribute, type, description, rows, relationships, relationshipRows, classMarkdown, attributesTable, relationshipsTable, linked, verbWord,
     };
 }

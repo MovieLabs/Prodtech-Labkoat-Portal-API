@@ -159,7 +159,13 @@ ok('docs: and is a row of the relationships table of the class it reaches, noted
     related.edges.push({
         id: 'mlv:e-000004', domain: 'mlv:c-000034', range: 'mlv:c-000035', forward: { verb: 'local:has' }, narrow: { range: 'local:mesh' }, docs: { note: 'A note.' },
     });
-    const relatedDocs = SERIALIZATIONS.find((one) => one.name === 'docs').view(openModel(related), 'class', 'mlv:c-000034').snippet.text;
+    const relatedView = SERIALIZATIONS.find((one) => one.name === 'docs').view(openModel(related), 'class', 'mlv:c-000034');
+    const relatedDocs = relatedView.snippet.text;
+    ok('docs: a class view gives its attributes and relationships tables apart, as a document cites them',
+        relatedView.tables.properties.caption.startsWith('Attributes for Asset') && !relatedView.tables.properties.markdown.includes('Relationships for')
+        && relatedView.tables.edges.caption === 'Relationships for Asset' && relatedView.tables.edges.markdown.includes('has→<br>←for'));
+    ok('docs: a class with no relationships has no relationships table',
+        SERIALIZATIONS.find((one) => one.name === 'docs').view(model, 'class', 'mlv:c-000034').tables.edges === null);
     ok('docs: a verb edge is a row from its domain, its reverse after it, its narrowed end marked, its note last',
         tableRow(relatedDocs, '[*Asset*](mlv:c-000034) | has→<br>←for |') === `| [*Asset*](mlv:c-000034) | has→<br>←for | [*Asset Structure\\[${model.label('local:mesh')}\\]*](mlv:c-000035) | A note. |`);
 }
