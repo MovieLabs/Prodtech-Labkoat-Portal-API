@@ -33,6 +33,7 @@ import {
 import { edgeParity, parity } from '../../src/model/serializations/json/parity.js';
 import { pointerAt } from '../../src/model/serializations/json/schema.js';
 import { isLocal } from '../../src/model/terms.js';
+import { KNOWN_VIEWS } from '../../src/vocabulary/views.js';
 
 const ROOT_ENTITY = 'mlv:c-000552';
 const EDGES = '#/$defs/core/properties/edges';
@@ -48,7 +49,7 @@ mkdirSync(outDir, { recursive: true });
 
 const published = readJson(join(omcJson, 'OMC-JSON-v3.0.schema.json'));
 const terms = readJson(join(vocabDir, 'vocab-terms.json'));
-const structure = readJson(join(vocabDir, 'vocab-view-trees.json'))['view:entity-structure'];
+const structure = readJson(join(vocabDir, 'vocab-view-trees.json'))[KNOWN_VIEWS.entityStructure];
 const edgeRecords = readJson(join(vocabDir, 'vocab-edges.json')).edges;
 
 // ---- seed ----

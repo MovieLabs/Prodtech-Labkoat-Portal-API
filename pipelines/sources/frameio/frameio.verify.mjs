@@ -131,9 +131,8 @@ const COMMENTS = {
             created_at: '2026-04-10T01:50:52Z',
             updated_at: '2026-04-10T01:50:52Z',
             owner: { id: 'usr-1', name: 'Dana Reviewer', email: 'dana@example.com' },
-            // **No `owner`, and no timestamp.** `include=owner` decorates the top-level comments
-            // and stops there; verified against the live API, where a nested reply has no `owner`
-            // key at all. Its author is only reachable by fetching the reply on its own.
+            // No `owner` and no timestamp, as the live API returns a nested reply: `include=owner` decorates
+            // only the top-level comments.
             replies: [
                 {
                     id: 'com-1r',
@@ -218,10 +217,8 @@ function stubFetch({ throttleOn = 2, accounts = [{ id: ACCOUNT, display_name: 'T
 
         const { pathname, searchParams } = new URL(url);
 
-        // The V4 schema has two page-size types and they differ: a folder's children allows 500,
-        // every other collection allows 100. Over the limit is a 422 naming it, not a clamped page.
-        // Enforced here because a stub that accepted anything let a `page_size=200` ship that made
-        // every comment request fail against the live API while 21 checks passed.
+        // The V4 page-size limits: 500 for a folder's children, 100 elsewhere, and over the limit is a 422
+        // naming it, not a clamped page.
         const pageSize = Number(searchParams.get('page_size') ?? 50);
         const limit = /\/folders\/[^/]+\/children$/.test(pathname) ? 500 : 100;
         if (pageSize > limit) {
@@ -239,11 +236,7 @@ function stubFetch({ throttleOn = 2, accounts = [{ id: ACCOUNT, display_name: 'T
         if (pathname === '/v4/accounts') return json({ data: accounts, links: { next: null } });
 
         if (pathname === `/v4/accounts/${ACCOUNT}/projects/${PROJECT}`) {
-            // Enveloped, because the real API envelopes *everything* — a single resource comes back
-            // as `{ data: { …project } }`, not as the project. An earlier version of this stub
-            // returned it bare, so the pipeline read `root_folder_id` off the envelope, got
-            // undefined, and reported "this project has no root folder" against a project that
-            // plainly had one. Thirteen checks passed throughout. Keep the shapes honest here.
+            // Enveloped in `{ data }`, as the real API returns every single resource.
             return json({
                 data: {
                     id: PROJECT, name: 'Test Production', workspace_id: 'ws-1', root_folder_id: 'root',
@@ -397,10 +390,7 @@ await check('is idempotent — a re-run produces byte-identical entities', async
 });
 
 await check('unwraps the response envelope on a single resource', async () => {
-    // Regression: the project fetch used to read `root_folder_id` off the raw body. Everything the
-    // V4 API returns is wrapped in `data`, so it read undefined and the run died claiming the
-    // project had no root folder. Asserted directly rather than left implicit in the walk, because
-    // the failure it caused looked like bad configuration rather than a parsing mistake.
+    // The V4 API wraps every resource in `data`, the project and its `root_folder_id` included.
     const seen = [];
     const base = stubFetch();
     const spy = async (url, init) => {
@@ -434,9 +424,7 @@ await check('resolves a single account silently and refuses an ambiguous one by 
 });
 
 await check('uses a configured mapping template in place of its own', async () => {
-    // The point of the whole exercise: the same walk, mapped differently, without touching this
-    // pipeline. A deliberately minimal template — one entity, one property — so the output could
-    // not be mistaken for the built-in mapping's.
+    // A deliberately minimal template, so its output cannot be mistaken for the built-in mapping's.
     const out = await runPipeline(
         {
             pipelineId: 'frameio',

@@ -114,6 +114,9 @@ async function duplicateLabelWarnings(terms) {
  * A full replace rather than a patch: the editor holds the whole term and sends it back entire, and
  * it is the only way to *remove* a label or a note.
  *
+ * An empty `member` or `fork` list is dropped, so emptying the default arrangement reverts it: the
+ * palette leaves out a term carrying `member: []`, and `unarrangeSubtree` refuses one.
+ *
  * @param {string} id
  * @param {object} term
  * @param {string} [actor]
@@ -123,10 +126,6 @@ async function duplicateLabelWarnings(terms) {
  * @throws {ValidationError|ConflictError}
  */
 export async function replaceTerm(id, term, actor, expected) {
-    // **An empty default arrangement is not an arrangement.** The palette leaves out a term carrying
-    // `member: []`, and `unarrangeSubtree` refuses it, so it is dropped: taking the last row out of
-    // the default arrangement is the same act as reverting it. An empty fork is kept, since
-    // `createFork` makes one to be filled; only an empty `fork` list is dropped.
     const tidied = normaliseTerm({ ...term, _id: id });
     if (Array.isArray(tidied.member) && !tidied.member.length) delete tidied.member;
     if (Array.isArray(tidied.fork) && !tidied.fork.length) delete tidied.fork;
@@ -134,9 +133,8 @@ export async function replaceTerm(id, term, actor, expected) {
     const work = vocabularyWrite(actor);
     await work.expect('term', id, expected);
     await work.change('term', id, (existing) => {
-        // `migrated` marks a document a migration may replace; once a person has changed it, it is
-        // theirs. Membership is only added here, since the editor's copy may predate a membership
-        // the views have since written; leaving a Dictionary is `bulk.js`'s job.
+        // `migrated` is dropped, since a person now owns the document. Membership is only added here, as the
+        // editor's copy may predate it; leaving a Dictionary is `bulk.js`'s job.
         const { migrated: _migrated, ...keep } = existing;
         const membership = [...new Set([...(existing.dictionary ?? []), ...(tidied.dictionary ?? [])])];
         return { ...keep, ...tidied, ...(membership.length ? { dictionary: membership } : {}) };

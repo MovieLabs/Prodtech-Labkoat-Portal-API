@@ -21,3 +21,6 @@ export { tagWords } from './tags.js';
 
 /** The namespace every vocabulary id carries, and that edge and predicate ids share. */
 export { NAMESPACE } from './store/ids.js';
+
+/** The views code names by id. */
+export { KNOWN_VIEWS } from './views.js';

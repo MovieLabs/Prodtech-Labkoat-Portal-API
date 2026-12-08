@@ -277,9 +277,7 @@ export function buildRows({ files, project, accountId }) {
             mediaType: file.media_type ?? null,
             fileSize: typeof file.file_size === 'number' ? file.file_size : null,
             assetStructureType,
-            // Everything below is carried into customData rather than mapped onto OMC properties:
-            // it identifies the record in Frame.io, and OMC has nowhere for it that would not be an
-            // invention.
+            // Below, into customData: it identifies the record in Frame.io, and OMC has no place for it.
             frameioAccountId: accountId,
             frameioProjectId: project.id,
             frameioProjectName: project.name ?? null,
@@ -293,10 +291,8 @@ export function buildRows({ files, project, accountId }) {
             // Derived from metadata, so it is placed here rather than left at the far right of a
             // fifty-column sheet where nobody would find it.
             SlateId: slateId(metadata),
-            // Spread last for column order — the structural columns read first — but filtered so a
-            // custom field sharing a structural name cannot overwrite it. `fileId` is the key every
-            // identifier in this run is seeded from; letting anyone's field definition replace it
-            // would repoint the whole model.
+            // Spread last for column order, without any custom field sharing a structural name: `fileId` seeds
+            // every identifier in the run.
             ...withoutStructuralNames(metadata, collisions),
         };
     });

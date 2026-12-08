@@ -146,9 +146,7 @@ export async function responseDetail(res) {
     if (!body) return '';
     try {
         const json = JSON.parse(body);
-        // `detail` and `title` are the JSON:API spelling, which Frame.io uses. Without them an
-        // error array falls through to `JSON.stringify` and a perfectly clear sentence — "Your
-        // Frame user is not linked to an Adobe ID" — reaches the user as a blob of punctuation.
+        // `detail` and `title` are the JSON:API spelling, which Frame.io uses.
         const entry = (e) => e.message ?? e.detail ?? e.title ?? JSON.stringify(e);
         const msg = json.message ?? json.error ?? json.detail
             ?? (Array.isArray(json.errors) ? json.errors.map(entry).join('; ') : null);

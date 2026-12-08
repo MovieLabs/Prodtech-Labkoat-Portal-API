@@ -72,14 +72,6 @@ const configEnv = {
         SECRET_ARN: {
             LABKOAT: 'arn:aws:secretsmanager:us-west-2:113736696237:secret:labkoatportal.spi-K7k7fd',
         },
-        // projects: {
-        //     nbc: 'NBC',
-        //     europa: 'Europa1',
-        //     hsm: 'POC6',
-        //     rebelFleet: 'RebelFleet',
-        //     yamdu: 'Yamdu',
-        //     filmustage: 'filmustage',
-        // },
     },
     local: {
         FMAM_URL: 'http://localhost:4001/fmam/api', // fMam running on localhost

@@ -160,11 +160,8 @@ export function classIndex(doc, settings = {}) {
     const owns = ((node) => owners.has(node.term.id));
     const kids = ((node) => node.term.children ?? []);
 
-    // A class role outranks where the term was written. Writing a branch inside another term is how
-    // one branch comes to sit under two parents at once, and the branch is still made of classes:
-    // the RDF build reads a member tagged entity or abstract as a class nested under its parent
-    // (`RDF-Testing/generate.js`, "a class role tag says what it is"). Read as members instead, the
-    // branch and everything under it are not classes at all.
+    // A member tagged entity or abstract is a class wherever it was written, as the RDF build reads it:
+    // writing a branch inside another term is how one branch gets two parents.
     nodes.forEach((node) => {
         if (node.kind === 'member' && (has(node, 'entity') || has(node, 'abstract'))) node.kind = 'class';
     });
@@ -252,10 +249,7 @@ export function classIndex(doc, settings = {}) {
             }
         });
 
-        // Several superclasses is the structure saying something it means — a class placed under two
-        // parents is one class with two of them, which the RDF build states as one `rdfs:subClassOf`
-        // each. Nothing is lost or guessed at, so there is nothing to report; where the two disagree
-        // about what the class projects to in OMC-JSON, `ambiguousProjection` says so below.
+        // A class under two parents has two superclasses; `ambiguousProjection` reports any disagreement.
         entry.supers = [...supers];
         classes.set(entry.id, entry);
     });
@@ -322,17 +316,8 @@ export function classIndex(doc, settings = {}) {
         }
     });
 
-    // The qualifier trees: the classes an edge end may be narrowed to, which are not classes the
-    // view places and so cannot be edge ends themselves.
-    //
-    // A term's own structure is read by the rule the RDF build uses for one: a member carrying a
-    // role tag is a class, a member carrying a datatype is a field, and anything else is a
-    // controlled value. So Asset Function's record members are classes and Geometry Type's
-    // `Ctrl-Value` members are not.
-    //
-    // Which terms are read this way is configuration — `settings.qualifiers` names them. What each
-    // is called on an entity is not: that is the structural relationship the view already gives, so
-    // `hasAssetFunction` is read rather than spelled out here.
+    // The qualifier trees (`settings.qualifiers`): classes an edge end may be narrowed to but never be. As in
+    // the RDF build, a member with a role tag and no datatype tag is a class; anything else is a value.
     const isValueClass = ((tags) => tags.some((tag) => ROLES.some((role) => words[role] === tag))
         && !tags.some((tag) => DATATYPE_TAGS.includes(tag)));
 

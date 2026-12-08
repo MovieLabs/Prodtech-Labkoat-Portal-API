@@ -68,9 +68,7 @@ export const omcMappings = [
         customData: {
             domain: DOMAIN,
             rest: true,
-            // The same one list, used from the other side: what the structure takes, the Asset
-            // leaves. Anything Frame.io grows that is not in it lands here, which is the right
-            // default — the Asset is the thing Frame.io names.
+            // The same list from the other side: whatever the structure does not take stays with the Asset.
             exclude: [...STRUCTURAL, ...TECHNICAL],
         },
         edges: [
@@ -89,9 +87,8 @@ export const omcMappings = [
             // Required, and controlled by the schema. Derived from the file's media type in
             // `rows.js`, where the derivation is checked against the schema's own list.
             'assetStructureType': 'assetStructureType',
-            // These five are the whole of what v3.0 admits under fileDetails — it is
-            // `additionalProperties: false`. Size has no home here, which is why it goes to
-            // customData below rather than being squeezed in.
+            // v3.0's fileDetails admits only these five (`additionalProperties: false`), so size goes to
+            // customData.
             'assetStructureProperties.fileDetails.fileName': 'fileName',
             'assetStructureProperties.fileDetails.filePath': 'filePath',
             'assetStructureProperties.fileDetails.fileExtension': 'fileExtension',
@@ -100,9 +97,7 @@ export const omcMappings = [
         customData: {
             domain: DOMAIN,
             rest: true,
-            // Leaves `fileSize`, which is the point: v3.0 has no size property anywhere on
-            // AssetStructure, and customData is the schema's own provision for a source field OMC
-            // has no home for.
+            // Keeps `fileSize`, which v3.0 has no property for on AssetStructure.
             exclude: SOURCE_IDENTITY,
             // …and beyond that, only what Frame.io derived from the media itself.
             include: ['fileSize', ...TECHNICAL],
@@ -139,9 +134,8 @@ export const commentMappings = [
         properties: {
             'annotation[0].text': 'commentText',
             'annotation[0].author': 'commentAuthor',
-            // v3.0 gives an annotation exactly `author`, `title` and `text`, so the frame the
-            // comment is pinned to has one place to go. `title` is a string in the schema, and the
-            // frame arrives as a number.
+            // The pinned frame goes in `title`, a string, since v3.0 gives an annotation only `author`,
+            // `title` and `text`.
             'annotation[0].title': { from: 'commentFrame', as: 'string' },
         },
         // No customData: the ids, timestamps and reply structure describe the comment, and OMC has

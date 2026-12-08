@@ -131,9 +131,8 @@ function pathSpecOf(row, problems) {
     }
     if (!row.path || row.path === row.predicate) return {};
     if (row.path.endsWith(`.${row.range}`)) return { pathTemplate: `${row.path.slice(0, -row.range.length)}{range}` };
-    // The property is named after the range: `Participant.ParticipantStructure`. Stated as a template
-    // rather than a path so one group covers every range the relationship admits, instead of one
-    // group per range each repeating the same rule.
+    // A property named after the range (`Participant.ParticipantStructure`) is a template, so one group
+    // covers every range.
     if (row.path === row.range) return { pathTemplate: '{range}' };
     return { path: row.path };
 }
@@ -148,10 +147,7 @@ export function toEdgeDefinitions(ctx) {
     const problems = { skipped: [], unrepresentable: [] };
     const byPredicate = new Map();
 
-    // Placement belongs to the pairing, not to the verb: `has` reaches a Slate through
-    // `edges.has.Slate` and a ParticipantStructure through the property `ParticipantStructure`, and
-    // both are the same verb. So a row keeps its own placement here and it rides on the group below,
-    // exactly as `path` and `pathTemplate` do.
+    // Placement belongs to the pairing, not the verb, so each row keeps its own and it rides on the group.
     rowsOf(ctx, problems).forEach((row) => {
         if (!byPredicate.has(row.predicate)) byPredicate.set(row.predicate, { rows: [] });
         byPredicate.get(row.predicate).rows.push({ ...row, spec: pathSpecOf(row, problems) });
@@ -164,9 +160,7 @@ export function toEdgeDefinitions(ctx) {
         const rdf = mostCommon(def.rows.map((row) => row.rdf));
         def.rows.filter((row) => row.rdf !== rdf)
             .forEach((row) => problems.unrepresentable.push({ edgeId: row.edgeId, reason: 'rdf', predicate, rdf: row.rdf }));
-        // A spec is hoisted to the definition only when every row agrees about placement as well:
-        // the two decide the path together, so a shared `{}` across mixed placements means two
-        // different things and must not collapse into one statement.
+        // A spec is hoisted only when every row also agrees on placement: the two decide the path together.
         const placement = mostCommon(def.rows.map((row) => row.placement));
         const uniformPlacement = def.rows.every((row) => row.placement === placement);
         const uniformSpec = uniformPlacement && new Set(def.rows.map((row) => keyOf(row.spec))).size === 1
@@ -174,9 +168,7 @@ export function toEdgeDefinitions(ctx) {
             : null;
 
         // Rows sharing a placement, an inverse, a path and whether they are spread form a group;
-        // within one, each domain keeps its ranges in the order they were created. Alignment notes were part of this key while
-        // `rdfMap` was published: groups that differed only by their note stayed apart, which split a
-        // predicate into more groups than its modelling called for.
+        // within one, each domain keeps its ranges in the order they were created.
         const groups = new Map();
         def.rows.forEach((row) => {
             const spec = uniformSpec ? {} : row.spec;

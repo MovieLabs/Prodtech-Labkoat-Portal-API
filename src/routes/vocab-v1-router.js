@@ -64,6 +64,7 @@ import {
     saveView,
 } from '../vocabulary/store/write.js';
 import { tableFor } from '../vocabulary/tableConfig.js';
+import { KNOWN_VIEWS } from '../vocabulary/views.js';
 
 import {
     actorOf, authenticated, basedOnOf, statusFrom, writeFailed,
@@ -137,15 +138,11 @@ router.get('/views/:id', authenticated, async (req, res, next) => {
             .filter(([, count]) => count);
         if (counts.length) res.set('X-Vocab-Problems', JSON.stringify(Object.fromEntries(counts)));
 
-        // The generator names the file, because the extension is its decision and not the caller's:
-        // a format that splits its output ships a zip whatever was asked for. A browser download
-        // reads this, so the client needs to know nothing about splitting.
+        // The generator names the file: a format that splits its output ships a zip whatever was asked for.
         res.set('Content-Disposition', `attachment; filename="${artifact.filename}"`);
         res.type(artifact.contentType);
 
-        // **A Buffer goes out untouched.** `JSON.stringify` on one produces `{"type":"Buffer",…}`,
-        // which is a valid JSON document and a corrupt spreadsheet — the failure then arrives when
-        // somebody opens the file rather than when the request is served.
+        // A Buffer goes out untouched; `JSON.stringify` would turn a spreadsheet into `{"type":"Buffer",…}`.
         if (Buffer.isBuffer(artifact.body)) res.send(artifact.body);
         else res.send(typeof artifact.body === 'string' ? artifact.body : JSON.stringify(artifact.body));
     } catch (err) {
@@ -153,9 +150,8 @@ router.get('/views/:id', authenticated, async (req, res, next) => {
             res.status(404).json({ message: err.message });
             return;
         }
-        // A refusal that names its own status is one the caller can act on — a format that cannot
-        // express the state this view is in. It is answered with the reason; anything without a
-        // status is ours and goes to the handler.
+        // An error carrying its own status is the caller's to act on and is answered with its reason;
+        // anything else goes to the handler.
         if (err.status) {
             res.status(err.status).json({ message: err.message });
             return;
@@ -433,7 +429,7 @@ router.get('/collections/:id/usage', authenticated, async (req, res, next) => {
  */
 router.post('/drift', authenticated, async (req, res, next) => {
     try {
-        const { schema, viewId = 'view:omc-controlled-vocabularies', status = null } = req.body ?? {};
+        const { schema, viewId = KNOWN_VIEWS.controlledVocabularies, status = null } = req.body ?? {};
         if (!schema || typeof schema !== 'object') {
             res.status(422).json({
                 message: 'A schema document is required',
@@ -473,10 +469,7 @@ router.get('/facets', authenticated, async (req, res, next) => {
  */
 router.get('/terms', authenticated, async (req, res, next) => {
     try {
-        // `?all=true` is for an editor rather than a picker: the table lists every term so the ones
-        // in no collection are reachable — 96 of them, invisible in any view because a view
-        // publishes a collection. The search cap does not apply, deliberately; this is one request
-        // returning the store, the way the SKOS editor loads its whole dictionary.
+        // `?all=true` returns every term, uncapped, so an editor can reach the ones no view publishes.
         if (req.query.all === 'true') {
             res.json(await allTerms());
             return;
@@ -489,9 +482,7 @@ router.get('/terms', authenticated, async (req, res, next) => {
             return;
         }
 
-        // `?ids=` is the other question this route answers: the membership editor holds a member
-        // list of term ids and has to render names for all of them. One lookup rather than one
-        // request per row — a collection here holds 312 members.
+        // `?ids=` looks up a named batch in one request: the membership editor's names for its members.
         if (typeof req.query.ids === 'string') {
             const ids = req.query.ids.split(',').map((id) => id.trim()).filter(Boolean);
             const found = await getTerms(ids);

@@ -129,9 +129,7 @@ export async function walkProject({
     }
 
     const files = [];
-    // Path is carried down rather than reconstructed afterwards: a child names its parent by id,
-    // and resolving those back into a path would mean holding the whole tree just to answer a
-    // question the walk already knew on the way down.
+    // The path is carried down the walk, since a child names its parent only by id.
     const queue = [{ id: proj.root_folder_id, path: '/', depth: 0 }];
     let foldersRead = 0;
 
@@ -328,10 +326,7 @@ export async function fetchComments({
             });
             if (comments.length) fetched.push({ fileId: row.fileId, comments });
 
-            // Frame.io's own count disagreeing with what it returned is worth knowing about, and a
-            // silent shortfall would look like comments that were never written. **The count
-            // includes replies**, which the listing nests rather than returning alongside — so the
-            // comparison has to count them too, or every threaded file reports a false shortfall.
+            // Report a shortfall against Frame.io's own count, which includes the replies the listing nests.
             const expected = commentCount(row);
             const got = comments.reduce((n, c) => n + 1 + (c.replies?.length ?? 0), 0);
             if (got < expected) {

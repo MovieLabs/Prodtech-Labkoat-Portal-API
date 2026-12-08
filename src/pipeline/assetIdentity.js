@@ -42,10 +42,7 @@
 export default async function mintAssetPair({
     asset, assetStructure, md5, identifierScope, schemaVersion, storageUrl, contentType,
 }) {
-    // Both come from the project's record, so an unreadable or incomplete record lands here. Say
-    // which field is missing: without this the failure is `Cannot read properties of undefined
-    // (reading 'entityTemplate')` thrown from inside omc-util's template lookup, which says
-    // nothing about the project whose configuration is actually at fault.
+    // Both come from the project's record; name the missing field rather than fail inside omc-util.
     const missing = [
         !schemaVersion && 'schemaVersion',
         !identifierScope && 'primaryScope',
@@ -54,9 +51,8 @@ export default async function mintAssetPair({
         throw new Error(`cannot mint asset identifiers: the project record has no ${missing.join(' and no ')}`);
     }
 
-    // omc-util is loaded on first use rather than at import time: it compiles the OMC JSON Schemas
-    // on import, which costs a second and prints several hundred ajv strict-mode warnings. A
-    // gateway that mostly proxies fMam should not pay that at boot.
+    // Loaded on first use: omc-util compiles the OMC JSON Schemas on import, which the gateway's boot
+    // should not pay for.
     const { omcEdges, omcIdentifier } = await import('omc-util');
 
     const identify = (entity, entityType) => ({
@@ -71,9 +67,8 @@ export default async function mintAssetPair({
     const identifiedAsset = identify(asset ?? {}, 'Asset');
     let identifiedStructure = identify(assetStructure ?? {}, 'AssetStructure');
 
-    // Where the bytes actually live is a fact only this service has. The media type is the
-    // client's when it gave one; a browser often cannot (it sends no type for `.heic` on Windows),
-    // and then the type the file was stored under stands in.
+    // The storage location is this service's fact. The media type is the client's when it gave one,
+    // and otherwise the type the file was stored under.
     if (storageUrl) {
         const fileDetails = identifiedStructure.assetStructureProperties?.fileDetails;
         const mediaType = fileDetails?.mediaType

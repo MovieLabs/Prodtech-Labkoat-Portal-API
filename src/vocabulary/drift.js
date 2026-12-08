@@ -21,6 +21,7 @@ import fs from 'fs/promises';
 import { closeDatabase, connectLive } from '../database.js';
 
 import { driftReport, formatDrift } from './driftReport.js';
+import { KNOWN_VIEWS } from './views.js';
 
 /**
  * `--name value` and `--flag` from argv.
@@ -50,7 +51,7 @@ async function main() {
     await connectLive();
 
     const report = await driftReport({
-        viewId: typeof options.view === 'string' ? options.view : 'view:omc-controlled-vocabularies',
+        viewId: typeof options.view === 'string' ? options.view : KNOWN_VIEWS.controlledVocabularies,
         schema,
         status: typeof options.status === 'string' ? options.status.split(',') : null,
     });

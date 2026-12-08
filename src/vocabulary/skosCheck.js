@@ -23,13 +23,14 @@ import { closeDatabase, connectLive } from '../database.js';
 
 import { broaderOf, resolveView, schemeHeads } from './resolve.js';
 import { localised, otherLabels, prefLabel } from './store/read.js';
+import { KNOWN_VIEWS } from './views.js';
 
 const arg = ((name, fallback = null) => {
     const at = process.argv.indexOf(`--${name}`);
     return at >= 0 && process.argv[at + 1] ? process.argv[at + 1] : fallback;
 });
 
-const VIEW = arg('view', 'view:media-creation');
+const VIEW = arg('view', KNOWN_VIEWS.mediaCreation);
 const ONLY = arg('check');
 
 /**

@@ -18,9 +18,8 @@ import { readObject } from './storage.js';
  * @namespace namespace:LabkoatApi.runnerWorker
  */
 
-// Everything the worker needs is handed to it: a worker thread has its own `process.argv`, so
-// `config` here would resolve to the default environment rather than the one the service was
-// started in. Configuration is passed, never re-derived.
+// Configuration is passed, never re-derived: a worker has its own `process.argv`, so `config` here
+// would resolve to the default environment.
 const {
     request, region, localRoot, secrets,
 } = workerData;

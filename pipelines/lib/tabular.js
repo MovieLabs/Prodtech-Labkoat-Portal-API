@@ -21,9 +21,7 @@ export async function writeTables(tables, outDir, workbookName) {
     await mkdir(outDir, { recursive: true });
     const written = [];
 
-    // Renaming a table would otherwise leave its old CSV behind, and a stale sheet that
-    // still opens is worse than a missing one. Only CSVs are pruned, and only in this
-    // directory, which the tool generates in full.
+    // Prune CSVs of renamed tables, only here: the tool generates this directory in full.
     const expected = new Set(Object.keys(tables).map((name) => `${name}.csv`));
     const stale = (await readdir(outDir)).filter((f) => f.endsWith('.csv') && !expected.has(f));
     for (const file of stale) await unlink(path.join(outDir, file));

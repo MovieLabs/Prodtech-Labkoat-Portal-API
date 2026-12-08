@@ -454,10 +454,8 @@ export function receiveUpload({ req, resolveDestination, maxBytes = config.PIPEL
             let size = 0;
             let truncated = false;
 
-            // There is exactly one chance to read the stream, and both the hash and the write need
-            // every byte, so the bytes are observed on their way through rather than read twice.
-            // `pipe` handles backpressure for both: it pauses the source when the destination is
-            // not keeping up, which pauses this listener with it.
+            // The stream can be read once and the hash and the write both need every byte, so the hash watches
+            // the bytes pass; `pipe` applies backpressure to both.
             const body = new PassThrough();
             stream.on('data', (chunk) => {
                 hash.update(chunk);
@@ -471,16 +469,11 @@ export function receiveUpload({ req, resolveDestination, maxBytes = config.PIPEL
             // resolved, so nothing is lost and backpressure still reaches the socket.
             stream.pipe(body);
 
-            // A stream destroyed with an error emits it, and an 'error' with no listener is an
-            // uncaught exception — fatal to the whole gateway, for one bad request. Routed to
-            // `fail` rather than swallowed: swallowing it leaves the request alive but stalled,
-            // which is worse than the crash it replaces.
+            // An unhandled stream 'error' would crash the gateway, and swallowing it would stall the request.
             body.on('error', fail);
 
             pending = (async () => {
-                // Both steps below run with the socket paused behind them, so when one is slow the
-                // only visible symptom is a stalled progress bar in the browser. Saying which step
-                // was entered turns that into a one-line answer on the server.
+                // Logs which step is entered, since a slow one shows only as a stalled progress bar.
                 console.log(`upload ${filename}: resolving destination`);
                 const destination = await resolveDestination(fields);
                 if (!destination) {
@@ -527,16 +520,8 @@ export function receiveUpload({ req, resolveDestination, maxBytes = config.PIPEL
                     changed: previous ? previous.file?.md5 !== md5 : null,
                 };
             })()
-                // Settled into a value rather than left as a rejectable promise for `close` to pick
-                // up, and acted on the moment it fails.
-                //
-                // Both halves matter. A rejection with nothing yet attached is an unhandledRejection
-                // — fatal since Node 15 — because the upload can fail long before the request has
-                // finished arriving: a missing or misnamed bucket fails on the very first S3 call
-                // while the client is still sending. And waiting for `close` is not an option on
-                // the failure path at all, because a destroyed `body` breaks the pipe from
-                // `stream`, so busboy never reaches the end of the part and `close` never fires.
-                // Waiting for it means hanging for ever with the browser stuck mid-upload.
+                // Settled into a value and acted on at once: the upload can reject before anything awaits
+                // it, and a destroyed `body` stops busboy, so `close` never fires.
                 .then((file) => ({ file }), (error) => ({ error }));
 
             pending.then(({ error }) => (error ? fail(error) : null));

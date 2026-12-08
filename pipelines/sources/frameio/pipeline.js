@@ -169,9 +169,8 @@ async function run(request, context) {
         token,
         fetch: context.fetch,
         signal,
-        // `request.options` are the pipeline's own declared options, already coerced and
-        // defaulted by `checkRunRequest`. `context.options` are the OMC options — scope, schema
-        // version, namespace — and carry nothing a pipeline declared.
+        // The pipeline's own declared options, coerced and defaulted by `checkRunRequest`; `context.options`
+        // holds only the OMC options.
         maxDepth: request.options?.maxDepth,
         onProgress: context.onProgress,
     });
@@ -193,10 +192,8 @@ async function run(request, context) {
     });
     notes.push(...rowNotes);
 
-    // The one part of this source that costs a request per file, and it is driven by the
-    // `Comment Count` the walk already returned — so only the files that have comments are asked
-    // about. Comments are Frame.io's real review threads, not the `Comments` metadata field, which
-    // is one free-text box someone typed and arrives with the walk like any other column.
+    // A request per file with a nonzero `Comment Count`: Frame.io's review threads, not the `Comments`
+    // metadata field.
     const comments = await fetchComments({
         rows, accountId, token, fetch: context.fetch, signal, onProgress: context.onProgress,
     });
@@ -209,9 +206,7 @@ async function run(request, context) {
         message: `Building OMC for ${rows.length} file(s) and ${commentRows.length} comment(s)`,
     });
 
-    // A template configured against a dataset replaces the built-in mapping for it. That is the
-    // whole point of the exercise: change what OMC the same walk produces by editing a template,
-    // rather than by editing this file and cutting a release.
+    // A template configured against a dataset replaces the built-in mapping for it.
     const tables = { [FILES]: rows, ...(commentRows.length ? { [COMMENTS]: commentRows } : {}) };
     const chosen = mappingsFor(request.mappings, Object.keys(tables));
     notes.push(...chosen.notes);
@@ -219,9 +214,8 @@ async function run(request, context) {
     const built = buildEntities({ tables, mappings: chosen.mappings, options });
     notes.push(...built.notes);
 
-    // Only meaningful for the built-in mapping, which is what puts the Frame.io id in customData
-    // for this to read back. A template decides its own identifiers — including, if it wants, by
-    // mapping the file id straight onto identifierValue.
+    // Only the built-in mapping puts the Frame.io id in customData; a template decides its own
+    // identifiers.
     if (!request.mappings?.[FILES]?.length) {
         const tagged = addSourceIdentifiers(built.entitiesByType.Asset ?? []);
         if (tagged !== rows.length) {
@@ -280,9 +274,8 @@ const frameio = {
         maxFiles: 0,
         roles: [],
     },
-    // The tabular data this pipeline produces, declared so a caller can offer a mapping template
-    // against it without knowing anything about Frame.io — the same way `roles` and `options` are
-    // declared. `columns` is what a template author sees before a run has happened.
+    // The tabular data this pipeline produces, so a caller can offer a mapping template against it;
+    // `columns` is what a template author sees before a run.
     datasets: [
         {
             name: FILES,
@@ -291,10 +284,8 @@ const frameio = {
                 + 'technical detail Frame.io derived from the media, and every custom metadata '
                 + 'field the account defines.',
             produces: ['Asset', 'AssetStructure'],
-            // The structural columns are guaranteed; the metadata ones are what the sample projects
-            // carried and depend on the media and on how the account is configured. Declared
-            // together so a template can be authored before a run has happened, and reported
-            // honestly by `checkColumns` against the real rows when one has.
+            // The structural columns are guaranteed; the metadata ones depend on the media and the account,
+            // and `checkColumns` reports them against the real rows.
             columns: [...COLUMNS, ...METADATA_COLUMNS],
             guaranteedColumns: COLUMNS,
         },
@@ -319,9 +310,7 @@ const frameio = {
                 + 'a pathological tree, not a filter you would normally change.',
         },
     ],
-    // Declared so the caller resolves this one credential and hands over nothing else. The pipeline
-    // never learns where it is kept — which is what lets the same declaration be satisfied by a
-    // static service token or by a token the user just logged in for.
+    // The caller resolves this one credential, a service token or the user's own login.
     secrets: [SECRET],
     run,
 };

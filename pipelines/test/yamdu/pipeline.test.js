@@ -120,11 +120,8 @@ test('yamdu reads the API and delivers the project schema version', needsFixture
     });
 
     await t.test('a shootDay Context arrives as a Bundle, intact', () => {
-        // The case that broke: v2.6 carries contextProperties flat, and the v2.8->v3.0 step treated
-        // anything it did not recognise as an edge predicate — filing scalars where reference
-        // arrays belong, then deleting them from the entity. v3.0 names a Context a Bundle, so
-        // it arrives as one. Asserted here because the rest of the Yamdu fixtures contain no
-        // Context at all, so nothing else covers it.
+        // v2.6 carries contextProperties flat, and v3.0 names a Context a Bundle; no other Yamdu fixture
+        // has a Context.
         const bundle = result.omc.find((e) => e.entityType === 'Bundle');
         assert.ok(bundle, 'a Bundle came through');
         assert.ok(!result.omc.some((e) => e.entityType === 'Context'), 'no Context is left at v3.0');
@@ -153,11 +150,8 @@ test('yamdu reads the API and delivers the project schema version', needsFixture
     });
 
     await t.test('customData is named only where Yamdu actually keyed it by domain', () => {
-        // Yamdu uses customData two ways, and telling them apart matters. A Context (a Bundle at
-        // v3.0) carries `{ yamdu: {…} }` — a domain map. A ProductionScene carries production
-        // fields directly: `{ scheduledDuration: "0:00", hasBeenShot: false, subject: "Phoebe
-        // eating", … }`. Lifting keys to domains unconditionally would shred that second one into
-        // nineteen entries with domains called "scheduledDuration" and "hasBeenShot".
+        // A Bundle carries a domain map (`{ yamdu: {…} }`); a ProductionScene carries production fields
+        // directly, which must not be lifted into domains.
         const bundle = result.omc.find((e) => e.entityType === 'Bundle');
         assert.deepEqual(
             bundle.customData,
@@ -191,10 +185,7 @@ test('yamdu reads the API and delivers the project schema version', needsFixture
 });
 
 test('creative works from other productions are discarded', async () => {
-    // AllCreativeWorks answers for the whole organisation, so the response carries other people's
-    // productions. Two identifier shapes have to be told apart, which is why this is not a
-    // substring match: a project names itself in its own identifier, while an episode carries its
-    // own id and names the project through Season.
+    // A project names itself in its own identifier, while an episode names the project through Season.
     const { default: scopeToProject } = await import('../../sources/yamdu/projectScope.js');
     const cw = (identifierValue, extra = {}) => ({
         entityType: 'CreativeWork',

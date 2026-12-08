@@ -50,9 +50,7 @@ export async function extract({ sourceDir, outDir, day }) {
     const files = await locate(sourceDir);
     const model = await parseSimFile(files.sim);
 
-    // The delivered files are assets in their own right. Classifying them by content gives
-    // an `assets` table alongside the take and scene tables, reviewable before any OMC is
-    // generated.
+    // The delivered files are assets too, classified by content into an `assets` table.
     const documents = await analyseDocuments({
         sourceDir, day, productionName: model.production.productionName,
     });
@@ -156,9 +154,8 @@ export async function omc({ days, omcDir, options = {} }) {
         perDay.push({ ...toTables(model), assets: documents.rows });
     }
 
-    // Check the mappings against the target schema before reading any data: a version bump
-    // then names every property and edge the new schema no longer accepts, instead of
-    // surfacing as a thrown error partway through or a silently missing relationship.
+    // Check the mappings against the target schema before reading data, so a version bump names every
+    // property and edge the new schema refuses.
     const check = checkMappings({ mappings: omcMappings, options });
     // omc-util warns of a property or edge its own builder would skip; this pipeline has its own
     // builder, so here they are still refusals.

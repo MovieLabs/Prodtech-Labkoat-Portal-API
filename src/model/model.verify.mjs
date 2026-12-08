@@ -465,9 +465,8 @@ ok('a closed class is read as closed', readClass('Identifier').closed && !readCl
 
 // ---- seeding from the generated schema gives a model that generates the same schema ----
 
-// The slice's terms in the vocabulary's own shape, each with the token the vocabulary still carries
-// (its JSON name, first letter lowered), and an Entity Structure that nests each class under its
-// parent with its own properties beside its Subclasses, as the real view files them.
+// The slice's terms in the vocabulary's shape, each with its JSON name as token, and an Entity
+// Structure nesting each class under its parent, its properties beside its Subclasses.
 const tokens = new Map();
 Object.keys(raw.properties).forEach((id) => tokens.set(id, lowerFirst(json.jsonKey(id))));
 Object.keys(raw.classes).forEach((id) => tokens.set(id, lowerFirst(json.className(id))));

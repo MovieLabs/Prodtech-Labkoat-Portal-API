@@ -52,9 +52,8 @@ export async function uploadAsset(req, res, next) {
                     refusal = new InvalidRequest('missing: project');
                     return null;
                 }
-                // An explicit null pipeline: files arriving this way belong to no pipeline, and are
-                // grouped under `<project>/ingest/`. Omitting the option entirely would ask for the
-                // project root, which is the purge prefix rather than a place to write.
+                // An explicit null pipeline writes under `<project>/ingest/`; omitting it would mean the
+                // project root, which is the purge prefix.
                 destination = await getProjectStorage(project, { pipelineId: null });
                 if (!destination) {
                     refusal = new InvalidProject(`${project} has no storage configured`);
@@ -71,9 +70,8 @@ export async function uploadAsset(req, res, next) {
             next(new InvalidRequest('no file in the request'));
             return;
         }
-        // Identity is derived from the project's own scope and schema version, so a record that
-        // cannot be read is a refusal rather than something to mint around. The client sends an
-        // identifierScope too, but trusting it would let a caller mint at any scope it liked.
+        // Identity uses the project's own scope and schema version, never the client's identifierScope, so
+        // an unreadable record is refused.
         const record = await getProjectConfig(project).catch(() => null);
         if (!record?.primaryScope || !record?.schemaVersion) {
             next(new InvalidProject(
@@ -103,9 +101,7 @@ export async function uploadAsset(req, res, next) {
             contentType: file.contentType,
         });
 
-        // The sidecar the ingest contract specifies, carrying the minted pair alongside the file's
-        // own facts. It can only be written after the upload: it holds the identifiers and the
-        // reference, neither of which exists before the bytes land.
+        // The ingest contract's sidecar: the file's facts and the minted pair, written once the bytes land.
         const sidecar = await writeSidecar({
             destination, file, project, omc,
         });
@@ -141,9 +137,7 @@ export async function startProcessing(req, res, next) {
             return;
         }
         if (!pipelineId) {
-            // Content extraction with no pipeline named has nothing to run. Answering with a
-            // finished, empty job keeps the client's contract intact and says so plainly, rather
-            // than failing a request that is not malformed.
+            // No pipeline named: answer with a finished, empty job, as the client's contract expects.
             const empty = createRun({ pipelineId: null, project });
             empty.status = 'done';
             empty.result = { omc: [], notes: [], report: null };

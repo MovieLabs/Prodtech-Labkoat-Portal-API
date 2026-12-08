@@ -182,9 +182,8 @@ export function checkEdges({
                     ...base, code: 'untagged', level: 'error', role: entry.role,
                 });
             }
-            // A narrowing names a class in a qualifier tree. The tree is read from the vocabulary on
-            // every check, so a class taken out of it, or a qualifier dropped from the settings,
-            // leaves the edge naming nothing.
+            // A narrowing names a class in a qualifier tree, read afresh on every check, so it can come to
+            // name nothing.
             const narrowed = qualifierFor(index.qualifiers, edge[end]?.qualifier);
             if (edge[end]?.qualifier && !narrowed) {
                 report({

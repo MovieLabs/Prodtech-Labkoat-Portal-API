@@ -35,9 +35,7 @@ export function createContext({
         read: read ?? (() => { throw new Error('This pipeline context cannot read files: no `read` was supplied'); }),
         secret: (name) => {
             const value = secrets[name];
-            // Named, because the alternative is a request going out with `Bearer undefined` and
-            // coming back a 401 that says nothing about which credential was missing or where the
-            // caller was meant to have put it.
+            // Named, rather than sending `Bearer undefined` and getting back an anonymous 401.
             if (!value) throw new Error(`No secret named "${name}" was supplied to this run`);
             return value;
         },

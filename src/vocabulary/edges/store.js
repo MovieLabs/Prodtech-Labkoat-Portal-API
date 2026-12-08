@@ -10,7 +10,7 @@
 
 import { ValidationError, basedOn, stamped } from '../../concurrency.js';
 import {
-    getTerms, listFacets, listViews, resolveView, tagWords as tagWordsOf, toViewJson,
+    KNOWN_VIEWS, getTerms, listFacets, listViews, resolveView, tagWords as tagWordsOf, toViewJson,
 } from '../index.js';
 
 import { checkEdges, namesNow, basisOf, carries } from './check.js';
@@ -27,7 +27,7 @@ const SETTINGS_ID = 'edges';
 /** What the settings are before anybody has saved any. */
 const DEFAULT_SETTINGS = {
     _id: SETTINGS_ID,
-    viewId: 'view:entity-structure',
+    viewId: KNOWN_VIEWS.entityStructure,
     // Null reads every status, so a proposed class can take an edge before it is published.
     statuses: null,
     tagWords: DEFAULT_CLASS_TAGS,

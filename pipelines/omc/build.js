@@ -1,7 +1,5 @@
 import { omcEdges, omcMerge, omcTemplate } from 'omc-util';
-// The per-value rules are shared with omc-util's row-oriented interpreter rather than kept in two
-// places: a cast is a cast, and a delimited cell splits the same way whoever is reading it.
-// `writeShaped` replaces a naive dotted-path writer this file used to carry — see setPath below.
+// The per-value rules are omc-util's, shared with its row-oriented interpreter.
 import {
     cast, edgeTarget, identitySource, sourceValue, splitList, writeShaped,
 } from 'omc-util/mapping';
@@ -124,11 +122,8 @@ function buildCustomData(mapping, rows, consumed) {
     } = mapping;
     if (!rest) return [];
     const skip = new Set([...consumed, ...exclude]);
-    // An allow-list, for the case `exclude` answers badly: where two entities are built from one
-    // wide table, saying which columns an entity takes is one list, while saying which it refuses
-    // is that list's complement — and the complement has to be extended every time the source grows
-    // a field, silently mis-filing it until someone notices. With `include` set, a new column lands
-    // on whichever entity did not name one, which is the safer default.
+    // `include` is an allow-list for an entity built from a wide table it shares, so a new column lands
+    // on whichever entity did not name one rather than being mis-filed.
     const allowed = include ? new Set(include) : null;
 
     const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))]
@@ -138,9 +133,7 @@ function buildCustomData(mapping, rows, consumed) {
 
     const value = {};
     for (const column of columns) {
-        // Present on *every* row, not merely un-contradicted by the rows that have it. One
-        // take's technical note is a fact about that take; it does not become a fact about
-        // the scene just because the other fifteen takes left the column blank.
+        // Present on every row: one take's note is not a fact about the scene because the others are blank.
         if (!rows.every((r) => isPresent(r[column]))) continue;
         if (new Set(rows.map((r) => JSON.stringify(r[column]))).size !== 1) continue;
         value[column] = rows[0][column];
@@ -183,11 +176,8 @@ function groupRows(rows, key, skipWhenKeyEmpty) {
  */
 function rowsByKey(mapping, rows) {
     const { grain = 'row', skipWhenKeyEmpty = false } = mapping;
-    // Whatever identifies the entity, which is not always `key`: one that maps a column onto
-    // `identifier[0].identifierValue` names itself and needs none. Asked rather than read, so this
-    // agrees with the reference an edge records — join on one column and group by another and the
-    // lookup finds nothing. Read straight off `.key`, a key-less mapping grouped every row under
-    // "undefined" and produced a single entity for the whole table.
+    // Whatever identifies the entity, which is not always `key`; asked of omc-util so it agrees with the
+    // reference an edge records.
     const key = identitySource(mapping);
     if (grain === 'group') return groupRows(rows, key, skipWhenKeyEmpty);
     const groups = new Map();
@@ -252,9 +242,8 @@ function mergeInto(registry, entityType, entities, notes) {
         }
         const merged = omcMerge.mergeEntity(held, entity, { prefer: 'existing', emptyAsNull: true });
         if (!merged) {
-            // Only an entityType or schemaVersion disagreement can produce this, and neither is
-            // reachable here — same type, same options. Reported rather than dropped silently so a
-            // future caller that does reach it is not left with a short count.
+            // Only an entityType or schemaVersion disagreement, unreachable here, produces this; reported so
+            // a count is never short.
             notes.push({
                 kind: 'entityNotMerged',
                 where: `${entityType} ${key}`,
@@ -328,11 +317,8 @@ function buildEntityType(mapping, tables, options, notes) {
             entities.set(keyValue, entityFrom(keyValue, groupRowsForKey));
             continue;
         }
-        // At row grain each row builds its own entity, and rows sharing a key are folded. Usually
-        // there is one row and the fold is a no-op. Where there are several — one row per comment,
-        // all naming the same file — folding is what turns three rows into one entity carrying
-        // three annotations, because `mergeEntity` unions arrays by value. Keeping the last row and
-        // discarding the rest, which is what this used to do, silently lost the other two.
+        // At row grain, rows sharing a key are folded: one row per comment on a file makes one entity
+        // carrying every annotation, since `mergeEntity` unions arrays.
         for (const row of groupRowsForKey) {
             const entity = entityFrom(keyValue, [row]);
             const held = entities.get(keyValue);
@@ -404,9 +390,7 @@ function applyEdges(mapping, mappings, tables, groupsByKey, registry, options, n
                 const result = omcEdges.edgeCreate({
                     fromEntity: source.get(keyValue),
                     toEntity: target,
-                    // Which relationship, where the target type is reachable through more than one.
-                    // Optional: a mapping that does not say falls back to edgeCreate's own choice,
-                    // which is what every mapping here did before.
+                    // Which relationship, where the target is reachable by several; null lets edgeCreate pick.
                     intrinsicEdge: edge.edgeKey ?? null,
                     inverse: Boolean(edge.inverse),
                 });

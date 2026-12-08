@@ -12,9 +12,7 @@ import { templateHandlers } from '../controllers/templates.js';
 
 const router = express.Router();
 
-// Every route is authenticated, including the mutations. Only the read used to be: creating,
-// editing, resetting and deleting a project were all reachable without a token, and reset and
-// delete now destroy stored files as well as database contents.
+// Every route is authenticated: reset and delete destroy stored files as well as database contents.
 router.get('/project', awsJwtValidator, listProjects);
 router.post('/project', awsJwtValidator, createProject);
 router.patch('/project', awsJwtValidator, updateProject);

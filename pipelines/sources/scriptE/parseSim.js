@@ -126,9 +126,8 @@ export function parseSim(source, label = 'The supplied document') {
         // track still reads as the `1001-1` that was called on the day.
         take.slateFullName = slateFullName(take.slate, take.take);
 
-        // `script_scene` holds the slate, which is the production scene from the breakdown
-        // (`3A`); `related_scenes` holds the narrative scene(s) as scripted (`3`). A take can
-        // cover more than one narrative scene, e.g. slate `R13/15`.
+        // `script_scene` holds the slate, the production scene (`3A`); `related_scenes` the narrative
+        // scene(s) it covers (`3`, or two for `R13/15`).
         const slateParts = splitSlate(take.slate);
         take.slate = slateParts.slate;
         take.productionScene = slateParts.slate;
@@ -138,9 +137,8 @@ export function parseSim(source, label = 'The supplied document') {
         take.episode = text(raw.related_scenes?.episode);
         take.recordedTimeSeconds = take.recordedTime === null ? null : Number(take.recordedTime);
 
-        // `script_take` can carry an annotation, e.g. `6 PU` for a pickup. The annotation is
-        // kept; the leading number is not emitted, because take labels are not reliably
-        // numeric and a parsed number would invite being trusted as an identifier.
+        // `script_take` can carry an annotation (`6 PU`); only that is kept, since take labels are not
+        // reliably numeric.
         take.takeAnnotation = splitTake(take.take).annotation;
 
         for (const c of list(raw.characters_in_scenes?.character)) {

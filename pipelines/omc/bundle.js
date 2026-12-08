@@ -59,10 +59,7 @@ export function checkEdgeTargets(entitiesByType) {
     const malformed = [];
 
     const visit = (source, refs, targetType) => {
-        // An edge node that is not a list of references is a finding, not a reason to abort. This
-        // is the check that exists to catch bad data, so throwing a TypeError from inside it —
-        // which it did, as `refs is not iterable` — failed the whole run at the one moment it was
-        // supposed to be explaining what was wrong.
+        // An edge node that is not a list of references is a finding, not a reason to abort.
         if (!Array.isArray(refs)) {
             malformed.push({
                 from: omcIdentifier.idCombinedForm(source.identifier?.[0] ?? {}, '/'),
@@ -150,10 +147,7 @@ export function validationFailureMessage(validation, total) {
  * @throws {Error} When any entity fails validation
  */
 export async function writeBundle({ entitiesByType, outDir }) {
-    // Loaded on first write rather than at import time. `tabular.js` pulls in ExcelJS, which is
-    // several megabytes a caller that only validates never needs — the same reasoning as pdf.js's
-    // lazy pdfjs load. It matters: a service imports this module to read the pipeline catalogue,
-    // and it should not pay for a spreadsheet writer to do that.
+    // Loaded on first write: `tabular.js` pulls in ExcelJS, which reading the catalogue should not pay for.
     const { writeJson } = await import('../lib/tabular.js');
 
     const all = Object.values(entitiesByType).flat();

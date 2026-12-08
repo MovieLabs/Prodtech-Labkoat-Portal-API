@@ -82,17 +82,8 @@ export function edgeProperties({
     // verb nothing names is not shared with anything.
     const verbAlone = ((verb) => (verb ? (pairsPerVerb.get(lowerFirst(verb))?.size ?? 0) < 2 : true));
 
-    // Which pairs may state `owl:inverseOf` between their verbs.
-    //
-    // **A verb may appear in at most one such statement.** Two of them about one verb have a reasoner
-    // conclude its two partners are the same property: three pairs naming `usedBy` would collapse
-    // `realizedBy`, `depictedBy` and `portrayedBy` into one. Everything else states the entailment on
-    // the specific properties instead, which says the same thing without asserting equivalence.
-    //
-    // A verb commonly serves several pairs in different roles — `usedIn` is the reverse of `uses` and
-    // the forward of three more — and that reverse is the one genuine pair among them. So the question
-    // is asked per role, and then checked: any verb still named twice loses the statement everywhere,
-    // which is what keeps a crossed pair from slipping through.
+    // Pairs that may state `owl:inverseOf`. A verb in two such statements would make its partners one
+    // property to a reasoner, so no verb may be named twice; the others state inverses on the properties.
     const asserting = (() => {
         const candidates = [...pairs.values()]
             .filter((pair) => pair.kind === 'pair' && pair.forward?.verb && pair.reverse?.verb
@@ -109,9 +100,8 @@ export function edgeProperties({
 
         const inRole = candidates.filter((one) => asForward.get(one.forward) === 1 && asReverse.get(one.reverse) === 1);
 
-        // A verb still named twice here leads one pair and answers another — `usedIn` answering
-        // `uses` while leading `usedIn ↔ depictionOf`. The pair it answers is the reciprocal one, so
-        // that keeps the statement and the pair it leads gives it up.
+        // A verb still named twice leads one pair and answers another (`usedIn` answering `uses`): the pair it
+        // answers keeps the statement and the pair it leads gives it up.
         const named = tally(inRole.flatMap((one) => [one.forward, one.reverse]));
         const twice = new Set([...named.entries()].filter(([, count]) => count > 1).map(([verb]) => verb));
         const kept = inRole.filter((one) => !twice.has(one.forward));
@@ -129,9 +119,8 @@ export function edgeProperties({
         const id = `${prefix}:${lowerFirst(side.verb)}`;
         if (!verbs.has(id)) {
             const other = direction === 'forward' ? sideOf(pair, 'reverse') : pair.forward;
-            // An intrinsic pair names a property of an entity in OMC-JSON. Its reverse verb is a
-            // field name — `RealizationOf`, `AssetStructure` — not a relationship RDF states, so
-            // pairing the two here would put a JSON artefact in the ontology.
+            // An intrinsic pair's reverse verb is an OMC-JSON field name (`RealizationOf`), not a relationship
+            // RDF states.
             const intrinsic = pair.forward?.json?.placement === 'property';
             verbs.set(id, {
                 id,
@@ -174,11 +163,8 @@ export function edgeProperties({
             (reach ? reach[from] : [domain]).forEach((entry) => property.domains.add(`${prefix}:${entry.name}`));
             (reach ? reach[to] : [range]).forEach((entry) => property.ranges.add(`${prefix}:${entry.name}`));
 
-            // A narrowed end says what the property points at more exactly than its class does: an
-            // Asset whose Asset Function is a Script. The declared range stays the broad class,
-            // because `schema:rangeIncludes` asserts rather than restricts — writing the narrow class
-            // there would change what the ontology says, not only what it checks. So the narrowing is
-            // carried beside it and enforced in SHACL.
+            // A narrowed end is carried beside the broad range and enforced in SHACL, since
+            // `schema:rangeIncludes` asserts rather than restricts.
             const narrowed = qualifierFor(index.qualifiers, edge[to]?.qualifier);
             if (narrowed) {
                 const entry = {
@@ -203,9 +189,7 @@ export function edgeProperties({
         });
     });
 
-    // A property may answer more than one other — `usedByCharacter` answering both `realizedBy` and
-    // `depictedBy` — and each is stated as its own inverse expression. Nothing is dropped, and there
-    // is nothing left to report: it is only `owl:inverseOf` that cannot be said twice.
+    // A property answering several others gets an inverse expression for each.
     const propertyInverses = [...inverses.entries()]
         .flatMap(([from, to]) => sorted(to).map((one) => ({ from, to: one })));
 
@@ -246,9 +230,8 @@ export function toRdfBundle(ctx) {
             properties: found.properties.length,
         },
         namespace: { prefix: ctx.settings.rdf.prefix, base: ctx.settings.rdf.base },
-        // A verb every specific property below sits under. `inverse` is stated here only where this
-        // verb belongs to one pair and that pair is not an OMC-JSON intrinsic; otherwise the specific
-        // properties carry `inverseOf` expressions instead.
+        // `inverse` is stated only where the verb belongs to one pair that is not an OMC-JSON intrinsic;
+        // otherwise the specific properties carry `inverseOf` expressions.
         verbs: found.verbs.map((verb) => ({
             id: verb.id,
             name: verb.name,
@@ -256,11 +239,8 @@ export function toRdfBundle(ctx) {
             symmetric: verb.symmetric,
             inverse: verb.inverse,
         })),
-        // `rangeOf` narrows a declared range: an Asset whose Asset Function is a Script. It is there
-        // only where an edge says so, so a property that narrows nothing carries exactly what it
-        // always did. `ranges` is never touched by it — that stays the class the property points at,
-        // since `schema:rangeIncludes` asserts rather than restricts, and the narrowing is enforced
-        // in SHACL instead.
+        // `rangeOf` narrows a declared range where an edge says so, enforced in SHACL; `ranges` keeps the
+        // broad class, since `schema:rangeIncludes` asserts rather than restricts.
         properties: found.properties.map((property) => ({
             id: property.id,
             name: property.name,

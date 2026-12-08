@@ -8,6 +8,5 @@
         "pipelines/test/**/*.test.js",
         "tools/**/*.mjs"
     ],
-    "project": ["src/**/*.{js,mjs}", "pipelines/**/*.js", "tools/**/*.mjs"],
-    "ignore": ["pipelines/docs/**"]
+    "project": ["src/**/*.{js,mjs}", "pipelines/**/*.js", "tools/**/*.mjs"]
 }

@@ -64,9 +64,7 @@ async function main() {
         language: typeof options.language === 'string' ? options.language : undefined,
     });
 
-    // **A Buffer is written as it stands.** A workbook and a zip are binary, and the string branch
-    // below would turn either into `{"type":"Buffer",...}` — a valid JSON document and an unopenable
-    // spreadsheet, failing when somebody opens the file rather than when it is written.
+    // A Buffer (a workbook, a zip) is written as it stands; stringified it would be unopenable.
     const binary = Buffer.isBuffer(artifact.body);
     let payload = artifact.body;
     if (!binary && typeof payload !== 'string') payload = JSON.stringify(payload, null, 2);
@@ -83,9 +81,7 @@ async function main() {
         process.stdout.write(payload);
     }
 
-    // Problems go to stderr so they are visible when the artifact is being piped, and so they never
-    // end up inside the artifact. A view that dropped a hundred terms and one that dropped none
-    // otherwise produce documents that look equally complete.
+    // Problems go to stderr, so they show when the artifact is piped and never end up inside it.
     const problems = Object.entries(artifact.problems ?? {})
         .filter(([, value]) => (Array.isArray(value) ? value.length : value));
     if (problems.length) {

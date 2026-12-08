@@ -67,9 +67,8 @@ async function run(request, context) {
     const simInputs = inputsForRole(request, 'sim');
     const { options } = context;
 
-    // Check the mappings against the target schema before reading any data: a version bump
-    // then names every property and edge the new schema no longer accepts, instead of
-    // surfacing as a thrown error partway through or a silently missing relationship.
+    // Check the mappings against the target schema before reading data, so a version bump names every
+    // property and edge the new schema refuses.
     context.onProgress({ stage: 'check', message: `Checking mappings against ${options.schemaVersion}` });
     const check = checkMappings({ mappings: omcMappings, options });
     if (!check.valid) {
@@ -97,11 +96,8 @@ async function run(request, context) {
         perDay.push(toTables(model));
     }
 
-    // Every input is classified, whatever role it was given. Most files state their own shoot
-    // day in their header; for the few that do not, the fallback is taken in order of how
-    // well the source knows: the SIM export when the run covers a single day, then whatever
-    // the caller said, then nothing. A run spanning several days has no single answer, so a
-    // file stating no day is left without one rather than stamped with somebody else's.
+    // A file stating no shoot day takes the SIM export's when the run covers one day, then the
+    // caller's, then none.
     const [onlyDay] = shootDays;
     const fallbackDay = (shootDays.size === 1 ? onlyDay : null) ?? request.options?.day ?? null;
     context.signal.throwIfAborted();
@@ -117,10 +113,8 @@ async function run(request, context) {
     const result = buildEntities({
         tables,
         mappings: omcMappings,
-        // The production name is the default namespace, not an override: a caller that named
-        // one meant it. Note the context's options are already resolved, so `seedNamespace` is
-        // present and null when unset — spreading them over a default would silently erase it,
-        // and every identifier in the bundle would change.
+        // The production name is the default namespace: resolved options hold `seedNamespace` as null when
+        // unset, so a spread default would erase it.
         options: { ...options, seedNamespace: options.seedNamespace ?? productionName },
     });
     notes.push(...result.notes);
@@ -182,9 +176,7 @@ const scriptE = {
             },
         ],
     },
-    // Cross-checking the SIM export against the Editor Log and SilverStack witnesses is the
-    // CLI's `validate` command. It pairs the three per filming day, which a flat file list
-    // does not say how to do, so it is not offered here.
+    // Cross-checking against the Editor Log and SilverStack witnesses is the CLI's `validate` command.
     options: [
         {
             name: 'day',

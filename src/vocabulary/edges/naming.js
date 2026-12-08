@@ -67,10 +67,7 @@ export function generateNames({
 }) {
     const verb = side?.verb ?? '';
     const placement = PLACEMENTS.includes(side?.json?.placement) ? side.json.placement : 'edges';
-    // The verb, whichever placement it takes. An intrinsic relationship has no predicate in
-    // OMC-JSON — `Participant.ParticipantStructure` is a path and nothing else — so a capitalised
-    // predicate was never a thing the encoding has. The path does not need one either: the
-    // templates below fill `{Predicate}` from the verb directly.
+    // The predicate is the verb whatever the placement: OMC-JSON names no predicate for an intrinsic path.
     const predicate = verb;
 
     const pathTemplate = side?.json?.pathTemplate

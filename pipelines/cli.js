@@ -217,9 +217,7 @@ async function runDay(command, adapter, opts) {
     }
 
     if (command === 'validate' || command === 'all') {
-        // The adapter summarises its own fidelity report: what a cross-check compares is the
-        // source's business, and a CLI that read those fields itself would need editing for
-        // every new source.
+        // The adapter summarises its own fidelity report, so the CLI needs no change for a new source.
         const { report, summary = [], written } = await adapter.validate(opts);
         summary.forEach((line) => console.log(`  ${line}`));
         if (report.anomalies.length) console.log(`  ${report.anomalies.length} source data-quality note(s)`);
@@ -294,9 +292,7 @@ async function runPipelineCommand(values, omcOptions) {
     for (const [k, v] of Object.entries(settings)) console.log(`  setting    ${k}=${v}`);
 
     const onProgress = ({ stage, message }) => console.log(`  [${stage}] ${message ?? ''}`);
-    // `fsContext` is the file-reading variant; a pipeline that reads an API never calls `read`, and
-    // giving it a context that throws on `read` is more honest than pointing it at a directory it
-    // has no business in.
+    // A pipeline that reads an API gets a context whose `read` throws, rather than a directory.
     const context = takesFiles
         ? fsContext({
             baseDir: dir, secrets, options: omcOptions, onProgress,

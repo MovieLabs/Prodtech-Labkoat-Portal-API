@@ -92,7 +92,6 @@ export default async function apiServer() {
         console.error('Mongo unavailable; /api/vocab/v1, /api/model/v1 and /api/user/v1 will fail:', err.message);
     }
     setPipelineSecrets(secrets); // So pipeline dispatch can hand a run only what it declared
-    // await serviceSetup(secrets);
     // The machine credential presented to fMam, from a Cognito client_credentials grant. The scope
     // is what fMam checks to tell a service token apart from a user's.
     await serviceToken.setup({

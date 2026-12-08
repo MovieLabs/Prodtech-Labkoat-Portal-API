@@ -25,10 +25,8 @@ const DOCUMENT_TYPES = [
         documentType: 'dailyEditorLog',
         description: "Daily Editor's Log",
         assetStructureType: 'digital.document',
-        // Script-E prints this report twice per day, once ordered by slate and once by
-        // camera roll. Both carry this heading and their text is identical apart from column
-        // widths, so the sort order is a rendering difference rather than a document type.
-        // They become two Assets, told apart by fileDetails.fileName.
+        // Printed twice a day, by slate and by camera roll, with identical text: two Assets of one type,
+        // told apart by fileDetails.fileName.
         expectedPerDay: 2,
     },
     {

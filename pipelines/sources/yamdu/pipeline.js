@@ -144,9 +144,7 @@ async function run(request, context) {
         throw new Error(`Yamdu returned no entities for project ${projectId}${reasons}`);
     }
 
-    // Straight after the response, before anything else looks at it: AllCreativeWorks answers for
-    // the whole organisation rather than the project, so some of what just arrived belongs to
-    // other productions.
+    // AllCreativeWorks answers for the whole organisation, so scope to the project first.
     const scoped = scopeToProject(raw, projectId);
     if (scoped.dropped) {
         notes.push({

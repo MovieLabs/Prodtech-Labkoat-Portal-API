@@ -4,6 +4,8 @@ import stylistic from '@stylistic/eslint-plugin';
 import importPlugin from 'eslint-plugin-import';
 import globals from 'globals';
 
+import local from './tools/eslint/commentRuns.mjs';
+
 export default [
     {
         ignores: ['**/*.json', 'dist', 'build'],
@@ -23,6 +25,11 @@ export default [
             sourceType: 'module',
             globals: { ...globals.node },
         },
+    },
+
+    {
+        plugins: { local },
+        rules: { 'local/comment-runs': 'error' },
     },
 
     {

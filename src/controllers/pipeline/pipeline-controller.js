@@ -86,9 +86,8 @@ export async function uploadPipelineFile(req, res, next) {
     let project = null;
     let pipelineId = null;
     try {
-        // The project and pipeline are read from the fields busboy has seen by the time the file
-        // part starts, which is why the client appends them first; the query string is accepted as
-        // well so a caller that got the order wrong still works.
+        // Project and pipeline come from the fields busboy has seen when the file part starts, so the
+        // client appends them first; the query string is accepted as well.
         const { fields, file } = await receiveUpload({
             req,
             resolveDestination: async (seen) => {
@@ -115,9 +114,8 @@ export async function uploadPipelineFile(req, res, next) {
             return;
         }
 
-        // The hash has nowhere else to live: the key is named before the bytes are read and an S3
-        // ETag is not the file's MD5 for a multipart upload. Written after the file so a failed
-        // upload leaves no record claiming to describe it.
+        // The MD5 is kept in a sidecar, since an S3 multipart ETag is not one; written after the file so a
+        // failed upload leaves no record.
         await writeSidecar({
             destination, file, project, pipelineId,
         });
@@ -129,10 +127,7 @@ export async function uploadPipelineFile(req, res, next) {
             next(err);
             return;
         }
-        // Name the destination. S3 says "The specified bucket does not exist" without saying which
-        // bucket it was asked for, and the name is resolved from the project record with a fallback
-        // to config — so the one thing needed to act on the error is the one thing the message
-        // leaves out.
+        // Name the destination, which S3's "bucket does not exist" leaves out.
         const where = destination
             ? ` [${destination.kind === 'local' ? destination.root : destination.bucket} ${destination.region}, prefix ${destination.prefix}]`
             : '';
@@ -173,14 +168,12 @@ export async function startPipelineRun(req, res, next) {
             return;
         }
 
-        // Free-form key/value pairs held against the project — a source's account id, a default
-        // scope. A pipeline reads the keys it knows and reports a missing one itself, so nothing
-        // here has to know what any pipeline wants.
+        // Free-form settings held against the project; a pipeline reads the keys it knows and reports a
+        // missing one itself.
         const record = await getProjectConfig(project).catch(() => null);
 
-        // Only the credentials this pipeline declared, whether they belong to the service or to
-        // the caller. A missing one is refused now rather than becoming a 401 from the source with
-        // nothing to say about which secret was absent.
+        // Only the credentials this pipeline declared, the service's or the caller's. A missing one is
+        // refused here, naming it.
         const { secrets, missing, missingUser } = resolveSecrets(definition.secrets, credentials);
         if (missingUser.length) {
             // The caller's to fix, not the operator's — so it is a 400 naming the login, not a 500
@@ -198,16 +191,12 @@ export async function startPipelineRun(req, res, next) {
             return;
         }
 
-        // Mapping templates attached to this project, resolved here for the same reason `settings`
-        // is: it is configuration held against the project, and the worker should be handed what to
-        // use rather than being able to reach a database itself.
+        // The project's mapping templates are resolved here, so the worker never reaches a database.
         const { mappings, problems } = await resolveMappings({
             definition, settings: record?.settings,
         });
         if (problems.length) {
-            // Refused rather than run without them. A run that quietly fell back to the pipeline's
-            // built-in mapping would succeed while ignoring the configuration, and the output would
-            // look right enough that nobody would check.
+            // Refused rather than run on the built-in mapping, which would ignore the configuration unnoticed.
             next(new InvalidRequest(`mapping template problem: ${problems.join('; ')}`));
             return;
         }

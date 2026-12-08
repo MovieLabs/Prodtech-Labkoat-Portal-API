@@ -47,9 +47,7 @@ function pump() {
             request: job.request,
             region: job.region,
             localRoot: localStorageRoot(),
-            // Only what this pipeline declared. Structured-cloned into the worker's own isolate,
-            // which is the same trust boundary as this thread — but nothing beyond the run's own
-            // credentials crosses it.
+            // Only the credentials this pipeline declared cross into the worker.
             secrets: job.secrets ?? {},
         },
         resourceLimits: { maxOldGenerationSizeMb: config.PIPELINE_WORKER_MEMORY_MB },

@@ -106,10 +106,8 @@ async function frameioGet({
             continue;
         }
 
-        // 401 is worth annotating, but carefully: Frame.io says *why* in the response body, and
-        // that reason is authoritative. "Your Frame user is not linked to an Adobe ID" is a real
-        // one, and telling the user to reconnect would send them round a loop that cannot help.
-        // So the hint names the other cause rather than asserting it.
+        // Frame.io's reason in the body is authoritative (an unlinked Adobe ID is not fixed by
+        // reconnecting), so the hint only names the other cause.
         const hint = res.status === 401
             ? ' (if no reason is given above, the token may simply have expired — they last about an hour, so reconnect and run again)'
             : '';

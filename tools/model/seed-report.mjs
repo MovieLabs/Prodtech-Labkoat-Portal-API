@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { matchTerms } from '../../src/model/seed/matchTerms.js';
 import { readSchema } from '../../src/model/seed/readSchema.js';
 import { prefLabel } from '../../src/vocabulary/store/read.js';
+import { KNOWN_VIEWS } from '../../src/vocabulary/views.js';
 
 const [schemaFile, vocabDir = '.scratchpad', reportFile = '.scratchpad/seed-report.md'] = process.argv.slice(2);
 if (!schemaFile) {
@@ -25,7 +26,7 @@ if (!schemaFile) {
 const readJson = ((file) => JSON.parse(readFileSync(file, 'utf8')));
 const schema = readJson(schemaFile);
 const terms = readJson(join(vocabDir, 'vocab-terms.json'));
-const structure = readJson(join(vocabDir, 'vocab-view-trees.json'))['view:entity-structure'];
+const structure = readJson(join(vocabDir, 'vocab-view-trees.json'))[KNOWN_VIEWS.entityStructure];
 
 const read = readSchema(schema);
 const { classes, rows } = matchTerms(read, terms, structure);
