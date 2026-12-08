@@ -149,3 +149,14 @@ the Version's records.
   the Mixin fields off, `bags-to-root` moves each unplaced v3.0 key from the first-level Subclasses
   onto its root once. A migration refuses or leaves what it cannot change without losing something.
   Reloading a Version from a fresh seed would replace everything else in it as well.
+- **A Build writes a Version's outputs as a zip laid out like the model repo** (`build/build.js`,
+  `GET /versions/:v/build?kind=test|publication`): the records as snapshot files, model.json, the
+  JSON Schema, subclass table and generalConfig, the ontology and shapes, the edge document, the
+  docs tables and term names (`docs/tables.json`, which the model repo's `scripts/docs/resolve.mjs`
+  reads), and a report of the check. **Where each goes is settings, not code**: `build/outputs.js`
+  gives each output a default path template (`{version}`), and a Version moves one or leaves it out
+  (null) in its record's `build.paths`. A test Build takes any Version and writes under
+  `build/<version>/`; only a publication Build writes where consumers read (`publication` outputs),
+  and it is refused unless the Version is frozen, error-free and every term published.
+  `…/build/plan` lists what a Build would write and why publication is refused. A new output is an
+  entry in `OUTPUTS`.

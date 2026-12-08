@@ -203,7 +203,7 @@ ok('docs: and is a row of the relationships table of the class it reaches, noted
         && /## Why it would not publish/.test(named('REPORT.md').body) && /class x: broken/.test(named('REPORT.md').body));
     const tables = JSON.parse(named('docs/tables.json').body);
     ok('build: the docs tables hold each class\'s two tables and each term\'s name',
-        tables.tables['mlv:c-000034'].properties.caption.startsWith('Attributes for Asset') && tables.terms['mlv:c-000034'] === 'Asset');
+        tables.tables['mlv:c-000034'].properties.caption.startsWith('Attributes for Asset') && tables.terms['mlv:c-000034'].label === 'Asset' && typeof tables.terms['mlv:c-000034'].definition === 'string');
     ok('build: only the outputs asked for', makeBuild({
         version, records: toRecords(raw), raw, findings: [], kind: 'test', only: ['jsonSchema'],
     }).files.length === 1);

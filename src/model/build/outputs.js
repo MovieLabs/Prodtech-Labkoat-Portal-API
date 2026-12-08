@@ -22,17 +22,17 @@ import { genEdgeRows } from './edgeRows.js';
 const json = ((value) => `${JSON.stringify(value, null, 2)}\n`);
 
 /**
- * The tables a document cites, for the docs resolver: each class's attributes and relationships
- * tables, and each term's label, by id.
+ * What a document cites, for the docs resolver: each term's name and definition, and each class's
+ * attributes and relationships tables, by id.
  *
  * @param {object} model
- * @returns {{terms: Object<string, string>, tables: Object<string, {properties: object, edges: object|null}>}}
+ * @returns {{terms: Object<string, {label: string, definition: string}>, tables: Object<string, {properties: object, edges: object|null}>}}
  */
 const docsTables = ((model) => {
     const docs = openDocs(model);
     const { raw } = model;
     return {
-        terms: Object.fromEntries(Object.keys(raw.terms).sort().map((id) => [id, model.label(id)])),
+        terms: Object.fromEntries(Object.keys(raw.terms).sort().map((id) => [id, { label: model.label(id), definition: raw.terms[id].definition ?? '' }])),
         tables: Object.fromEntries(Object.keys(raw.classes).sort().map((id) => [id, { properties: docs.attributesTable(id), edges: docs.relationshipsTable(id) }])),
     };
 });
