@@ -84,7 +84,7 @@ export function openDocs(model) {
     /** A direction of an edge as the documents write its word: a verb, or an intrinsic property. */
     const directionWord = ((end) => (end.verb ? verbWord(end.verb) : camel(model.label(end.path[end.path.length - 1]))));
     /** Whether a direction of an edge may reach more than one. */
-    const reachesMany = ((end, holder) => {
+    const reachesMany = ((end) => {
         if (end.verb) return Boolean(end.cardinality);
         const last = end.path[end.path.length - 1];
         return Object.keys(raw.classes).flatMap(model.allRows).some((row) => row.property === last && model.isList(row));
