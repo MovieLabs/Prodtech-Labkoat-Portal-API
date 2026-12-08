@@ -71,6 +71,9 @@ ok('each serialization\'s block is added to the records it describes',
     Boolean(format.properties.classes.additionalProperties.properties.json?.properties.typeField)
     && Boolean(format.properties.properties.additionalProperties.properties.rdf?.properties.name)
     && format.properties.version.required.includes('json') && format.properties.version.required.includes('rdf'));
+ok('the docs block names the document a subset is',
+    Boolean(format.properties.version.properties.subsets.additionalProperties.properties.docs?.properties.path)
+    && !own.properties.version.properties.subsets.additionalProperties.properties.docs);
 
 // ---- names are derived from the model name, by each serialization ----
 
@@ -304,6 +307,29 @@ const presented = ((from) => {
     ok('JSON: a path through a row only Subclasses have goes through the properties object, and resolves back',
         json.keysAlong('mlv:c-000035', [sampleRate]).join('.') === 'assetStructureProperties.audioSampleRate'
         && json.resolvePath('mlv:c-000035', ['assetStructureProperties', 'audioSampleRate']).join() === sampleRate);
+    const nested = presented(raw);
+    nested.version.subsets.AssetFunctions = { title: 'Asset Functions', parent: 'Asset', rank: 0 };
+    nested.properties['mlv:c-0003AC'].inSubset = ['Asset', 'AssetFunctions'];
+    const nestedErrors = checkModel(openModel(nested)).filter((f) => f.severity === 'error');
+    ok('a subset inside another, and a property filed in two, pass the check', !nestedErrors.length, nestedErrors.map((f) => f.message).join('; '));
+}
+refuses('a subset inside one the Version does not declare', (m) => {
+    m.version.subsets = { Functions: { parent: 'Asset', rank: 0 } };
+}, /does not declare/, 'model');
+refuses('a subset inside itself', (m) => {
+    m.version.subsets = { A: { parent: 'B', rank: 0 }, B: { parent: 'A', rank: 0 } };
+}, /sits inside itself/, 'model');
+refuses('a vocabulary filed in a subset the Version does not declare', (m) => {
+    Object.values(m.vocabularies)[0].inSubset = ['Nowhere'];
+}, /does not declare/, 'model');
+{
+    const parent = Object.keys(raw.classes).find((id) => model.subclasses(id).length > 1);
+    const ranked = structuredClone(raw);
+    const [first, ...rest] = model.subclasses(parent);
+    ranked.classes[rest[rest.length - 1]].rank = 0;
+    const order = openModel(ranked).subclasses(parent);
+    ok('a ranked Subclass comes first, and those with no rank keep model order after it',
+        order[0] === rest[rest.length - 1] && JSON.stringify(order.slice(1)) === JSON.stringify([first, ...rest.slice(0, -1)]));
 }
 ok('seed: a header colour is the swatch whose light fill it is, and another colour is none',
     swatchOf('#EBDEF0') === 'purple.100' && swatchOf('#2980B9') === 'blue.500' && swatchOf('#123456') === null);

@@ -69,10 +69,15 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   A check reports name clashes through `serializations/findings.js`.
 - **Edge ends are the exception for now**: they still carry `placement`, `path`, `rdfName` and the
   `json`/`rdf` flags, until the Edge Editor's move onto Versions is settled.
-- **Subsets are LinkML's**: the Version declares them (`version.subsets`, by name, each with a `rank` and
-  an optional `title` and `description`), and each class names its own in `inSubset`; a subset does
-  not pass down `is_a`. They are for readers, the docs' sections and a UI's accordions, and change
-  nothing a serialization writes. They are keyed by name, not term, as LinkML's are.
+- **Subsets are LinkML's, and go further** (OMC-Development ADR-0009): the Version declares them
+  (`version.subsets`, by name, each with a `rank` and an optional `title`, `description` and
+  `parent`), and a class, property, Controlled Vocabulary or datatype names its own in `inSubset`,
+  any number; a subset does not pass down `is_a`. A subset with a `parent` sits inside it, as a
+  section in a document, and the docs block on a subset (`docs.path`) names the document it is. They
+  are for readers and for organising the model, and change nothing a schema or ontology states. They
+  are keyed by name, not term, as LinkML's are.
+- **Sibling classes are ordered by `rank`** (LinkML's), lowest first, and those with none follow in id
+  order; `openModel`'s `subclasses` answers in that order.
 - **An Entity's `presentation` is how a UI draws it**, today its colour as a swatch name
   (`blue.150`): a hue and an intensity. Which swatches there are, and their fills, are the Portal's
   (`style/entitySwatches.js`); no serialization reads it.
@@ -87,9 +92,14 @@ kind `version`, `class`, `property`, `vocabulary`, `datatype`, `edge` or `term`.
 request, once for every set of records a request compares (`records.assembleFrom`), with one read of
 the Version's records.
 
-- **Only local terms (`local:…`) are records.** Every other term comes from the vocabulary when
-  model.json is assembled, so a vocabulary edit reaches every Version. `POST /versions/:version/reidentify`
-  swaps a local term for a vocabulary term, in every record.
+- **A term is a record when the Version holds it**: a local term (`local:…`) always, and a copy of a
+  vocabulary term once the Version is frozen (OMC-Development ADR-0006). Freezing copies every term it
+  names, id, labels, definition and status, and a frozen Version reads nothing from the vocabulary.
+  Its forks keep the copies, so a patch builds as its release did; deleting a copy makes the fork read
+  that term from the vocabulary again, and a copy is never saved with new wording. Every other term
+  comes from the vocabulary when model.json is assembled, so a vocabulary edit reaches every Version
+  that is not frozen. `POST /versions/:version/reidentify` swaps a local term for a vocabulary term,
+  in every record.
 - **A Version imports Controlled Vocabularies from the view it names** (`vocabularyView`,
   `store/viewVocabularies.js`): each scheme the view places is one, assembled into model.json with
   `imported: true` and its values read from the vocabulary; its record, if any, holds only settings, and
@@ -107,9 +117,10 @@ the Version's records.
   saved to such a Version.
 - **The model check must run on any set of records**, since a delete can leave a reference
   dangling. `verify:model-store` deletes each record of the slice in turn to hold it to that.
-- **Snapshots** are one file per kind, one record per line in id order (`records.js`).
-  `tools/model/version-snapshot.mjs` makes them from a model.json, and loads them into the store: a dry
-  run unless `--write`. The seed (`tools/model/seed-parity.mjs`) reads the vocabulary from the files
+- **Snapshots** are one file per kind, one record per line in id order (`records.js`), kept in the
+  model repo (OMC-Development) under `snapshot/meta-model/<version>/`, which is where a Version's
+  record of truth is committed. `tools/model/version-snapshot.mjs` makes them from a model.json or
+  from the store (`from-db`), and loads them into the store: a dry run unless `--write`. The seed (`tools/model/seed-parity.mjs`) reads the vocabulary from the files
   `tools/model/dump-vocab.mjs` writes, and each Entity's group, colour and merge key from omc-util
   (`seed/presentation.js`), comparing the generalConfig facts it generates with omc-util's.
 - **A change to the format reaches an existing Version by a migration** (`store/migrations.js`), run

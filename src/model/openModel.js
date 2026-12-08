@@ -61,11 +61,13 @@ export function openModel(raw) {
     const valueTypes = ((propertyId) => (prop(propertyId)?.types ?? []).filter((type) => !classIdOf(type))
         .map((type) => ({ type, base: baseOf(type), datatype: datatypeIdOf(type) })));
 
-    /** Each class's direct Subclasses, in model order. */
+    /** Each class's direct Subclasses, by `rank`; those with none follow in model order. */
     const childrenOf = new Map();
     Object.entries(raw.classes).forEach(([id, c]) => {
         if (c.is_a && c.is_a !== id) childrenOf.set(c.is_a, [...(childrenOf.get(c.is_a) ?? []), id]);
     });
+    const rankOf = ((id) => raw.classes[id].rank ?? Infinity);
+    childrenOf.forEach((ids) => ids.sort((a, b) => rankOf(a) - rankOf(b) || 0));
 
     // Both stop at a cycle or a missing class, which the model check reports, so a broken model can
     // still be checked.

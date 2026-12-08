@@ -202,6 +202,20 @@ ok('an edit in the fork is the one change between the Versions', changes.length 
 
 const versionRecord = await store.getRecord(version, 'version', version);
 const frozen = await store.saveRecord(version, 'version', version, { ...versionRecord.body, frozen: true }, 'a', versionRecord.modified);
+const frozenTerms = (await store.modelJson(version)).raw.terms;
+const heldTerms = new Set((await store.listRecords(version, 'term')).map((one) => one.key));
+ok('freezing copies every term the Version names into its records', Object.keys(frozenTerms).every((id) => heldTerms.has(id)));
+const [copiedId] = Object.keys(frozenTerms).filter((id) => !isLocal(id));
+const wording = frozenTerms[copiedId].label;
+const vocabBefore = vocab.get(copiedId);
+vocab.set(copiedId, vocabTermOf(copiedId, { ...frozenTerms[copiedId], label: `${wording} corrected` }));
+ok('a later vocabulary change does not reach a frozen Version', (await store.modelJson(version)).raw.terms[copiedId].label === wording);
+await store.createVersion({ id: 'v3.0.1', forkedFrom: version }, 'a');
+ok('a fork of a frozen Version keeps its copies', (await store.modelJson('v3.0.1')).raw.terms[copiedId].label === wording);
+await store.deleteRecord('v3.0.1', 'term', copiedId, (await store.getRecord('v3.0.1', 'term', copiedId)).modified);
+ok('deleting a copy in the fork takes the vocabulary\'s wording for that term alone', (await store.modelJson('v3.0.1')).raw.terms[copiedId].label === `${wording} corrected`);
+await refused('a vocabulary term\'s copy is not saved with new wording', store.saveRecord('v3.0.1', 'term', copiedId, { label: 'x', definition: '' }, 'a'), ValidationError, /vocabulary/);
+vocab.set(copiedId, vocabBefore);
 await refused('a frozen Version refuses a record write', store.saveRecord(version, 'class', assetId, asset.body, 'a', (await store.getRecord(version, 'class', assetId)).modified), ValidationError, /frozen/);
 await store.saveRecord(version, 'version', version, { ...versionRecord.body, frozen: false }, 'a', frozen.record.modified);
 ok('and is writable again once unfrozen', !(await store.getRecord(version, 'version', version)).body.frozen);

@@ -1,13 +1,15 @@
 /**
  * A Version as stored: one record per Version setting, class, property, Controlled Vocabulary, edge and
- * local term, each keyed by Version and id. model.json is assembled from them.
+ * term it holds, each keyed by Version and id. model.json is assembled from them.
  *
  * - `version`: the Version's own settings (label, forkedFrom, frozen, its root Entity, and each
  *   serialization's block), keyed by the Version id.
  * - `class`, `property`, `vocabulary`, `datatype`: keyed by term id, the body as model.json holds it.
  * - `edge`: keyed by the edge id, the body without it.
- * - `term`: a local term (`local:…`), which the vocabulary does not hold. Every other term comes
- *   from the vocabulary when model.json is assembled, so it is never stored here.
+ * - `term`: keyed by term id, `{label, definition, status?}`. A local term (`local:…`), which the
+ *   vocabulary does not hold; or a copy of a vocabulary term, made when the Version is frozen and kept
+ *   by its forks, which then stands in for the vocabulary's. Every other term is read from the
+ *   vocabulary when model.json is assembled.
  *
  * Pure: nothing here reads or writes a database.
  *
@@ -46,7 +48,7 @@ export function toRecords(raw) {
         ...['class', 'property', 'vocabulary', 'datatype'].flatMap((kind) => Object.entries(raw[SECTION[kind]] ?? {})
             .map(([key, body]) => record(version, kind, key, body))),
         ...raw.edges.map(({ id, ...body }) => record(version, 'edge', id, body)),
-        ...Object.entries(raw.terms).filter(([key]) => isLocal(key))
+        ...Object.entries(raw.terms).filter(([key]) => raw.version.frozen || isLocal(key))
             .map(([key, body]) => record(version, 'term', key, body)),
     ];
 }
@@ -83,8 +85,8 @@ const byKey = ((a, b) => Number(a.key > b.key) - Number(a.key < b.key));
 /**
  * Assemble a model.json from a Version's records and the vocabulary terms they name.
  *
- * Sections are in id order. A term the vocabulary does not hold and no `term` record holds is
- * left out and listed, so the model check reports where it is used.
+ * Sections are in id order. A term's `term` record, when it has one, stands in for the vocabulary's.
+ * A term neither holds is left out and listed, so the model check reports where it is used.
  *
  * A vocabulary the Version's view holds is imported: its values are the view's, beside whatever
  * settings its record holds, and it is marked `imported`. What cannot be assembled as the records
@@ -141,7 +143,8 @@ export function fromRecords(records, vocabTerms, imported = {}) {
 
 /**
  * model.json for each of several sets of records, the vocabulary terms they name read once, and the
- * Controlled Vocabularies each Version's view holds read for a Version that is not frozen.
+ * Controlled Vocabularies each Version's view holds read for a Version that is not frozen. A frozen
+ * Version reads nothing from the vocabulary, and a term a Version holds as a record is not read.
  *
  * @param {Array<Array<object>>} lists - Each every record of one Version
  * @param {function(string[]): Promise<Map<string, object>>} vocabTerms - Vocabulary terms by id
@@ -158,7 +161,11 @@ export async function assembleFrom(lists, vocabTerms, viewVocabularies) {
             return { viewId, failed: err.message };
         }
     }));
-    const named = new Set(lists.flatMap((list, at) => [...termIdsIn(fromRecords(list, new Map(), imports[at]).raw)]).filter((id) => !isLocal(id)));
+    const named = new Set(lists.flatMap((list, at) => {
+        if (list.find((one) => one.kind === 'version')?.body.frozen) return [];
+        const held = new Set(list.filter((one) => one.kind === 'term').map((one) => one.key));
+        return [...termIdsIn(fromRecords(list, new Map(), imports[at]).raw)].filter((id) => !held.has(id) && !isLocal(id));
+    }));
     const terms = await vocabTerms([...named]);
     return lists.map((list, at) => fromRecords(list, terms, imports[at]));
 }

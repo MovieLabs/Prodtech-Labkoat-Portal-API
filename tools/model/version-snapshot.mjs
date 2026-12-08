@@ -1,10 +1,13 @@
 /**
- * A Version's snapshot files: made from a model.json, or loaded into the record store.
+ * A Version's snapshot files: made from a model.json or from the record store, or loaded into the store.
  *
  *     node tools/model/version-snapshot.mjs from-model <model.json> <snapshot folder>
+ *     node tools/model/version-snapshot.mjs from-db <version> <snapshot folder>
  *     node tools/model/version-snapshot.mjs load <snapshot folder> [--replace] [--write]
  *
  * `from-model` writes the files only, and checks that the records give back the same model.json.
+ * `from-db` writes the Version's records as the store holds them, into the model repo's
+ * `snapshot/meta-model/<version>/`; it reads the database and writes nothing to it.
  * `load` reads the database and says what it would do; only with `--write` does it write the Version
  * into `model_records`. A Version that exists is overwritten only with `--replace`.
  */
@@ -39,6 +42,18 @@ if (command === 'from-model' && first && second) {
     Object.entries(toSnapshot(records)).forEach(([name, text]) => writeFileSync(join(second, name), text));
     console.log(`wrote ${second}: ${tally(records)}; the records ${same ? 'give back the same model.json' : 'DO NOT give back the same model.json'}`);
     if (!same) process.exitCode = 1;
+} else if (command === 'from-db' && first && second) {
+    const { closeDatabase, connectLive } = await import('../../src/database.js');
+    await connectLive();
+    try {
+        const records = await modelRecords().find({ version: first }).toArray();
+        if (!records.some((one) => one.kind === 'version')) throw new Error(`No Version ${first} in model_records`);
+        mkdirSync(second, { recursive: true });
+        Object.entries(toSnapshot(records)).forEach(([name, text]) => writeFileSync(join(second, name), text));
+        console.log(`wrote ${second}: ${tally(records)}`);
+    } finally {
+        await closeDatabase();
+    }
 } else if (command === 'load' && first) {
     const names = new Set(Object.values(SNAPSHOT_FILES));
     const files = Object.fromEntries(readdirSync(first).filter((name) => names.has(name)).map((name) => [name, readFileSync(join(first, name), 'utf8')]));
@@ -68,6 +83,7 @@ if (command === 'from-model' && first && second) {
     }
 } else {
     console.error('usage: node tools/model/version-snapshot.mjs from-model <model.json> <snapshot folder>\n'
+        + '       node tools/model/version-snapshot.mjs from-db <version> <snapshot folder>\n'
         + '       node tools/model/version-snapshot.mjs load <snapshot folder> [--replace] [--write]');
     process.exit(1);
 }

@@ -11,8 +11,11 @@
  *
  * - **A Version imports Controlled Vocabularies** from the view it names (`vocabularyView`), read
  *   each time model.json is assembled while it is edited. An imported vocabulary's record holds only
- *   its settings, so a save giving it values is refused; freezing the Version copies the view's
- *   values into its records and stops it naming the view.
+ *   its settings, so a save giving it values is refused.
+ * - **Freezing a Version copies what it reads into its records**: each term it names, and the view's
+ *   vocabulary values, and it stops naming the view. Nothing it builds then changes when the
+ *   vocabulary does. Its forks keep the copies; deleting one makes a fork read that term from the
+ *   vocabulary again.
  *
  * The collection, the vocabulary and the views are passed in, so the store can be run against an
  * in-memory collection.
@@ -103,9 +106,9 @@ export function modelStore({
     });
 
     /**
-     * Freeze a Version that imports from a view: each imported vocabulary's values, as the view now
-     * gives them, go into its record beside its settings, and the Version stops naming the view, so
-     * nothing it holds changes when the vocabulary does.
+     * Freeze a Version: each term it names that it does not hold yet, as the vocabulary now gives it,
+     * becomes a `term` record; each imported vocabulary's values, as the view now gives them, go into
+     * its record beside its settings; and the Version stops naming the view.
      */
     const freeze = (async (before, raw, body, actor, expected) => {
         const versionRecord = versionOf(before);
@@ -116,8 +119,11 @@ export function modelStore({
             was: before.find((rec) => rec._id === recordId(version, 'vocabulary', id)) ?? null,
             now: stamp(record(version, 'vocabulary', id, one), actor),
         }));
+        const held = new Set(before.filter((one) => one.kind === 'term').map((one) => one.key));
+        const terms = Object.entries(raw.terms).filter(([id]) => !held.has(id))
+            .map(([id, entry]) => ({ was: null, now: stamp(record(version, 'term', id, entry), actor) }));
         const next = stamp(record(version, 'version', version, frozen), actor);
-        const changed = [{ was: versionRecord, now: next }, ...copies];
+        const changed = [{ was: versionRecord, now: next }, ...copies, ...terms];
         const replaced = new Set(changed.map(({ now }) => now._id));
         const verdict = await judge(before, [...before.filter((one) => !replaced.has(one._id)), ...changed.map(({ now }) => now)]);
         await writeChanged(changed);
@@ -128,7 +134,6 @@ export function modelStore({
     const checkKey = ((kind, key) => {
         if (!KINDS.includes(kind)) throw new ValidationError([`${kind} is not a kind of record (${KINDS.join(', ')})`]);
         if (kind === 'version' && !VERSION_ID.test(key)) throw new ValidationError([`${key} is not a Version id`]);
-        if (kind === 'term' && !isLocal(key)) throw new ValidationError(['Only a local term (local:…) is held here; every other term is the vocabulary\'s']);
     });
 
     return {
@@ -195,6 +200,7 @@ export function modelStore({
          */
         async saveRecord(version, kind, key, body, actor, expected) {
             checkKey(kind, key);
+            if (kind === 'term' && !isLocal(key)) throw new ValidationError(['Only a local term (local:…) is saved here; a vocabulary term\'s wording is edited in the vocabulary']);
             if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ValidationError(['A record\'s body is an object']);
             if (kind === 'version' && key !== version) throw new ValidationError(['A Version\'s record is keyed by the Version']);
             const before = await needRecords(version);
@@ -214,7 +220,7 @@ export function modelStore({
             if (kind === 'vocabulary' && body.values && current.raw.vocabularies[key]?.imported) {
                 throw new ValidationError([`${describe(kind, key)} is imported from the view ${versionRecord.body.vocabularyView}: its values are edited in the Vocabulary Editor`]);
             }
-            if (freezing && versionRecord.body.vocabularyView) return freeze(before, current.raw, body, actor, expected);
+            if (freezing) return freeze(before, current.raw, body, actor, expected);
 
             const next = stamp(record(version, kind, key, body), actor);
             const verdict = await judge(before, [...before.filter((one) => one._id !== id), next]);

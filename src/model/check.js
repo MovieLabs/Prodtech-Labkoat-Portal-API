@@ -78,7 +78,29 @@ export function checkModel(model) {
 
     /** Every class a property's type names. */
     const heldClasses = new Set(Object.values(raw.properties).flatMap((p) => p.types.map(model.classIdOf).filter(Boolean)));
-    const hasSubsets = Object.keys(raw.version.subsets ?? {}).length > 0;
+    const subsets = raw.version.subsets ?? {};
+    const hasSubsets = Object.keys(subsets).length > 0;
+    Object.entries(subsets).forEach(([name, subset]) => {
+        if (subset.parent === undefined) return;
+        if (!subsets[subset.parent]) {
+            add('error', `subset ${name}`, `sits inside ${subset.parent}, which the Version does not declare`);
+            return;
+        }
+        const seen = new Set([name]);
+        for (let at = subset.parent; at !== undefined && subsets[at]; at = subsets[at].parent) {
+            if (seen.has(at)) {
+                add('error', `subset ${name}`, 'sits inside itself');
+                break;
+            }
+            seen.add(at);
+        }
+    });
+    /** Each subset a part is filed in must be one the Version declares. */
+    const filed = ((part, where) => (part.inSubset ?? []).forEach((name) => {
+        if (!subsets[name]) add('error', where, `is in the subset ${name}, which the Version does not declare`);
+    }));
+    [['property', raw.properties], ['vocabulary', raw.vocabularies], ['datatype', raw.datatypes]]
+        .forEach(([kind, section]) => Object.entries(section).forEach(([id, part]) => filed(part, `${kind} ${id}`)));
 
     Object.entries(raw.classes).forEach(([id, c]) => {
         needTerm(id, `class ${id}`);
@@ -86,9 +108,7 @@ export function checkModel(model) {
         if (c.is_a && !raw.classes[c.is_a]) add('error', `class ${id}`, `is_a ${c.is_a} is not a class`);
         // A class that only leads into a cycle is not reported: each class in the cycle is.
         if (model.ancestors(id).includes(id)) add('error', `class ${id}`, 'is its own ancestor');
-        (c.inSubset ?? []).forEach((name) => {
-            if (!raw.version.subsets?.[name]) add('error', `class ${id}`, `is in the subset ${name}, which the Version does not declare`);
-        });
+        filed(c, `class ${id}`);
         if (hasSubsets && !c.inSubset?.length) add('warning', `class ${id}`, `${model.label(id)} is in no subset`);
         // A Property class is used through a property holding it, or one beneath it a Type chooses.
         if (model.kindOf(id) === 'propertyClass' && !c.is_a && ![id, ...model.descendants(id)].some((one) => heldClasses.has(one))) {
