@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import Ajv2019 from 'ajv/dist/2019.js';
 import addFormats from 'ajv-formats';
 
+import { genEdgeRows } from './build/edgeRows.js';
 import { checkModel } from './check.js';
 import { formatSchema } from './format.js';
 import { openModel } from './openModel.js';
@@ -637,5 +638,15 @@ cases.filter((one) => one.instance && one.expect.json === 'valid').forEach((one)
     const { unknown } = jsonToRdf(model, one.instance);
     ok(`${one.name} converts to RDF with every key known`, !unknown.length, unknown.join(', '));
 });
+{
+    const { document: edgeDoc, problems: edgeProblems } = genEdgeRows(model);
+    const rowAt = ((domain, path) => edgeDoc.rows.find((one) => one.domain === domain && one.path === path));
+    ok('edge rows: an intrinsic edge is a row at its property, named by its key, its reverse where the verb stores it',
+        rowAt('Asset', 'AssetStructure')?.predicate === 'AssetStructure' && rowAt('Asset', 'AssetStructure').inverse.path === 'edges.for.Asset'
+        && rowAt('Asset', 'AssetStructure').maxItems === 1 && !edgeProblems.length);
+    ok('edge rows: its back edge is a row under its verb, its RDF property the one the RDF writes, its reverse the property',
+        rowAt('AssetStructure', 'edges.for.Asset')?.omcPredicate === 'omc:forAsset' && rowAt('AssetStructure', 'edges.for.Asset').inverse.path === 'AssetStructure');
+    ok('edge rows: the inverse map pairs each predicate with its reverse\'s', edgeDoc.inverses.for === 'AssetStructure' && edgeDoc.inverses.AssetStructure === 'for');
+}
 
 console.log(`model: ${checked} checks pass`);

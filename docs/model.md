@@ -82,6 +82,12 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   super-property, and names a verb direction `{verb}{Range}`; each block may override.
   `seed/edgeRecords.js` makes the earlier format's edges over, for the seed and the
   `edges-to-model` migration.
+- **omc-util's edge table is built from `build/edgeRows.js`** (`omc-model-edges`): each direction
+  written as the rows OMC-JSON stores it in, one path on one entityType, with its predicate (the
+  verb's key, or the property's), what it admits, its cap and its reverse's path from the model, and
+  its RDF properties from the RDF serialization, so the table agrees with both. A row several edges
+  land on lists each one's RDF property and where the model's end is narrower than the entityType
+  (`narrowed`), which JSON Schema cannot check. omc-util only shapes the rows.
 - **Subsets are LinkML's, and go further** (OMC-Development ADR-0009): the Version declares them
   (`version.subsets`, by name, each with a `rank` and an optional `title`, `description` and
   `parent`), and a class, property, Controlled Vocabulary or datatype names its own in `inSubset`,
