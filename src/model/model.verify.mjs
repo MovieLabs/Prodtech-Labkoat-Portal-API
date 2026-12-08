@@ -703,4 +703,26 @@ cases.filter((one) => one.instance && one.expect.json === 'valid').forEach((one)
     ok('docs over the seed: the result passes the model check', !laidErrors.length, laidErrors.map((f) => `${f.where}: ${f.message}`).join('; '));
 }
 
+// ---- each serialization's view of an edge and of a verb ----
+
+{
+    const viewOf = ((name, kind, key) => SERIALIZATIONS.find((one) => one.name === name).view(model, kind, key));
+    const jsonEdge = viewOf('json', 'edge', 'mlv:e-000001');
+    const stored = JSON.parse(jsonEdge.snippet.text);
+    ok('JSON view of an edge: the rows OMC-JSON stores it in, each direction where it is kept',
+        stored.some((row) => row.on === 'Asset' && row.path === 'AssetStructure') && stored.some((row) => row.on === 'AssetStructure' && row.path === 'edges.for.Asset')
+        && jsonEdge.facts.map((fact) => fact.value).join() === 'AssetStructure,edges.for');
+    const rdfEdge = viewOf('rdf', 'edge', 'mlv:e-000001');
+    ok('RDF view of an edge: its directions\' names, and their declarations picked by the record they are about',
+        rdfEdge.facts.map((fact) => fact.value).join() === 'omc:hasAssetStructure,omc:forAsset'
+        && rdfEdge.snippet.text.includes('omc:forAsset\n') && rdfEdge.snippet.text.includes('omc:hasAssetStructure\n'));
+    const docsEdge = viewOf('docs', 'edge', 'mlv:e-000001');
+    ok('docs view of an edge: its attribute row with the back edge, and its relationships row',
+        docsEdge.facts[0].value.endsWith('→<br>←for') && /\| for→/.test(docsEdge.snippet.text));
+    ok('views of a verb: its JSON key and the rows using it, its RDF super-property, and its relationships rows',
+        viewOf('json', 'verb', 'local:for').facts[0].value === 'for'
+        && viewOf('rdf', 'verb', 'local:for').snippet.text.includes('omc:for\n')
+        && viewOf('docs', 'verb', 'local:for').facts[1].value === '1');
+}
+
 console.log(`model: ${checked} checks pass`);

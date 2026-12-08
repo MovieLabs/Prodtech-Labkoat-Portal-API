@@ -43,7 +43,7 @@ export function rdfNames(model) {
 
 /**
  * @param {object} model - From `openModel`
- * @param {'version'|'class'|'property'|'vocabulary'|'datatype'} kind
+ * @param {'version'|'class'|'property'|'vocabulary'|'datatype'|'edge'|'verb'} kind
  * @param {string} key
  * @returns {{facts: Array<{label: string, value: string}>, derived: object, snippet: {language: string, text: string}|null}}
  */
@@ -71,6 +71,22 @@ export function rdfView(model, kind, key) {
         return {
             facts: [{ label: 'Value-set class', value: `omc:${rdf.vocabularyName(key)}` }, { label: 'Scheme', value: vocabularies.get(key)?.scheme ?? '' }],
             derived: { name: rdf.derivedVocabularyName(key) },
+            snippet,
+        };
+    }
+    if (kind === 'edge') {
+        const ends = model.edgeEnds().filter((one) => one.edge.id === key);
+        return {
+            facts: ends.map((one) => ({ label: one.side === 'forward' ? 'Forward' : 'Reverse', value: `omc:${rdf.endName(one)}` })),
+            derived: Object.fromEntries(ends.map((one) => [one.side, { name: rdf.derivedEndName(one) }])),
+            snippet,
+        };
+    }
+    if (kind === 'verb') {
+        const pair = model.verb(key)?.pair;
+        return {
+            facts: [{ label: 'Verb', value: `omc:${rdf.verbName(key)}` }, ...(pair ? [{ label: 'Inverse of', value: `omc:${rdf.verbName(pair)}` }] : [])],
+            derived: { name: rdf.derivedVerbName(key) },
             snippet,
         };
     }

@@ -178,20 +178,32 @@ export function openDocs(model) {
      * The rows of a class's relationships table: each verb edge it is the domain of, then each
      * intrinsic edge's back edge to it.
      */
-    const relationships = ((classId) => model.edgeEnds().flatMap(({
+    const relationshipRows = (() => model.edgeEnds().flatMap(({
         edge, side, end,
     }) => {
         const reverse = model.reverseOf(edge);
-        if (side === 'forward' && end.verb && edge.domain === classId) {
+        if (side === 'forward' && end.verb) {
             const back = reverse ? `<br>←${directionWord(reverse)}${reachesMany(reverse) ? '[…]' : ''}` : '';
-            return [[endCell(edge, 'domain'), `${verbWord(end.verb)}→${reachesMany(end) ? '[…]' : ''}${back}`, endCell(edge, 'range'), edgeNotes(edge)]];
+            return [{
+                edge: edge.id,
+                classId: edge.domain,
+                verbs: [end.verb, reverse?.verb].filter(Boolean),
+                cells: [endCell(edge, 'domain'), `${verbWord(end.verb)}→${reachesMany(end) ? '[…]' : ''}${back}`, endCell(edge, 'range'), edgeNotes(edge)],
+            }];
         }
-        if (side === 'reverse' && end.verb && edge.forward.path && edge.range === classId) {
+        if (side === 'reverse' && end.verb && edge.forward.path) {
             const inverse = `The inverse of ${model.label(edge.domain)}'s ${model.label(edge.forward.path[edge.forward.path.length - 1])} attribute.`;
-            return [[endCell(edge, 'range'), `${verbWord(end.verb)}→${reachesMany(end) ? '[…]' : ''}`, endCell(edge, 'domain'), edgeNotes(edge, inverse)]];
+            return [{
+                edge: edge.id,
+                classId: edge.range,
+                verbs: [end.verb],
+                cells: [endCell(edge, 'range'), `${verbWord(end.verb)}→${reachesMany(end) ? '[…]' : ''}`, endCell(edge, 'domain'), edgeNotes(edge, inverse)],
+            }];
         }
         return [];
     }));
+    /** The rows of a class's relationships table. */
+    const relationships = ((classId) => relationshipRows().filter((row) => row.classId === classId).map((row) => row.cells));
 
     /** What the class is, for the table's caption. */
     const caption = ((classId) => {
@@ -239,6 +251,6 @@ export function openDocs(model) {
     });
 
     return {
-        datatypeMarkdown, attribute, type, description, rows, relationships, classMarkdown, linked,
+        datatypeMarkdown, attribute, type, description, rows, relationships, relationshipRows, classMarkdown, linked, verbWord,
     };
 }

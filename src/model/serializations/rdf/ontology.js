@@ -94,7 +94,7 @@ export function declarations(model) {
             properties.set(name, {
                 name, object: false, labels: new Set(), definitions: new Set(), domains: new Set(), ranges: new Set(),
                 datatypes: new Set(), subPropertyOf: null, inverseOf: new Set(), vocabulary: null, minimum: undefined,
-                maximum: undefined, deprecated: false, ids: new Set(), edgeTargets: new Set(), generic: false, patterns: new Set(), named: new Set(),
+                maximum: undefined, deprecated: false, ids: new Set(), edges: new Set(), verbs: new Set(), edgeTargets: new Set(), generic: false, patterns: new Set(), named: new Set(),
                 plain: false,
             });
         }
@@ -141,6 +141,7 @@ export function declarations(model) {
         const name = rdf.endName(at);
         const one = property(name);
         one.object = true;
+        one.edges.add(edge.id);
         if (end.verb) {
             statedOver(edge, from).forEach((classId) => one.domains.add(classIri(classId)));
             statedOver(edge, to).forEach((classId) => {
@@ -152,6 +153,7 @@ export function declarations(model) {
             one.subPropertyOf = omc(verbName);
             one.labels.add(`${model.label(end.verb).toLowerCase()} ${model.label(target).toLowerCase()}`);
             const verb = property(verbName);
+            verb.verbs.add(end.verb);
             verb.object = true;
             verb.generic = true;
             verb.labels.add(model.label(end.verb).toLowerCase());
@@ -198,8 +200,12 @@ const prefixes = ((model, extra = []) => [
 ].join('\n'));
 
 const sorted = ((set) => [...set].sort());
-/** The records a declared property is about: each model property written as it. */
-const propertyAbout = ((one) => [...one.ids].map((id) => aboutKey('property', id)));
+/** The records a declared property is about: each model property, edge and verb written as it. */
+const propertyAbout = ((one) => [
+    ...[...one.ids].map((id) => aboutKey('property', id)),
+    ...[...one.edges].map((id) => aboutKey('edge', id)),
+    ...[...one.verbs].map((id) => aboutKey('verb', id)),
+]);
 
 /**
  * The ontology, as parts.

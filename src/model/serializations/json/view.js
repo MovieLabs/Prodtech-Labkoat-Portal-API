@@ -5,12 +5,14 @@
  * @module model/serializations/json/view
  */
 
+import { genEdgeRows } from '../../build/edgeRows.js';
 import { lastMade } from '../lastMade.js';
 
 import { openJson } from './openJson.js';
 import { datatypeSchema, genJsonSchema, pointerAt } from './schema.js';
 
 const schemaOf = lastMade(genJsonSchema);
+const rowsOf = lastMade(genEdgeRows);
 
 /**
  * Every JSON name in the model, by record, for a tree drawn in JSON's names.
@@ -34,7 +36,7 @@ export function jsonNames(model) {
 
 /**
  * @param {object} model - From `openModel`
- * @param {'version'|'class'|'property'|'vocabulary'|'datatype'} kind
+ * @param {'version'|'class'|'property'|'vocabulary'|'datatype'|'edge'|'verb'} kind
  * @param {string} key
  * @returns {{facts: Array<{label: string, value: string}>, derived: object, values?: Array<object>,
  *   paths?: Array<{path: string[], text: string}>, snippet: {language: string, text: string}|null}} `paths`
@@ -128,6 +130,33 @@ export function jsonView(model, kind, key) {
             derived: {},
             values: vocabulary.values.map((value) => ({ term: value.term, name: json.valueName(key, value), derived: { name: json.valueName(key, value, { derived: true }) } })),
             snippet: text(vocabulary.strictness === 'closed' ? { enum: names } : { 'x-controlledValues': names }),
+        };
+    }
+
+    // An edge or a verb as OMC-JSON stores it: the rows omc-util's edge table is built from.
+    if (kind === 'edge' || kind === 'verb') {
+        const { document } = rowsOf(model);
+        const shown = ((row) => ({
+            on: row.domain, path: row.path, allowed: row.allowed, ...(row.maxItems !== undefined ? { maxItems: row.maxItems } : {}), inverse: row.inverse?.path ?? null,
+        }));
+        if (kind === 'edge') {
+            const rows = document.rows.filter((row) => row.edges.includes(key));
+            const ends = model.edgeEnds().filter((one) => one.edge.id === key);
+            return {
+                facts: ends.map((one) => ({
+                    label: one.side === 'forward' ? 'Forward' : 'Reverse',
+                    value: one.end.verb ? `edges.${json.verbKey(one.end.verb)}` : json.keysAlong(one.holder, one.end.path).join('.'),
+                })),
+                derived: {},
+                snippet: text(rows.map(shown)),
+            };
+        }
+        const verbKey = json.verbKey(key);
+        const pair = model.verb(key)?.pair;
+        return {
+            facts: [{ label: 'Key', value: verbKey }, ...(pair ? [{ label: 'Pairs with', value: json.verbKey(pair) }] : [])],
+            derived: { name: json.derivedVerbKey(key) },
+            snippet: text(document.rows.filter((row) => row.bucket === 'edges' && row.predicate === verbKey).map(shown)),
         };
     }
     return { facts: [], derived: {}, snippet: null };

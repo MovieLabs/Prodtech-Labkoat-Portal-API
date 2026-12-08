@@ -33,7 +33,7 @@ export function docsNames(model) {
 
 /**
  * @param {object} model - From `openModel`
- * @param {'version'|'class'|'property'|'vocabulary'|'datatype'} kind
+ * @param {'version'|'class'|'property'|'vocabulary'|'datatype'|'edge'|'verb'} kind
  * @param {string} key
  * @returns {{facts: Array<{label: string, value: string}>, derived: object, snippet: {language: string, text: string}|null}}
  */
@@ -91,6 +91,22 @@ export function docsView(model, kind, key) {
             facts: [{ label: 'Values', value: `${vocabulary.values.length}, ${strictness}` }],
             derived: {},
             snippet: markdown(`*Values of ${model.label(key)} (${strictness})*\n\n${table(['Value', 'Definition'], cells)}`),
+        };
+    }
+
+    if (kind === 'edge' || kind === 'verb') {
+        const mine = docs.relationshipRows().filter((row) => (kind === 'edge' ? row.edge === key : row.verbs.includes(key)));
+        const edge = kind === 'edge' ? raw.edges.find((one) => one.id === key) : null;
+        const property = edge?.forward.path?.[edge.forward.path.length - 1];
+        const attribute = property && model.cls(edge.domain)?.properties.find((one) => one.property === property);
+        const facts = kind === 'edge'
+            ? [...(attribute ? [{ label: 'Attribute row', value: docs.attribute(attribute, { classId: edge.domain }) }] : []),
+                { label: 'Relationships rows', value: String(mine.length) }]
+            : [{ label: 'Verb', value: docs.verbWord(key) }, { label: 'Relationships rows', value: String(mine.length) }];
+        return {
+            facts,
+            derived: {},
+            snippet: mine.length ? markdown(table(['Domain', 'Relationship', 'Range', 'Notes'], mine.map((row) => row.cells))) : null,
         };
     }
 
