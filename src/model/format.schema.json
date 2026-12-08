@@ -91,6 +91,27 @@
               }
             }
           }
+        },
+        "build": {
+          "type": "object",
+          "description": "Where a Build of this Version writes each output, overriding the output's default path. A path is relative to the model repository and may say {version}; null leaves the output out.",
+          "additionalProperties": false,
+          "properties": {
+            "paths": {
+              "type": "object",
+              "description": "By output id, as the Build lists its outputs.",
+              "propertyNames": {
+                "pattern": "^[a-zA-Z][a-zA-Z0-9]*$"
+              },
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^(?!.*\\.\\.)[^/\\\\][^\\\\]*$"
+              }
+            }
+          }
         }
       }
     },

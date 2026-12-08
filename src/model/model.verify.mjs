@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import Ajv2019 from 'ajv/dist/2019.js';
 import addFormats from 'ajv-formats';
 
+import { makeBuild, plannedOutputs, publicationRefusals } from './build/build.js';
 import { genEdgeRows } from './build/edgeRows.js';
 import { checkModel } from './check.js';
 import { formatSchema } from './format.js';
@@ -42,6 +43,7 @@ import { genOntology, genShapes, openRdf } from './serializations/rdf/index.js';
 import {
     bagsToRoot, draftToLocal, dropMixins, edgesToModel, verbsCamelCase,
 } from './store/migrations.js';
+import { toRecords } from './store/records.js';
 import { termEntry } from './terms.js';
 
 let checked = 0;
@@ -179,6 +181,35 @@ ok('docs: and is a row of the relationships table of the class it reaches, noted
             [{ forward: 'hasAssetStructure', reverse: 'forAsset' }, 'for'],
             [{ forward: 'Asset Structure', reverse: 'for' }, 'for'],
         ]));
+}
+
+{
+    const version = { ...raw.version, frozen: false };
+    const paths = ((kind, at = version) => Object.fromEntries(plannedOutputs(at, kind).map((one) => [one.id, one.path])));
+    ok('build: a test writes under its Version, never where consumers read',
+        paths('test').jsonSchema === `build/${version.id}/json/OMC-JSON-${version.id}.schema.json` && !('publishedSchema' in paths('test')) && !('edgeSource' in paths('test'))
+        && paths('publication').edgeSource === 'build/source/omc-edges.json');
+    const moved = paths('test', { ...version, build: { paths: { jsonSchema: 'out/{version}.json', report: null } } });
+    ok('build: a Version moves an output, or leaves it out, in its own settings', moved.jsonSchema === `out/${version.id}.json` && !('report' in moved));
+    ok('build: publication waits for a frozen Version with no errors and nothing unpublished',
+        publicationRefusals(version, [{ severity: 'error' }, { severity: 'release' }]).length === 3 && !publicationRefusals({ frozen: true }, [{ severity: 'warning' }]).length);
+    const findings = [{ severity: 'error', layer: 'model', where: 'class x', message: 'broken' }];
+    const made = makeBuild({
+        version, records: toRecords(raw), raw, findings, kind: 'test',
+    });
+    const named = ((suffix) => made.files.find((file) => file.name.endsWith(suffix)));
+    ok('build: a test makes every output, a folder output as its files, its report saying why it would not publish',
+        Boolean(named('/version.json') && named('/classes.jsonl') && named('.schema.json') && named('omc-ontology.ttl') && named('omc-edges.json'))
+        && /## Why it would not publish/.test(named('REPORT.md').body) && /class x: broken/.test(named('REPORT.md').body));
+    const tables = JSON.parse(named('docs/tables.json').body);
+    ok('build: the docs tables hold each class\'s two tables and each term\'s name',
+        tables.tables['mlv:c-000034'].properties.caption.startsWith('Attributes for Asset') && tables.terms['mlv:c-000034'] === 'Asset');
+    ok('build: only the outputs asked for', makeBuild({
+        version, records: toRecords(raw), raw, findings: [], kind: 'test', only: ['jsonSchema'],
+    }).files.length === 1);
+    ok('build: a refused publication makes nothing', makeBuild({
+        version, records: toRecords(raw), raw, findings, kind: 'publication',
+    }).files.length === 0);
 }
 
 // ---- the model check passes the slice ----

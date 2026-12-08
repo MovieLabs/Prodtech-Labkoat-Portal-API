@@ -15,6 +15,7 @@ import express from 'express';
 import { formatSchema } from '../model/format.js';
 import { SERIALIZATIONS } from '../model/serializations/index.js';
 import { mongoModelStore } from '../model/store/collections.js';
+import { toZip } from '../vocabulary/generators/zip.js';
 
 import {
     actorOf, authenticated, basedOnOf, writeFailed,
@@ -138,6 +139,44 @@ router.get('/versions/:version/model', authenticated, async (req, res, next) => 
 router.get('/versions/:version/check', authenticated, async (req, res, next) => {
     try {
         res.json(await store.check(req.params.version));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
+/** What a Build of the Version would write and where, and why it could not publish: `?kind=test|publication`. */
+router.get('/versions/:version/build/plan', authenticated, async (req, res, next) => {
+    try {
+        res.json(await store.buildPlan(req.params.version, String(req.query.kind ?? 'test')));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
+/**
+ * A Build of the Version, as a zip to unpack at the root of the model repository: `?kind=test|publication`,
+ * and `&only=<id>,<id>` for some of its outputs. One output with `&file=true` comes as the file itself.
+ * A publication Build that is refused answers 422 with the reasons.
+ */
+router.get('/versions/:version/build', authenticated, async (req, res, next) => {
+    try {
+        const kind = String(req.query.kind ?? 'test');
+        const only = typeof req.query.only === 'string' && req.query.only ? req.query.only.split(',') : null;
+        const { files, refusals } = await store.build(req.params.version, { kind, only });
+        if (kind === 'publication' && refusals.length) {
+            res.status(422).json({ message: 'The Version cannot be built for publication', errors: refusals });
+            return;
+        }
+        if (req.query.file === 'true' && files.length === 1) {
+            const [one] = files;
+            res.set('Content-Disposition', `attachment; filename="${one.name.split('/').pop()}"`);
+            res.type(one.name.split('.').pop());
+            res.send(one.body);
+            return;
+        }
+        res.set('Content-Disposition', `attachment; filename="${req.params.version}-${kind}-build.zip"`);
+        res.type('application/zip');
+        res.send(await toZip(files));
     } catch (err) {
         writeFailed(err, res, next);
     }

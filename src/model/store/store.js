@@ -24,6 +24,9 @@
  */
 
 import { ConflictError, ValidationError } from '../../concurrency.js';
+import {
+    BUILD_KINDS, makeBuild, plannedOutputs, publicationRefusals,
+} from '../build/build.js';
 import { checkModel, checkShape } from '../check.js';
 import { openModel } from '../openModel.js';
 import { serializationNamed } from '../serializations/index.js';
@@ -333,6 +336,38 @@ export function modelStore({
         async check(version) {
             const { raw, missing, problems } = await this.modelJson(version);
             return { findings: [...problems.map((one) => ({ severity: 'error', layer: 'model', ...one })), ...findingsOf(raw)], missing };
+        },
+
+        /**
+         * What a Build of a Version would write and where, and why it could not be built for publication.
+         *
+         * @param {string} version
+         * @param {'test'|'publication'} kind
+         * @returns {Promise<{outputs: Array<object>, refusals: string[]}>}
+         */
+        async buildPlan(version, kind) {
+            if (!BUILD_KINDS.includes(kind)) throw new ValidationError([`${kind} is not a kind of Build`]);
+            const versionRecord = versionOf(await needRecords(version));
+            const { findings } = await this.check(version);
+            const body = { ...versionRecord.body, id: version };
+            return { outputs: plannedOutputs(body, kind), refusals: publicationRefusals(body, findings) };
+        },
+
+        /**
+         * A Build of a Version: its files, each at its path in the model repository.
+         *
+         * @param {string} version
+         * @param {{kind: 'test'|'publication', only?: string[]}} options
+         * @returns {Promise<{files: Array<{name: string, body: string}>, refusals: string[]}>}
+         */
+        async build(version, { kind, only = null }) {
+            if (!BUILD_KINDS.includes(kind)) throw new ValidationError([`${kind} is not a kind of Build`]);
+            const held = await needRecords(version);
+            const { raw } = await this.modelJson(version);
+            const { findings } = await this.check(version);
+            return makeBuild({
+                version: { ...versionOf(held).body, id: version }, records: held, raw, findings, kind, only,
+            });
         },
 
         /** A Version as snapshot files. */
