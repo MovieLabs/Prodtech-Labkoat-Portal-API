@@ -211,12 +211,6 @@ export function openDocs(model) {
         return `Attributes for ${model.label(classId)}${c.is_a && raw.classes[c.is_a] ? ` (subclass of ${model.label(c.is_a)})` : ''}`;
     });
 
-    /** The key under a table to the marks it uses, or empty where it uses none. */
-    const key = ((made) => [
-        made.some((row) => row.kind === 'relationship') && '→ a relationship to an Entity, held by reference',
-        made.some((row) => row.cells[0].endsWith('[…]')) && '[…] more than one may be given',
-    ].filter(Boolean).join('; '));
-
     /**
      * A class's attributes table as markdown, captioned, with its key and its Subclasses.
      *
@@ -236,7 +230,7 @@ export function openDocs(model) {
 
     /**
      * A class's attributes table, for a document's `{{properties=…}}`: its caption, and the table with
-     * its key and its Subclasses beneath it.
+     * its Subclasses beneath it.
      *
      * @param {string} classId
      * @returns {{caption: string, markdown: string}}
@@ -248,7 +242,6 @@ export function openDocs(model) {
             caption: caption(classId),
             markdown: [
                 made.length ? table(['Attribute', 'Type', 'Notes'], made.map((row) => row.cells)) : 'No attributes of its own.',
-                key(made) && `*${key(made)}.*`,
                 subclasses.length && `Subclasses: ${subclasses.map(linked).join(', ')}.`,
             ].filter(Boolean).join('\n\n'),
         };

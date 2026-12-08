@@ -139,8 +139,8 @@ const tableRow = ((text, start) => text.split('\n').find((line) => line.startsWi
 const assetDocs = docsOf('class', 'mlv:c-000034');
 ok('docs: a table is captioned with the class and what it is a Subclass of', assetDocs.startsWith('*Attributes for Asset (subclass of Entity)*'));
 ok('docs: the columns are Attribute, Type and Notes', assetDocs.includes('| **Attribute** | **Type** | **Notes** |'));
-ok('docs: a relationship to an Entity ends in an arrow, the Entity linked in its Type',
-    tableRow(assetDocs, '[Asset Structure](mlv:c-000035) →').includes('[*Asset Structure*](mlv:c-000035)') && assetDocs.includes('*→ a relationship to an Entity'));
+ok('docs: a relationship to an Entity ends in an arrow, the Entity linked in its Type, with no key line the documents do not write',
+    tableRow(assetDocs, '[Asset Structure](mlv:c-000035) →').includes('[*Asset Structure*](mlv:c-000035)') && !assetDocs.includes('a relationship to an Entity, held by reference'));
 const entityDocs = docsOf('class', 'mlv:c-000552');
 ok('docs: an attribute is linked to its term, in italics where it is the concept it holds, a list is marked, and a required one says so',
     tableRow(entityDocs, '[*Identifier*](mlv:c-000020) […]').includes('Required.'));
