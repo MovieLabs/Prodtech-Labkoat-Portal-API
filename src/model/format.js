@@ -23,6 +23,9 @@ const PLACES = {
     value: ['properties', 'vocabularies', 'additionalProperties', 'properties', 'values', 'items'],
 };
 
+/** Where else a kind's blocks go: an imported vocabulary's settings on a value take a value's blocks. */
+const ALSO = { value: [['properties', 'vocabularies', 'additionalProperties', 'properties', 'valueSettings', 'additionalProperties']] };
+
 let assembled = null;
 
 /**
@@ -39,6 +42,9 @@ export function formatSchema() {
             if (place.properties[serialization.name]) throw new Error(`${serialization.name} is already a property of a ${kind} record`);
             place.properties[serialization.name] = block.schema;
             if (block.required) place.required = [...(place.required ?? []), serialization.name];
+            (ALSO[kind] ?? []).forEach((path) => {
+                path.reduce((node, key) => node[key], schema).properties[serialization.name] = block.schema;
+            });
         });
     });
     assembled = schema;

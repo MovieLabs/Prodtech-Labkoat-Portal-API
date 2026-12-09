@@ -24,7 +24,7 @@ import {
 } from '../casing.js';
 
 /** A name that is one code rather than words: no spaces, and not a capitalised word or two run together. */
-const isCode = ((name) => /^\S+$/.test(name) && !/^[A-Z][a-z]+(?:[A-Z][a-z]+)*$/.test(name));
+export const isCode = ((name) => /^\S+$/.test(name) && !/^[A-Z][a-z]+(?:[A-Z][a-z]+)*$/.test(name));
 
 /**
  * @param {object} model - From `openModel`

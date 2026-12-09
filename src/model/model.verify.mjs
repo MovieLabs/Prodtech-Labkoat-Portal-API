@@ -40,10 +40,11 @@ import { parity } from './serializations/json/parity.js';
 import { checkTurtle } from './serializations/rdf/checkTurtle.js';
 import { jsonToRdf } from './serializations/rdf/fromJson.js';
 import { genOntology, genShapes, openRdf } from './serializations/rdf/index.js';
+import { cvImport } from './store/cvImport.js';
 import {
     bagsToRoot, draftToLocal, dropMixins, edgesToModel, verbsCamelCase,
 } from './store/migrations.js';
-import { toRecords } from './store/records.js';
+import { record, toRecords } from './store/records.js';
 import { termEntry } from './terms.js';
 
 let checked = 0;
@@ -221,6 +222,41 @@ ok('docs: and is a row of the relationships table of the class it reaches, noted
         JSON.stringify(withRowListsInStep({ ...body, properties: [] }).json) === JSON.stringify({ typeField: {} }));
     const inStep = { ...body, json: { typeField: {}, inPropertiesObject: ['mlv:c-000001'] } };
     ok('and a class already in step is returned as it was', withRowListsInStep(inStep) === inStep);
+}
+
+{
+    const v = 'vx';
+    const ownRecords = [
+        record(v, 'version', v, { label: 'X', entity: 'mlv:c-000001' }),
+        record(v, 'vocabulary', 'local:mix', { strictness: 'suggested', values: [{ term: 'local:mixFinal', broader: null }, { term: 'mlv:c-0000aa', broader: null, json: { name: 'tv' } }] }),
+        record(v, 'vocabulary', 'mlv:c-0000dd', { strictness: 'closed', values: [{ term: 'local:dupFinal', broader: null }] }),
+        record(v, 'property', 'local:mix', { types: ['string'], vocabulary: 'local:mix' }),
+        record(v, 'property', 'mlv:c-0000dd', { types: ['string'], vocabulary: 'mlv:c-0000dd' }),
+        record(v, 'edge', 'local:e1', { domain: 'mlv:c-000001', range: 'mlv:c-000001', forward: { verb: 'local:has' }, narrow: { range: 'local:mixFinal' } }),
+        record(v, 'term', 'local:mix', { label: 'Mix', definition: '' }),
+        record(v, 'term', 'local:mixFinal', { label: 'finalDeliverable', definition: '' }),
+        record(v, 'term', 'local:dupFinal', { label: 'finalDeliverable', definition: '' }),
+    ];
+    const done = cvImport(ownRecords, {
+        view: 'view:cv',
+        vocabularies: [
+            { model: 'local:mix', head: 'mlv:c-0000bb', values: [{ model: 'local:mixFinal', term: 'mlv:c-0000cc', json: { name: 'finalDeliverable' } }, { model: 'mlv:c-0000aa', term: 'mlv:c-0000aa' }] },
+            { model: 'mlv:c-0000dd', head: 'mlv:c-0000bb', values: [{ model: 'local:dupFinal', term: 'mlv:c-0000cc' }] },
+        ],
+    }, (one) => one);
+    const at = ((kind, key) => done.records.find((one) => one.kind === kind && one.key === key));
+    ok('importing: a vocabulary is kept under its head, its settings and its values\' JSON names, its values gone',
+        JSON.stringify(at('vocabulary', 'mlv:c-0000bb')?.body) === JSON.stringify({ strictness: 'suggested', valueSettings: { 'mlv:c-0000cc': { json: { name: 'finalDeliverable' } }, 'mlv:c-0000aa': { json: { name: 'tv' } } } })
+        && !at('vocabulary', 'local:mix') && !at('vocabulary', 'mlv:c-0000dd'));
+    ok('importing: each property takes its vocabulary\'s head, keeping its own term',
+        at('property', 'local:mix').body.vocabulary === 'mlv:c-0000bb' && at('property', 'mlv:c-0000dd').body.vocabulary === 'mlv:c-0000bb' && Boolean(at('term', 'local:mix')));
+    ok('importing: a local value is the vocabulary\'s term wherever it is named, and its own term goes',
+        at('edge', 'local:e1').body.narrow.range === 'mlv:c-0000cc' && !at('term', 'local:mixFinal') && !at('term', 'local:dupFinal'));
+    ok('importing: the Version imports from the view', at('version', v).body.vocabularyView === 'view:cv');
+    const moved = cvImport(ownRecords, { view: 'view:cv', vocabularies: [{ model: 'local:mix', head: 'mlv:c-0000ee', sameTerm: true, values: [] }] }, (one) => one).records;
+    const movedAt = ((kind, key) => moved.find((one) => one.kind === kind && one.key === key));
+    ok('importing: a head made from the model\'s own term takes its place, the property sharing it moving too',
+        Boolean(movedAt('vocabulary', 'mlv:c-0000ee')) && movedAt('property', 'mlv:c-0000ee')?.body.vocabulary === 'mlv:c-0000ee' && !movedAt('property', 'local:mix') && !movedAt('term', 'local:mix'));
 }
 
 // ---- the model check passes the slice ----

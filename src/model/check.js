@@ -169,6 +169,10 @@ export function checkModel(model) {
     Object.entries(raw.vocabularies).forEach(([id, vocabulary]) => {
         needTerm(id, `vocabulary ${id}`);
         inWords(id, `vocabulary ${id}`);
+        // A Controlled Vocabulary's values are the vocabulary's, through the view the Version imports from.
+        if (!vocabulary.imported && vocabulary.values.length) {
+            add('warning', `vocabulary ${id}`, `${model.label(id)} holds values of its own: its values belong in the vocabulary, arranged under it and placed in the Version's view`);
+        }
         const terms = new Set();
         vocabulary.values.forEach((value) => {
             needTerm(value.term, `vocabulary ${id}`);

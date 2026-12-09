@@ -121,10 +121,10 @@ export function fromRecords(records, vocabTerms, imported = {}) {
     const { viewId, vocabularies: fromView = {}, failed } = imported;
     if (failed) problems.push({ where: 'version', message: `its vocabulary view ${viewId} could not be read: ${failed}` });
     Object.entries(fromView).forEach(([id, values]) => {
-        const { values: own, ...settings } = raw.vocabularies[id] ?? {};
+        const { values: own, valueSettings = {}, ...settings } = raw.vocabularies[id] ?? {};
         if (own) problems.push({ where: `vocabulary ${id}`, message: `holds values of its own, but the view ${viewId} holds it too, and the view's are used: take them out, or take it out of the view` });
         raw.vocabularies[id] = {
-            strictness: 'suggested', ...settings, values, imported: true,
+            strictness: 'suggested', ...settings, values: values.map((value) => ({ ...value, ...valueSettings[value.term] })), imported: true,
         };
     });
     Object.entries(raw.vocabularies).filter(([, one]) => !one.values).forEach(([id, one]) => {

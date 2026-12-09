@@ -331,6 +331,18 @@
               }
             }
           },
+          "valueSettings": {
+            "type": "object",
+            "description": "Each serialization's settings on a value of an imported vocabulary, by the value's term id: what its values would carry, were they its own. Merged onto the view's values when model.json is assembled.",
+            "propertyNames": {
+              "$ref": "#/$defs/termId"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {}
+            }
+          },
           "inSubset": {
             "$ref": "#/$defs/inSubset"
           },
