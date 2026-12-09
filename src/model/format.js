@@ -44,3 +44,32 @@ export function formatSchema() {
     assembled = schema;
     return schema;
 }
+
+/** Each serialization's class-block fields that list the class's own rows, as `[serialization, field]`. */
+let rowFields = null;
+
+/**
+ * A class record with each serialization's lists of its own rows (`#/$defs/classRow`) kept to the
+ * rows it has, a list left empty taken out: a row moved or removed leaves no setting naming it.
+ *
+ * @param {object} body - A class record's body
+ * @returns {object} The body, or a copy where a list changed
+ */
+export function withRowListsInStep(body) {
+    if (!rowFields) {
+        const blocks = formatSchema().properties.classes.additionalProperties.properties;
+        rowFields = Object.entries(blocks).flatMap(([name, block]) => Object.entries(block.properties ?? {})
+            .filter(([, field]) => field.type === 'array' && field.items?.$ref === '#/$defs/classRow')
+            .map(([field]) => [name, field]));
+    }
+    const rows = new Set((body.properties ?? []).map((row) => row.property));
+    let next = body;
+    rowFields.forEach(([name, field]) => {
+        const list = next[name]?.[field];
+        if (!Array.isArray(list) || list.every((id) => rows.has(id))) return;
+        const kept = list.filter((id) => rows.has(id));
+        const { [field]: _gone, ...rest } = next[name];
+        next = { ...next, [name]: kept.length ? { ...rest, [field]: kept } : rest };
+    });
+    return next;
+}

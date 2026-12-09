@@ -19,7 +19,7 @@ import addFormats from 'ajv-formats';
 import { makeBuild, plannedOutputs, publicationRefusals } from './build/build.js';
 import { genEdgeRows } from './build/edgeRows.js';
 import { checkModel } from './check.js';
-import { formatSchema } from './format.js';
+import { formatSchema, withRowListsInStep } from './format.js';
 import { openModel } from './openModel.js';
 import { applyDocs } from './seed/applyDocs.js';
 import { assemble } from './seed/assemble.js';
@@ -210,6 +210,17 @@ ok('docs: and is a row of the relationships table of the class it reaches, noted
     ok('build: a refused publication makes nothing', makeBuild({
         version, records: toRecords(raw), raw, findings, kind: 'publication',
     }).files.length === 0);
+}
+
+{
+    const rowOf = ((property) => ({ property, required: false }));
+    const body = { properties: [rowOf('mlv:c-000001')], json: { typeField: {}, inPropertiesObject: ['mlv:c-000001', 'local:moved'] } };
+    ok('a class\'s lists of its own rows keep only the rows it has: one moved away leaves none naming it',
+        JSON.stringify(withRowListsInStep(body).json.inPropertiesObject) === JSON.stringify(['mlv:c-000001']));
+    ok('and a list left empty is taken out, the rest of the block kept',
+        JSON.stringify(withRowListsInStep({ ...body, properties: [] }).json) === JSON.stringify({ typeField: {} }));
+    const inStep = { ...body, json: { typeField: {}, inPropertiesObject: ['mlv:c-000001'] } };
+    ok('and a class already in step is returned as it was', withRowListsInStep(inStep) === inStep);
 }
 
 // ---- the model check passes the slice ----

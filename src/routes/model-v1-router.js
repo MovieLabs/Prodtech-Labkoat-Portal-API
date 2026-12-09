@@ -116,7 +116,7 @@ router.delete('/versions/:version/records/:kind/:key', authenticated, async (req
     }
 });
 
-/** Replace a local term with a vocabulary term: `{from, to}`. */
+/** Replace a term with another in every record of the Version: `{from, to}`, `to` a vocabulary term or a local term of the Version. */
 router.post('/versions/:version/reidentify', authenticated, async (req, res, next) => {
     try {
         const { from, to } = req.body ?? {};

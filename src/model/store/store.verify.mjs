@@ -241,6 +241,15 @@ ok('reidentifying a local datatype rewrites the property types naming it', Boole
 && !JSON.stringify(afterDatatype).includes(datatypeDraft)
 && Object.values(afterDatatype.properties).some((p) => p.types.includes(`datatype:${datatypeMade}`)));
 
+const wrongId = 'mlv:c-0009fd';
+vocab.set(wrongId, { ...[...vocab.values()][0], _id: wrongId, label: [{ value: 'The Right Name', language: 'en', labelType: 'pref' }] });
+await store.reidentifyTerm(version, madeId, wrongId, 'a');
+const afterSwap = (await store.modelJson(version)).raw;
+ok('a vocabulary term the Version names wrongly is replaced by the one it means, in every record',
+    Boolean(afterSwap.properties[wrongId]) && !JSON.stringify(afterSwap).includes(`"${madeId}"`) && afterSwap.terms[wrongId].label === 'The Right Name');
+await refused('a term the Version does not name is not replaced', store.reidentifyTerm(version, 'mlv:c-0009aa', wrongId, 'a'), ValidationError, /names no term/);
+await refused('nor replaced by a local term it does not hold', store.reidentifyTerm(version, wrongId, 'local:nothingHere', 'a'), ValidationError, /not a local term/);
+
 ok('a local edge is not taken for a term', !termIdsIn({ ...raw, edges: [{ ...raw.edges[0], id: 'local:eNew' }] }).has('local:eNew'));
 
 // ---- Controlled Vocabularies imported from a view ----

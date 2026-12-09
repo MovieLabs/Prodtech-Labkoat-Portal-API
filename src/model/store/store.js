@@ -28,12 +28,13 @@ import {
     BUILD_KINDS, makeBuild, plannedOutputs, publicationRefusals,
 } from '../build/build.js';
 import { checkModel, checkShape } from '../check.js';
+import { withRowListsInStep } from '../format.js';
 import { openModel } from '../openModel.js';
 import { serializationNamed } from '../serializations/index.js';
 import { isLocal } from '../terms.js';
 
 import {
-    KINDS, SECTION, assembleFrom, diffRecords, fromSnapshot, record, recordId, reidentify, toSnapshot,
+    KINDS, SECTION, assembleFrom, diffRecords, fromRecords, fromSnapshot, record, recordId, reidentify, termIdsIn, toSnapshot,
 } from './records.js';
 
 export { ConflictError, ValidationError };
@@ -225,7 +226,7 @@ export function modelStore({
             }
             if (freezing) return freeze(before, current.raw, body, actor, expected);
 
-            const next = stamp(record(version, kind, key, body), actor);
+            const next = stamp(record(version, kind, key, kind === 'class' ? withRowListsInStep(body) : body), actor);
             const verdict = await judge(before, [...before.filter((one) => one._id !== id), next]);
             if (was) {
                 const written = await records().replaceOne({ _id: id, modified: expected }, next);
@@ -265,17 +266,21 @@ export function modelStore({
         },
 
         /**
-         * Replace a local term with a vocabulary term, in every record of a Version.
+         * Replace a term with another in every record of a Version: a local term with the vocabulary
+         * term it becomes, or a term the Version names wrongly with the one it means. A local term's
+         * own record goes once a vocabulary term takes its place.
          *
          * @param {string} version
-         * @param {string} from - A `local:` id
-         * @param {string} to - Its vocabulary term
+         * @param {string} from - A term the Version names
+         * @param {string} to - A vocabulary term, or a local term of the Version
          * @param {string} actor
          * @returns {Promise<{changed: number, introduced: Array<object>, resolved: Array<object>}>}
          */
         async reidentifyTerm(version, from, to, actor) {
-            if (!isLocal(from)) throw new ValidationError([`${from} is not a local term`]);
+            if (from === to) throw new ValidationError([`${from} is already the term`]);
             const before = await needRecords(version);
+            if (!termIdsIn(fromRecords(before, new Map()).raw).has(from)) throw new ValidationError([`Version ${version} names no term ${from}`]);
+            if (isLocal(to) && !before.some((one) => one.kind === 'term' && one.key === to)) throw new ValidationError([`${to} is not a local term of Version ${version}`]);
             if (versionOf(before).body.frozen) throw new ValidationError([`Version ${version} is frozen`]);
             if (!isLocal(to) && !(await vocabTerms([to])).has(to)) throw new ValidationError([`${to} is not in the vocabulary`]);
             const after = reidentify(before, from, to);
