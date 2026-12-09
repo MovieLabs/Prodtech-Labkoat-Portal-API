@@ -17,7 +17,7 @@
  * **apply** says what it would do; with `--write` it does it, in two parts. The vocabulary first:
  * the new terms (proposed), each head's arrangement, and a row in the view for each head not yet in
  * it. Each new term's id is written back into the mapping, so a run stopped part-way is run again
- * without making a term twice. Then the Version: its records as `cvImport` leaves them, checked as
+ * without making a term twice, and a head arranged already is not arranged again. Then the Version: its records as `cvImport` leaves them, checked as
  * the store checks a write and loaded in place of the Version's, as `version-migrate` does; nobody
  * should be saving to the Version while it runs.
  */
@@ -173,7 +173,8 @@ async function apply(store) {
             }
         } else if (entry.arrange === 'fromView') {
             say(`${entry.name}: arrange ${head} from the rows under it in ${mapping.view}`);
-            if (write) {
+            // A head arranged already, by an earlier run, is left as it is: arranging it again would fork it.
+            if (write && !(await read.getTerm(head))?.member?.length) {
                 const view = await read.getView(mapping.view);
                 const row = view.member.find((one) => one.term === head && !one.parent);
                 await write2.arrangeSubtree(mapping.view, row.mid, ACTOR);
