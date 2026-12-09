@@ -41,7 +41,8 @@ export function cvImport(records, mapping, restamp) {
 
     mapping.vocabularies.forEach((entry) => {
         const old = now.find((one) => one.kind === 'vocabulary' && one.key === entry.model);
-        if (!old) return;
+        // A vocabulary holding no values of its own is imported already.
+        if (!old?.body.values) return;
         // What a value carried beyond its term and broader value, and what the mapping adds, by the term it is now.
         const { values = [], valueSettings: had = {}, ...settings } = old.body;
         const kept = { ...had };

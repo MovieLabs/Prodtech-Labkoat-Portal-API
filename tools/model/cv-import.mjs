@@ -3,7 +3,7 @@
  * from a Vocabulary Editor view (`src/model/store/cvImport.js` says what the Version keeps).
  *
  *     node tools/model/cv-import.mjs plan <version> --view <viewId> --out <mapping.json>
- *     node tools/model/cv-import.mjs apply <version> --mapping <mapping.json> [--write]
+ *     node tools/model/cv-import.mjs apply <version> --mapping <mapping.json> [--only <model id>,…] [--write]
  *
  * **plan** reads the Version and the vocabulary and writes a mapping to settle before anything is
  * written: for each vocabulary the Version holds values for, the head the view places for it, the
@@ -17,7 +17,9 @@
  * **apply** says what it would do; with `--write` it does it, in two parts. The vocabulary first:
  * the new terms (proposed), each head's arrangement, and a row in the view for each head not yet in
  * it. Each new term's id is written back into the mapping, so a run stopped part-way is run again
- * without making a term twice, and a head arranged already is not arranged again. Then the Version: its records as `cvImport` leaves them, checked as
+ * without making a term twice, and a head arranged already is not arranged again. `--only` limits a
+ * run to some of the mapping's vocabularies, by the model's id for each: rerun for one, it rewrites
+ * that one's arrangement and leaves every other as the Vocabulary Editor has it now. Then the Version: its records as `cvImport` leaves them, checked as
  * the store checks a write and loaded in place of the Version's, as `version-migrate` does; nobody
  * should be saving to the Version while it runs.
  */
@@ -131,12 +133,14 @@ async function plan(store) {
 async function apply(store) {
     const mappingFile = option('--mapping');
     const mapping = JSON.parse(readFileSync(mappingFile, 'utf8'));
+    const only = option('--only')?.split(',') ?? null;
+    const chosen = ((entry) => !only || only.includes(entry.model));
     const write2 = await import('../../src/vocabulary/store/write.js');
     const say = ((line) => console.log(`${write ? '' : '(dry run) '}${line}`));
 
     // ---- the vocabulary: new terms ----
     const making = new Map();
-    mapping.vocabularies.forEach((entry) => {
+    mapping.vocabularies.filter(chosen).forEach((entry) => {
         [{ holder: entry, field: 'head' }, ...entry.values.map((value) => ({ holder: value, field: 'term' }))].forEach(({ holder, field }) => {
             if (isNew(holder[field])) making.set(`${holder[field].new.label}|${entry.model}`, { holder, field });
         });
@@ -159,7 +163,7 @@ async function apply(store) {
     const idOf = ((term) => (isNew(term) ? `(new) ${term.new.label}` : term));
 
     // ---- the vocabulary: arrangements ----
-    for (const entry of mapping.vocabularies) {
+    for (const entry of mapping.vocabularies.filter(chosen)) {
         const head = idOf(entry.head);
         const values = entry.values.map((value) => idOf(value.term));
         if (entry.arrange === 'set') {
@@ -167,7 +171,14 @@ async function apply(store) {
             if (write) {
                 const term = await read.getTerm(head);
                 const mids = new Map(values.map((id, at) => [id, `m${at + 1}`]));
-                const member = entry.values.map((value, at) => ({ mid: `m${at + 1}`, term: values[at], parent: value.broader ? mids.get(idOf(entry.values.find((one) => one.model === value.broader)?.term)) ?? null : null }));
+                // A value is itself alone: one carrying an arrangement of its own does not bring it here.
+                const arranged = new Set([...(await read.getTerms(values)).values()].filter((one) => one.member?.length).map((one) => one._id));
+                const member = entry.values.map((value, at) => ({
+                    mid: `m${at + 1}`,
+                    term: values[at],
+                    parent: value.broader ? mids.get(idOf(entry.values.find((one) => one.model === value.broader)?.term)) ?? null : null,
+                    ...(arranged.has(values[at]) ? { arrangement: 'none' } : {}),
+                }));
                 const { _id: _id, ...body } = term;
                 await write2.replaceTerm(head, { ...body, member }, ACTOR, term.modified);
             }
@@ -192,7 +203,7 @@ async function apply(store) {
     }
 
     // ---- the vocabulary: the view's rows ----
-    const placing = mapping.vocabularies.filter((entry) => !entry.inView && entry.arrange !== 'none');
+    const placing = mapping.vocabularies.filter(chosen).filter((entry) => !entry.inView && entry.arrange !== 'none');
     const heads = [...new Set(placing.map((entry) => idOf(entry.head)))];
     say(`place ${heads.length} heads in ${mapping.view}: ${placing.map((entry) => entry.name).join(', ')}`);
     if (write && heads.length) {
@@ -211,7 +222,7 @@ async function apply(store) {
     // ---- the Version ----
     const settled = {
         view: mapping.view,
-        vocabularies: mapping.vocabularies.map((entry) => ({
+        vocabularies: mapping.vocabularies.filter(chosen).map((entry) => ({
             model: entry.model, head: idOf(entry.head), ...(entry.sameTerm ? { sameTerm: true } : {}), values: entry.values.map((value) => ({ model: value.model, term: idOf(value.term), ...(value.json ? { json: value.json } : {}) })),
         })),
     };
@@ -219,6 +230,10 @@ async function apply(store) {
     const done = cvImport(fromSnapshot(await store.snapshot(versionId)), settled, restamp);
     const byField = done.changed.flatMap((one) => one.fields).reduce((counts, field) => ({ ...counts, [field]: (counts[field] ?? 0) + 1 }), {});
     say(`Version ${versionId}: ${done.changed.length} records changed (${Object.entries(byField).map(([field, count]) => `${field} on ${count}`).join(', ')}), importing from ${mapping.view}`);
+    if (!done.changed.length) {
+        say(`nothing to change in ${versionId}`);
+        return;
+    }
     if (!write) {
         say('the Version is checked and written with --write, once the vocabulary holds the new terms');
         return;
