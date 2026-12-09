@@ -149,6 +149,16 @@ the Version's records.
   the Mixin fields off, `bags-to-root` moves each unplaced v3.0 key from the first-level Subclasses
   onto its root once. A migration refuses or leaves what it cannot change without losing something.
   Reloading a Version from a fresh seed would replace everything else in it as well.
+- **Freezing is final** (ADR-0006): a frozen Version refuses every write, its own record included, and
+  is corrected by a **Patch**, a fork of it, which keeps the frozen copies of its terms. `termDrift`
+  lists the terms the vocabulary now words otherwise, held and new; `takeTerms` takes the chosen ones
+  into the copies, which stay copies.
+- **A fork keeps its base** (`model_bases`, and `base/` in its snapshot): its parent's records when
+  it was made. `mergePlan` compares fork, parent and base record by record (ADR-0007): changed in the
+  fork only is taken, in the parent only is kept, in both is a conflict, one side chosen whole.
+  `merge` writes it all at once and reports, then brings the fork level with its parent, its base
+  the merged parent, so a later merge compares only what follows. A frozen parent, or a fork with no
+  base (one made before bases were kept), is refused: fork again to merge.
 - **A Build writes a Version's outputs as a zip laid out like the model repo** (`build/build.js`,
   `GET /versions/:v/build?kind=test|publication`): the records as snapshot files, model.json, the
   JSON Schema, subclass table and generalConfig, the ontology and shapes, the edge document, the
