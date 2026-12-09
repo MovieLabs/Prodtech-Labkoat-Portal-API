@@ -5,7 +5,8 @@
  *     node tools/model/version-fork.mjs <from> <to> [--label <label>] [--replace] [--write]
  *
  * Reads the database and says what it would do; only with `--write` does it write. A Version that
- * exists under the new id is replaced only with `--replace`, its records deleted first. Run from the
+ * exists under the new id is replaced only with `--replace`, its records and base deleted first. The
+ * fork keeps its base, the records it was copied from, to merge back against. Run from the
  * Labkoat-API root.
  */
 
@@ -35,7 +36,7 @@ try {
         console.log(`dry run: add --write to ${exists ? 'replace' : 'make'} ${to} as a fork of ${from}`);
     } else {
         await createModelIndexes();
-        if (exists) await modelRecords().deleteMany({ version: to });
+        if (exists) await mongoModelStore().deleteVersion(to);
         const made = await mongoModelStore().createVersion({ id: to, label: label ?? `${to} (fork of ${from})`, forkedFrom: from }, 'version-fork');
         console.log(`wrote ${to}: ${made.copied} records copied from ${from}${exists ? ', replacing the Version' : ''}`);
     }

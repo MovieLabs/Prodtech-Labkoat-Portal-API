@@ -182,6 +182,42 @@ router.get('/versions/:version/build', authenticated, async (req, res, next) => 
     }
 });
 
+/** The terms a Version holds copies of that the vocabulary now words otherwise: `[{id, held, vocabulary}]`. */
+router.get('/versions/:version/terms/drift', authenticated, async (req, res, next) => {
+    try {
+        res.json(await store.termDrift(req.params.version));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
+/** Take the vocabulary's wording of some terms into the Version's copies: `{ids}`. */
+router.post('/versions/:version/terms/take', authenticated, async (req, res, next) => {
+    try {
+        res.json(await store.takeTerms(req.params.version, Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [], await actorOf(req)));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
+/** What merging the fork into its parent would do: `{fork, into, taken, kept, conflicts}`. */
+router.get('/versions/:version/merge', authenticated, async (req, res, next) => {
+    try {
+        res.json(await store.mergePlan(req.params.version));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
+/** Merge the fork into its parent: `{choices: {'kind|key': 'fork'|'parent'}}`, one for each conflict. */
+router.post('/versions/:version/merge', authenticated, async (req, res, next) => {
+    try {
+        res.json(await store.merge(req.params.version, req.body?.choices ?? {}, await actorOf(req)));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
 /** The Version as snapshot files: `{files: {name: contents}}`, for the Portal to write into the repo. */
 router.get('/versions/:version/snapshot', authenticated, async (req, res, next) => {
     try {

@@ -7,13 +7,16 @@
  *
  * `from-model` writes the files only, and checks that the records give back the same model.json.
  * `from-db` writes the Version's records as the store holds them, into the model repo's
- * `snapshot/meta-model/<version>/`; it reads the database and writes nothing to it.
+ * `snapshot/meta-model/<version>/`, and a fork's base into its `base/`; it reads the database and
+ * writes nothing to it. `load` loads a `base/` with the Version.
  * `load` reads the database and says what it would do; only with `--write` does it write the Version
  * into `model_records`. A Version that exists is overwritten only with `--replace`.
  */
 
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+    existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
 
 import { checkModel } from '../../src/model/check.js';
 import { openModel } from '../../src/model/openModel.js';
@@ -21,6 +24,7 @@ import { createModelIndexes, modelRecords, mongoModelStore } from '../../src/mod
 import {
     SNAPSHOT_FILES, assembleFrom, canonical, fromRecords, fromSnapshot, recordId, toRecords, toSnapshot,
 } from '../../src/model/store/records.js';
+import { BASE_FOLDER } from '../../src/model/store/store.js';
 import { vocabTermOf } from '../../src/model/terms.js';
 
 const [command, ...rest] = process.argv.slice(2);
@@ -48,15 +52,23 @@ if (command === 'from-model' && first && second) {
     try {
         const records = await modelRecords().find({ version: first }).toArray();
         if (!records.some((one) => one.kind === 'version')) throw new Error(`No Version ${first} in model_records`);
-        mkdirSync(second, { recursive: true });
-        Object.entries(toSnapshot(records)).forEach(([name, text]) => writeFileSync(join(second, name), text));
-        console.log(`wrote ${second}: ${tally(records)}`);
+        // The store's snapshot, so a fork's base comes with it, in base/.
+        const files = await mongoModelStore().snapshot(first);
+        Object.entries(files).forEach(([name, text]) => {
+            mkdirSync(dirname(join(second, name)), { recursive: true });
+            writeFileSync(join(second, name), text);
+        });
+        console.log(`wrote ${second}: ${tally(records)}${Object.keys(files).some((name) => name.startsWith(BASE_FOLDER)) ? ', and its base' : ''}`);
     } finally {
         await closeDatabase();
     }
 } else if (command === 'load' && first) {
     const names = new Set(Object.values(SNAPSHOT_FILES));
-    const files = Object.fromEntries(readdirSync(first).filter((name) => names.has(name)).map((name) => [name, readFileSync(join(first, name), 'utf8')]));
+    const baseDir = join(first, BASE_FOLDER);
+    const files = {
+        ...Object.fromEntries(readdirSync(first).filter((name) => names.has(name)).map((name) => [name, readFileSync(join(first, name), 'utf8')])),
+        ...(existsSync(baseDir) ? Object.fromEntries(readdirSync(baseDir).filter((name) => names.has(name)).map((name) => [`${BASE_FOLDER}${name}`, readFileSync(join(baseDir, name), 'utf8')])) : {}),
+    };
     const records = fromSnapshot(files);
     const version = records[0].version;
 
