@@ -43,7 +43,7 @@ import { genOntology, genShapes, openRdf } from './serializations/rdf/index.js';
 import { cvImport } from './store/cvImport.js';
 import { mergeTerms } from './store/mergeTerms.js';
 import {
-    bagsToRoot, draftToLocal, dropClosed, dropMixins, edgesToModel, rowsHoldTypes, verbsCamelCase,
+    bagsToRoot, draftToLocal, dropClosed, dropMixins, edgesToModel, rowsHoldTypes, typeAlwaysRequired, verbsCamelCase,
 } from './store/migrations.js';
 import { record, toRecords } from './store/records.js';
 import { termEntry } from './terms.js';
@@ -110,17 +110,21 @@ const isNamed = structuredClone(raw);
 isNamed.terms['mlv:c-0003AC'].label = 'Is Scoped';
 ok('RDF: a property already named Is keeps it', openRdf(openModel(isNamed)).propertyName('mlv:c-0003AC') === 'isScoped');
 const short = structuredClone(raw);
-short.classes['mlv:c-000035'].json.typeField.shortSegments = true;
 delete short.classes['mlv:c-000043'].json;
-ok('JSON: short segments leave out the words of the classes above, below the root',
-    openJson(openModel(short)).typeValue('mlv:c-000043') === 'digital.audio' && json.derivedClassName('mlv:c-000043') === 'digitalAudio');
+const full = structuredClone(short);
+full.classes['mlv:c-000035'].json.typeField.shortSegments = false;
+ok('JSON: a segment leaves out the words of the classes above, below the root, unless short segments are off',
+    openJson(openModel(short)).typeValue('mlv:c-000043') === 'digital.audio' && openJson(openModel(short)).derivedClassName('mlv:c-000043') === 'audio'
+    && openJson(openModel(full)).derivedClassName('mlv:c-000043') === 'digitalAudio');
 {
     const byLabel = structuredClone(raw);
     byLabel.version.json.labelSubtypes = true;
-    byLabel.classes['mlv:c-000043'].json = { name: 'sound' };
+    delete byLabel.classes['mlv:c-000043'].json;
     const labelled = openJson(openModel(byLabel));
-    ok('JSON: subtypes by label are each class\'s name in camelCase, no override applying; the root keeps its own',
+    ok('JSON: subtypes by label are each class\'s name in camelCase; the root keeps its own',
         labelled.typeValue('mlv:c-000043') === 'digitalAudio' && labelled.typeValue('mlv:c-000035') === 'assetStructure');
+    byLabel.classes['mlv:c-000043'].json = { name: 'sound' };
+    ok('JSON: by label, a subtype\'s name override is its whole value', openJson(openModel(byLabel)).typeValue('mlv:c-000043') === 'sound');
     byLabel.classes['mlv:c-000043'].abstract = true;
     ok('JSON: an abstract class is no Type value', !openJson(openModel(byLabel)).typeValues('mlv:c-000035').includes('digitalAudio'));
 }
@@ -346,8 +350,11 @@ refuses('a class that is its own parent', (m) => {
 refuses('Subclasses JSON has no Type to choose among', (m) => {
     delete m.classes['mlv:c-000035'].json;
 }, /nothing in JSON says which/, 'json');
+refuses('a name override on an Entity, whose name is its entityType', (m) => {
+    m.classes['mlv:c-000034'].json = { ...m.classes['mlv:c-000034'].json, name: 'Thing' };
+}, /on an Entity/, 'json');
 refuses('a Type field under another', (m) => {
-    m.classes['mlv:c-000481'].json.typeField = { required: false };
+    m.classes['mlv:c-000481'].json.typeField = {};
 }, /has one already/, 'json');
 refuses('two Subclasses given one Type value', (m) => {
     m.classes['mlv:c-00003D'].json.name = 'audio';
@@ -553,6 +560,30 @@ ok('seed: a header colour is the swatch whose light fill it is, and another colo
         !('closed' in dropped.records[1].body) && dropped.records[1].modified === 'now' && dropped.records[2] === stored[2] && dropped.changed.length === 1);
 }
 {
+    const typed = ((key, body) => ({ kind: 'class', key, body: { is_a: null, properties: [], ...body } }));
+    const stored = [
+        typed('a', { json: { typeField: { required: false, shortSegments: false } } }),
+        typed('b', { abstract: true, json: { typeField: { required: true } } }),
+        typed('c', {}),
+    ];
+    const moved = typeAlwaysRequired(stored, (one) => ({ ...one, modified: 'now' }));
+    ok('migration: required comes off each Type field, the rest of it kept',
+        JSON.stringify(moved.records[0].body.json.typeField) === '{"shortSegments":false}'
+        && JSON.stringify(moved.records[1].body.json.typeField) === '{}' && moved.records[2] === stored[2]);
+}
+{
+    const abstractRoot = structuredClone(raw);
+    abstractRoot.classes['mlv:c-000035'].abstract = true;
+    const structureType = genJsonSchema(openModel(abstractRoot)).$defs.Asset.properties.AssetStructure;
+    ok('JSON: an abstract Type root is still written, and is no value of its Type',
+        Boolean(structureType) && !structureType.properties.assetStructureType['x-controlledSubtypes'].includes('assetStructure'));
+    ok('JSON: a Type is always required, and never null',
+        genJsonSchema(model).$defs.Asset.properties.AssetStructure.required.includes('assetStructureType')
+        && genJsonSchema(model).$defs.Asset.properties.AssetStructure.properties.assetStructureType.type === 'string');
+    ok('JSON view: an Entity offers no name override, and no class offers short segments',
+        jsonOf('class', 'mlv:c-000034').hidden.join() === 'name,typeField.shortSegments' && jsonOf('class', 'mlv:c-000043').hidden.join() === 'typeField.shortSegments');
+}
+{
     const stored = [
         { kind: 'version', key: 'x', body: {} },
         { kind: 'class', key: 'a', body: { is_a: null, properties: [{ property: 'p', required: false, note: 'n' }] } },
@@ -632,7 +663,7 @@ refuses('a row in the properties object the class does not have', (m) => {
     const row = ((property, more = {}) => ({ property, required: false, ...more }));
     const at = ((key, body) => ({ kind: 'class', key, body }));
     const stored = [
-        at('root', { is_a: null, properties: [], json: { typeField: { required: false } } }),
+        at('root', { is_a: null, properties: [], json: { typeField: {} } }),
         at('one', { is_a: 'root', properties: [row('p'), row('q'), row('r')] }),
         at('two', { is_a: 'root', properties: [row('p'), row('q', { required: true })] }),
     ];

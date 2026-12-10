@@ -55,19 +55,17 @@ export const blocks = {
             // Only a class with a Type field has a properties object; an editor offers the field once it has one.
             dependentRequired: { inPropertiesObject: ['typeField'] },
             properties: {
-                name: { ...NAME, title: 'Name override', description: 'Overrides the class\'s JSON name: its definition\'s name, or, for a class a Type chooses, its segment of the Type value. Listed by the JSON check.' },
+                name: { ...NAME, title: 'Name override', description: 'Overrides the class\'s JSON name: a Property class\'s definition name, or, for a class a Type chooses, its Type value (its segment of it, with dotted values). An Entity\'s name is its entityType and is not overridden. Listed by the JSON check.' },
                 typeField: {
                     title: 'Subclasses by Type',
-                    description: 'JSON chooses among this class and its Subclasses with a `<name>Type` value, their own properties in an open `<name>Properties`.',
+                    description: 'JSON chooses among this class and its Subclasses with a `<name>Type` value, their own properties in an open `<name>Properties`. A document always gives the Type, so Subclasses added later break none.',
                     type: 'object',
-                    required: ['required'],
                     additionalProperties: false,
                     properties: {
-                        required: { type: 'boolean', title: 'Required', description: 'A document must say which kind it is.' },
                         shortSegments: {
                             type: 'boolean',
                             title: 'Short segments',
-                            description: 'Each Subclass\'s segment leaves out the words of the classes above it: Digital Image under Digital Object is image.',
+                            description: 'With dotted values, each Subclass\'s segment leaves out the words of the classes above it (Digital Image under Digital Object is image); false keeps them. Absent is true.',
                         },
                     },
                 },

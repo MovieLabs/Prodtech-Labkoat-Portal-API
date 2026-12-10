@@ -330,9 +330,7 @@
       "is_a": null,
       "properties": [],
       "json": {
-        "typeField": {
-          "required": false
-        }
+        "typeField": {}
       }
     },
     "mlv:c-000448": {
@@ -369,9 +367,7 @@
         }
       ],
       "json": {
-        "typeField": {
-          "required": false
-        }
+        "typeField": {}
       }
     },
     "mlv:c-000481": {

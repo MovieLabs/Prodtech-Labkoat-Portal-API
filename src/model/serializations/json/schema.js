@@ -178,9 +178,8 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
         };
     }
 
-    /** A Type root's `<name>Type` and `<name>Properties`, with whether the Type is required. */
+    /** A Type root's `<name>Type`, always required, and its `<name>Properties`. */
     const typeFields = ((rootId) => {
-        const { required } = model.cls(rootId).json.typeField;
         const type = {
             'title': `${model.label(rootId)} Type`,
             'description': `Which kind of ${model.label(rootId)} this is.`,
@@ -190,9 +189,8 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
         // Inside the open object every property is optional: which ones apply depends on the Subclass.
         const { properties } = rowsToProperties(json.bagRows(rootId).map((row) => ({ ...row, required: false })));
         return {
-            required,
             fields: {
-                [json.typeKey(rootId)]: required ? type : nullable(type),
+                [json.typeKey(rootId)]: type,
                 [json.bagKey(rootId)]: {
                     type: ['object', 'null'],
                     title: `${model.label(rootId)} Properties`,
@@ -235,7 +233,7 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
         if (json.typeRoot(classId) === classId) {
             const typed = typeFields(classId);
             Object.assign(properties, typed.fields);
-            if (typed.required) required.push(json.typeKey(classId));
+            required.push(json.typeKey(classId));
         }
         const entity = model.isEntity(classId);
         const def = {

@@ -10,10 +10,11 @@
  *   with `<name>Type`; its Subclasses' own properties go in an open `<name>Properties`, and so do
  *   the root's own rows its block lists in `inPropertiesObject` (`topRows`, `bagRows`). A value is
  *   the class's segment (its model name in camelCase), joined with its parents' below the root:
- *   `digital.visual.image`. The root's own value is its name in camelCase. A Type field with short
- *   segments leaves out of each segment the words of the classes above it, below the root: Digital
- *   Image under Digital Object is `image`. A Version writing subtypes by label gives each class its
- *   model name in camelCase alone: `digitalImage`. Only a class not abstract is a value.
+ *   `digital.visual.image`. The root's own value is its name in camelCase. Each segment leaves out
+ *   the words of the classes above it, below the root (Digital Image under Digital Object is
+ *   `image`), unless the Type field turns short segments off. A Version writing subtypes by label
+ *   gives each class its model name in camelCase alone, `digitalImage`, or its name override. Only a
+ *   class not abstract is a value, and a document always gives the Type.
  * - **Values.** A value is written as its model name in camelCase, or as written where the name is a
  *   single code rather than words (`ADR`, `he/him`), joined to its broader values with dots.
  *
@@ -45,7 +46,7 @@ export function openJson(model) {
     const segment = ((classId) => {
         const root = typeRoot(classId);
         const own = words(model.label(classId));
-        if (!classBlock(root).typeField.shortSegments) return camel(model.label(classId));
+        if (classBlock(root).typeField.shortSegments === false) return camel(model.label(classId));
         const above = model.ancestors(classId);
         const theirs = new Set(above.slice(0, above.indexOf(root)).flatMap((id) => words(model.label(id)).map((word) => word.toLowerCase())));
         const kept = own.filter((word) => !theirs.has(word.toLowerCase()));
@@ -72,7 +73,7 @@ export function openJson(model) {
     const typeValue = ((classId) => {
         const root = typeRoot(classId);
         if (!root || root === classId) return lowerFirst(className(classId));
-        if (raw.version.json?.labelSubtypes) return camel(model.label(classId));
+        if (raw.version.json?.labelSubtypes) return classBlock(classId).name ?? camel(model.label(classId));
         const below = [classId, ...model.ancestors(classId)];
         return below.slice(0, below.indexOf(root)).reverse().map(className).join('.');
     });
@@ -114,8 +115,8 @@ export function openJson(model) {
         return name;
     });
 
-    /** Classes a JSON document holds as objects of their own: Entities no Type chooses. */
-    const jsonEntities = (() => Object.keys(raw.classes).filter((id) => model.isEntity(id) && !model.cls(id).abstract && !isTyped(id)));
+    /** Classes a JSON document holds as objects of their own: Entities no Type chooses, and not abstract unless a Type root, whose definition holds its Subclasses. */
+    const jsonEntities = (() => Object.keys(raw.classes).filter((id) => model.isEntity(id) && (!model.cls(id).abstract || typeRoot(id) === id) && !isTyped(id)));
     const jsonPropertyClasses = (() => Object.keys(raw.classes).filter((id) => model.kindOf(id) === 'propertyClass' && !isTyped(id)));
     /** The class JSON writes an Entity as: itself, or the nearest class above it that a document holds. */
     const jsonEntityOf = ((classId) => [classId, ...model.ancestors(classId)].find((id) => jsonEntities().includes(id)) ?? null);

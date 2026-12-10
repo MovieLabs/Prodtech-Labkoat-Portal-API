@@ -72,13 +72,13 @@ export function jsonView(model, kind, key) {
         if (json.isTyped(key)) {
             // A class a Type chooses has no definition of its own: it is its root's, with a subtype value.
             const entity = json.jsonEntityOf(key);
-            facts.push(entity ? { label: 'entityType', value: json.className(entity) } : { label: 'Definition', value: json.className(root) });
+            facts.push(entity ? { label: 'entityType', value: json.className(entity) } : { label: 'Name', value: json.className(root) });
             facts.push({ label: json.typeKey(root), value: json.typeValue(key) });
             snippet = text(genJsonSchema(model, { subtype: key }));
         } else {
             // An Entity is named by its entityType; any other class by the definition it is written as.
-            if (model.isEntity(key) && !model.cls(key).abstract) facts.push({ label: 'entityType', value: json.className(key) });
-            else facts.push({ label: 'Definition', value: json.className(key) });
+            if (json.jsonEntities().includes(key)) facts.push({ label: 'entityType', value: json.className(key) });
+            else facts.push({ label: 'Name', value: json.className(key) });
             if (root === key) {
                 facts.push({ label: json.typeKey(key), value: json.typeValues(key).join(', ') });
                 facts.push({ label: 'Properties object', value: json.bagKey(key) });
@@ -89,8 +89,10 @@ export function jsonView(model, kind, key) {
         }
         // Each row path in the block, as JSON writes it: the merge key's parts as dotted keys.
         const paths = (model.cls(key).json?.mergeKey ?? []).map((path) => ({ path, text: json.keysAlong(key, path).join('.') }));
+        // An Entity's name is its entityType, so it has no override; short segments are kept for dotted values but not offered.
+        const hidden = [...(model.isEntity(key) && !json.isTyped(key) ? ['name'] : []), 'typeField.shortSegments'];
         return {
-            facts, derived: { name: json.derivedClassName(key) }, paths, snippet,
+            facts, derived: { name: json.derivedClassName(key) }, hidden, paths, snippet,
         };
     }
 

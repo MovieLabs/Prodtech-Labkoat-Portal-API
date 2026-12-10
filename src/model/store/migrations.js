@@ -63,6 +63,24 @@ export function dropClosed(records, restamp) {
 }
 
 /**
+ * Take `required` off every class's Type field, now every Type is required.
+ *
+ * @param {Array<object>} records
+ * @param {function(object): object} restamp
+ * @returns {Migrated}
+ */
+export function typeAlwaysRequired(records, restamp) {
+    const changed = [];
+    const after = records.map((one) => {
+        if (one.kind !== 'class' || !one.body.json?.typeField || !('required' in one.body.json.typeField)) return one;
+        const { required: _required, ...typeField } = one.body.json.typeField;
+        changed.push({ kind: one.kind, key: one.key, fields: ['json'] });
+        return restamp({ ...one, body: { ...one.body, json: { ...one.body.json, typeField } } });
+    });
+    return { records: after, changed };
+}
+
+/**
  * Put what a property holds on each class row using it, now a row says what it holds and its term
  * only names it (ADR-0010): each property record's types and vocabulary are copied onto every row
  * of it, and taken off the record. A property record left saying nothing is dropped. A row naming
@@ -259,4 +277,5 @@ export const MIGRATIONS = {
     'verbs-camel-case': { seed: false, run: ((records, { restamp }) => verbsCamelCase(records, restamp)) },
     'drop-closed': { seed: false, run: ((records, { restamp }) => dropClosed(records, restamp)) },
     'rows-hold-types': { seed: false, run: ((records, { restamp }) => rowsHoldTypes(records, restamp)) },
+    'type-always-required': { seed: false, run: ((records, { restamp }) => typeAlwaysRequired(records, restamp)) },
 };

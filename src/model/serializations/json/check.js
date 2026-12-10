@@ -32,7 +32,8 @@ export function checkJson(model) {
     }
 
     Object.entries(raw.classes).forEach(([id, c]) => {
-        if (c.json?.name) add('warning', `class ${id}`, `name override: JSON ${json.isTyped(id) ? 'Type segment' : 'name'} ${c.json.name}`);
+        if (c.json?.name && model.isEntity(id) && !json.isTyped(id)) add('error', `class ${id}`, `name override ${c.json.name} on an Entity, whose name is its entityType`);
+        else if (c.json?.name) add('warning', `class ${id}`, `name override: JSON ${json.isTyped(id) ? 'Type value' : 'name'} ${c.json.name}`);
         if (c.json?.typeField && c.is_a && json.typeRoot(c.is_a)) {
             add('error', `class ${id}`, `has a Type field under ${model.label(json.typeRoot(c.is_a))}, which has one already`);
         }

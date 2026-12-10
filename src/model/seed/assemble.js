@@ -133,7 +133,7 @@ export function assemble(read, matched, version, rootEntityId) {
         };
         wanted.classes.set(id, cls.name);
         const root = roots.get(cls.name);
-        if (root) classes[id].json = { typeField: { required: root.selector.min > 0 } };
+        if (root) classes[id].json = { typeField: {} };
     });
 
     // ---- properties ----
@@ -373,15 +373,15 @@ export function assemble(read, matched, version, rootEntityId) {
     const override = ((record, name) => {
         record.json = { ...(record.json ?? {}), name };
     });
-    // A Type field takes short segments where they leave fewer of its Subclasses needing an override.
+    // A Type field keeps full segments where they leave fewer of its Subclasses needing an override than short ones.
     const model = openModel(raw);
     json.typeRoots().forEach((rootId) => {
         const misses = (() => model.descendants(rootId).filter((id) => wanted.classes.get(id) !== json.className(id)).length);
-        const full = misses();
-        classes[rootId].json.typeField.shortSegments = true;
         const short = misses();
-        if (short < full) {
-            decide('name', json.typeKey(rootId), `short segments leave ${short} of its Subclasses needing an override, where full ones leave ${full}`);
+        classes[rootId].json.typeField.shortSegments = false;
+        const full = misses();
+        if (full < short) {
+            decide('name', json.typeKey(rootId), `full segments leave ${full} of its Subclasses needing an override, where short ones leave ${short}`);
         } else {
             delete classes[rootId].json.typeField.shortSegments;
         }
