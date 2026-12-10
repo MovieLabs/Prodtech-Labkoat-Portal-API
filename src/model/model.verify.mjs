@@ -41,6 +41,7 @@ import { checkTurtle } from './serializations/rdf/checkTurtle.js';
 import { jsonToRdf } from './serializations/rdf/fromJson.js';
 import { genOntology, genShapes, openRdf } from './serializations/rdf/index.js';
 import { cvImport } from './store/cvImport.js';
+import { mergeTerms } from './store/mergeTerms.js';
 import {
     bagsToRoot, draftToLocal, dropClosed, dropMixins, edgesToModel, rowsHoldTypes, verbsCamelCase,
 } from './store/migrations.js';
@@ -655,6 +656,40 @@ refuses('a row in the properties object the class does not have', (m) => {
         found('property', 'mlv:c-000001').body.note === 'draft: not an id' && !('status' in found('term', 'local:frameRate').body));
     ok('migration: a record with nothing to change is left as it was, and a rerun changes nothing',
         found('version', 'v') === stored[3] && migrated.changed.length === 3 && !draftToLocal(migrated.records, (one) => one).changed.length);
+}
+{
+    const at = ((kind, key, body) => ({ _id: `v|${kind}|${key}`, version: 'v', kind, key, body }));
+    const group = ((member) => ({ properties: [{ property: member, types: [`class:${member}Held`], required: false }] }));
+    const stored = [
+        at('term', 'local:m1', { label: 'Asset Group Members', definition: 'The Assets.' }),
+        at('term', 'local:m2', { label: 'Task Group Member', definition: 'The Tasks.' }),
+        at('class', 'a', group('local:m1')),
+        at('class', 't', group('local:m2')),
+        at('property', 'local:m1', { json: { name: 'Member' } }),
+        at('property', 'local:m2', { json: { name: 'Member' } }),
+        at('edge', 'e', { domain: 't', forward: { path: ['local:m2'] } }),
+    ];
+    const restamp = ((one) => ({ ...one, modified: 'now' }));
+    const done = mergeTerms(stored, 'local:m1', ['local:m2'], restamp, { label: 'Members', definition: 'Holds the members of the group.' });
+    const found = ((kind, key) => done.records.find((one) => one.kind === kind && one.key === key));
+    ok('term merge: rows and edge paths name the term kept, each row keeping what it holds',
+        found('class', 't').body.properties[0].property === 'local:m1' && found('class', 't').body.properties[0].types[0] === 'class:local:m2Held'
+        && found('edge', 'e').body.forward.path[0] === 'local:m1');
+    ok('term merge: the merged term and property records go, and the kept term takes the wording',
+        !found('term', 'local:m2') && !found('property', 'local:m2') && found('property', 'local:m1')
+        && found('term', 'local:m1').body.label === 'Members');
+    const refused = ((records, pattern) => {
+        try {
+            mergeTerms(records, 'local:m1', ['local:m2'], restamp);
+            return false;
+        } catch (err) {
+            return pattern.test(err.message);
+        }
+    });
+    ok('term merge: refused where the property records differ',
+        refused(stored.map((one) => (one.key === 'local:m2' && one.kind === 'property' ? at('property', 'local:m2', { json: { name: 'Task' } }) : one)), /differs/));
+    ok('term merge: refused where a class would hold the term on two rows',
+        refused([...stored, at('class', 'both', { properties: [...group('local:m1').properties, ...group('local:m2').properties] })], /on 2 rows/));
 }
 refuses('a class in a subset the Version does not declare', (m) => {
     m.classes['mlv:c-000034'].inSubset = ['Nowhere'];
