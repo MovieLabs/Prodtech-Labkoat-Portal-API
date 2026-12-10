@@ -1,70 +1,280 @@
-# Labkoat vocabulary
+# Model glossary
 
-The controlled vocabulary behind OMC: terms, how they are arranged and published, and how its data
-is changed safely. The model's own language, Versions, records and serializations, lives in
-CLAUDE.md for now.
+The language of the OMC Model: the Vocabulary, the Meta-model, and the Versions they are published
+in. Each entry says what a thing is; how things relate is listed at the end of each section. This
+is the one glossary for these words: other repos link here rather than defining them again.
 
-## Language
+The Vocabulary is SKOS-inspired, not SKOS. Our words are our own. Where SKOS or LinkML has a close
+match, it is named on its own line, and that is what the export writes.
 
-### The vocabulary
+## The Model
+
+**Model**:
+The whole of OMC as authored here: the Vocabulary, the Meta-model, the schemas derived from them and
+their documentation.
+_Avoid_: data model, Vocabulary (for the whole)
+
+**Vocabulary**:
+Every MovieLabs term, in one namespace.
+_Avoid_: Model (for this part), dictionary (for the whole)
+
+**Meta-model**:
+The description of the Model's classes, properties and relationships.
+_Avoid_: schema, Entity Structure
+
+**Serialisation**:
+One encoding of the Meta-model, such as OMC-JSON or OMC-RDF.
+_Avoid_: format, schema (for RDF)
+
+**Store of record**:
+The one authoritative copy of a part of the Model.
+_Avoid_: master, source (alone)
+
+**Published**:
+Made public by MovieLabs. A term, a View, a document, a schema or a Release can be published.
+_Avoid_: released, live, approved
+
+## The Vocabulary
 
 **Term**:
-One concept in the vocabulary, with its labels, definition, tags and links to other terms.
+One concept, with its labels, definition, status, tags and links to other terms.
+_SKOS_: `skos:Concept`
 _Avoid_: concept, entry, word
 
-**Arrangement**:
-The ordered members a term holds, which make it the head of a list or tree of other terms.
-_Avoid_: collection, hierarchy
-
-**View**:
-A published selection of the vocabulary, starting from chosen terms and following their
-arrangements.
-_Avoid_: scheme, export
-
-**Reach**:
-The terms a view arrives at by following arrangements from its starting terms. There is one answer
-to "which views reach this term".
-_Avoid_: shown by, visible in
-
 **Dictionary**:
-A named set of terms, such as OMC, OMC-Model, Security or Creative, with its own tags and views.
-A term's membership follows from the tags it carries and the views that reach it.
-_Avoid_: namespace, domain
+A named set of terms for one field of work, such as OMC, Security or Creative.
+_SKOS_: `skos:Collection`
+_Avoid_: namespace, domain, group, area, scheme
+
+**Tag**:
+A word from the one shared tag list, given to a term within one Dictionary.
+_Avoid_: kind, category
+
+**Dictionary tag**:
+A tag as one Dictionary offers it, written with a dot: `omc.ctrl-value`.
+_Avoid_: `omc:ctrl-value` (a colon reads as a namespace)
 
 **Facet**:
-A named list of allowed values that terms, views and Dictionaries draw on, such as the tag list or
-the Dictionary list.
+A named list of allowed values, such as the tag list, the status list or the Dictionary list.
 _Avoid_: enum, picklist
 
-**Edge**:
-A relationship between two classes. Edges belong to the meta-model; the vocabulary is
-only where their classes come from.
-_Avoid_: vocabulary edge
+**Arrangement**:
+An ordered tree of terms that a term holds beneath it. A term may hold several arrangements, each
+with its own name.
+_SKOS_: a View's starting term with an arrangement is exported as a `skos:ConceptScheme`
+_Avoid_: collection, hierarchy, fork
 
-### Changing the data
+**Placement**:
+One appearance of a term at one position in an arrangement or a View.
+_Avoid_: copy, instance, row (outside the code)
+
+**View**:
+A tree of one Dictionary's terms, built from chosen terms and their arrangements.
+_SKOS_: `skos:Collection`
+_Avoid_: scheme, export, arrangement (that is a term's)
+
+**Reach**:
+The terms a View contains, following every arrangement from its starting terms.
+_Avoid_: shown by, visible in
+
+**Unplaced**:
+Held by no arrangement and no View.
+_Avoid_: orphan, loose
+
+**Issue**:
+A note on a term raising a problem with it, open until resolved.
+_Avoid_: review (that is a status), flag
+
+**Term history**:
+Every earlier state of a term, with who changed it and when.
+_Avoid_: changelog, audit trail, history note (a SKOS note type)
+
+**Correction**:
+A change to a term's wording that keeps its meaning and its identifier.
+_Avoid_: fix, edit (alone)
+
+**Replacement**:
+A new term for one whose meaning had to change.
+_Avoid_: redefinition, new version of a term
+
+### How they relate
+
+- A term may be in several Dictionaries and has one definition in all of them; two meanings are two
+  terms.
+- A term joins a Dictionary when a View of that Dictionary reaches it, or by hand. It leaves only by
+  hand, and not while a View of that Dictionary still reaches it.
+- A tag classifies a term within a Dictionary and never makes the term a member of it.
+- A View belongs to one Dictionary; a Dictionary may have many Views.
+
+## The Meta-model
+
+Every class, property, value and datatype is named by a term, either one of the Vocabulary's or a
+local term. The Meta-model adds only structure. Its words follow LinkML's, except where OMC already
+has a word in use; there OMC's is kept and LinkML's is given beside it.
+
+**Class**:
+A kind of thing the Model describes, defined by the rows it has.
+_LinkML_: class
+_Avoid_: type (for a class), object
+
+**Entity**:
+A class with an identifier of its own: any class beneath the Version's root Entity.
+_LinkML_: a class with an `identifier` slot
+_Avoid_: RDF-Entity, object
+
+**Property class**:
+A class with no identifier, for a structured value such as a coordinate: any class not beneath the
+root Entity.
+_LinkML_: a class used inlined
+_Avoid_: utility class (Utility is a subset), value class, record, data structure
+
+**Abstract class**:
+A class that is only inherited from, never instantiated.
+_LinkML_: `abstract`
+_Avoid_: RDF-Abstract
+
+**Subclass**:
+A narrower kind of another class, inheriting its rows.
+_LinkML_: `is_a`
+_Avoid_: subtype (for a class)
+
+**Generic class**:
+A Subclass that has Subclasses of its own and is itself valid when nothing narrower fits, such as Audio.
+_Avoid_: abstract (it is instantiated), catch-all
+
+**Property**:
+A named value that classes can have, defined once in the Model.
+_LinkML_: slot
+_Avoid_: attribute (outside rendered tables), field
+
+**Row**:
+One property as one class has it: what it holds, whether it is required, and its cardinality.
+_LinkML_: `slot_usage`
+_Avoid_: attribute, field
+
+**Cardinality**:
+How many values a row holds: one, or a list with a minimum and a maximum.
+_LinkML_: `multivalued`, `minimum_cardinality`, `maximum_cardinality`
+_Avoid_: arity, count
+
+**Primitive**:
+One of the four built-in value types: string, integer, number, boolean.
+_LinkML_: the built-in types
+_Avoid_: base type, scalar
+
+**Datatype**:
+A primitive restricted by a pattern or a range, and named by a term, such as a duration string.
+_LinkML_: type
+_Avoid_: base type, custom type
+
+**Controlled Vocabulary**:
+An ordered list of terms that a row's values are drawn from, either suggested or closed. It is
+either imported from the Vocabulary or the Version's own.
+_LinkML_: `enum`, when closed
+_SKOS_: `skos:ConceptScheme`
+_Avoid_: ctrl-value, enum, value set
+
+**Local term**:
+A term a Version holds that is not in the Vocabulary.
+_Avoid_: draft term, proposed term
+
+**Edge**:
+A relationship between two Entities, named by a verb in each direction.
+_Avoid_: vocabulary edge, link (that is between terms)
+
+**Intrinsic edge**:
+An edge stored in a row of the Entity at its start, the row's value being the other Entity.
+_LinkML_: a slot whose range is an identified class, not inlined
+_Avoid_: inherent relationship, structural edge, attached edge
+
+**Verb**:
+The word an edge is named by in one direction, paired with the word for the other direction.
+_Avoid_: predicate, relationship name
+
+**Subset**:
+A named group that classes are filed in for readers, such as Utility: a section of a document, or an
+accordion in a UI.
+_LinkML_: `subsets`, named by a class's `in_subset`
+_Avoid_: chapter, group
+
+**Merge key**:
+The values that identify an Entity within a project, such as an Asset's full name.
+_Avoid_: identifier (that is the Entity's own row), unique key
+
+### How they relate
+
+- Every class is an Entity or a Property class; which one depends on where the class sits, and is
+  never chosen.
+- A Subclass belongs only to the subsets it names itself; it does not inherit its parent's.
+- An edge's forward direction belongs to its start; its reverse belongs to its end.
+
+## Versions and publishing
+
+**Version**:
+One labelled copy of the whole Meta-model, edited on its own. It is either a release Version
+(3.0, 3.1) or an experimental one (3.1-test-something).
+_Avoid_: line, branch, edition, view
+
+**Fork**:
+A Version made from another, with that Version's records as its base.
+_Avoid_: branch, copy
+
+**Frozen**:
+A Version that can no longer be written to, holding its own copy of every term it names.
+_Avoid_: locked, final
+
+**Release**:
+A public, numbered version of the whole Model, such as 3.1.
+_Avoid_: Version (for a Release), drop
+
+**Patch**:
+A correction to a published Release, numbered internally (3.0.1) and published as that Release (3.0).
+_Avoid_: hotfix, minor release
+
+**Snapshot**:
+The Model's database content written out as files and committed to git.
+_Avoid_: dump, backup, export
+
+**Public repository**:
+The repository that holds only what is published.
+_Avoid_: release repo, dist
+
+### How they relate
+
+- A release Version leads to a Release and its Patches; an experimental Version is either merged
+  back or dropped.
+- Releases within a major version are additive and backward compatible.
+- Everything a Release contains has Published terms.
+
+## Documentation
+
+**Docs project**:
+A set of documents under one folder, sharing one navigation.
+_Avoid_: vault, doc set, site
+
+## Changing the data
 
 **Write**:
-Any change to a term, view or facet, from any source: a person, a merge, a bulk change, a seed or a
-migration. Every write is recorded in history with its actor.
-_Avoid_: save, update (when meaning the whole act)
+Any recorded change to a term, View or facet, by a person, a merge, a bulk change, a seed or a
+migration.
+_Avoid_: save, update (for the whole act)
 
 **Migration**:
-A numbered, recorded change to the structure or shape of a database's data.
+A numbered, recorded change to the shape of a database's data.
 _Avoid_: script, fix-up, seed
 
 **Migration ledger**:
-The record, held in the database itself, of which migrations have been applied to it.
+The record, held in the database itself, of which migrations it has had.
 _Avoid_: migration log, version marker
 
 **Rehearsal**:
-A run of a migration against a copy of production, which reports what it would change and leaves
-production untouched.
+A run of a migration against a copy of production.
 _Avoid_: dry run
 
 **Compatible migration**:
-A migration the code already deployed can work with, both before and after it is applied.
+A migration that the deployed code works with both before and after.
 _Avoid_: safe migration, additive migration
 
 **Environment**:
-One deployment and its own databases and login: test, staging or production.
+One deployment, with its own databases and login: test, staging or production.
 _Avoid_: stage, tier

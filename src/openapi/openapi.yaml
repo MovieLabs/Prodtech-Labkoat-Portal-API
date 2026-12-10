@@ -1667,43 +1667,6 @@ paths:
                 '401':
                     $ref: '#/components/responses/Unauthorized'
 
-    /api/vocab/v1/doc-tables/{id}:
-        get:
-            tags: [Edges]
-            summary: A class's property table or edge table, as a document draws it
-            parameters:
-                - name: id
-                  in: path
-                  required: true
-                  description: The class's term id
-                  schema:
-                      type: string
-                - name: view
-                  in: query
-                  required: true
-                  schema:
-                      type: string
-                      enum: [properties, edges]
-                - name: status
-                  in: query
-                  required: false
-                  description: Comma-separated edge statuses to include
-                  schema:
-                      type: string
-            responses:
-                '200':
-                    description: '`{view, id, table}`'
-                    content:
-                        application/json:
-                            schema:
-                                type: object
-                '400':
-                    description: view is neither properties nor edges
-                '401':
-                    $ref: '#/components/responses/Unauthorized'
-                '404':
-                    description: The id is not a class in the entity structure
-
     /api/vocab/v1/edge-predicates:
         get:
             tags: [Edges]

@@ -1,8 +1,8 @@
 /**
  * Terms as model.json carries them. A term is the vocabulary's, read from it each time a Version's
- * model.json is assembled, or a local term (`local:…`): one the Version holds itself as a record,
- * complete as it is, which the vocabulary may take in later. An edge is the Edge Editor's, or a local
- * edge, the same way.
+ * model.json is assembled, or one the Version holds as a record: a local term (`local:…`), complete
+ * as it is, which the vocabulary may take in later, or a copy of a vocabulary term made when the
+ * Version was frozen. An edge is the Edge Editor's, or a local edge, the same way.
  *
  * @module model/terms
  */

@@ -5,12 +5,17 @@
  * intrinsic property the holder reaches by a path (`versionInfo.Revision`), or as a verb in its
  * `edges` object. A path is resolved through the seeded model itself, so an end it cannot follow is
  * reported, not guessed. A record whose class is not a class of the model is kept on the Entity
- * JSON writes it as, when the record names one, and that is reported too.
+ * JSON writes it as, when the record names one, and that is reported too. The edges are then made
+ * over into the model's format (`edgeRecords.js`): its verbs become local terms, and what that
+ * changes is reported.
  *
  * @module model/seed/seedEdges
  */
 
 import { openJson } from '../serializations/json/openJson.js';
+import { openRdf } from '../serializations/rdf/openRdf.js';
+
+import { toModelEdges } from './edgeRecords.js';
 
 /** A name the record gives, with its override applied. */
 const named = ((name) => name?.override ?? name?.value ?? null);
@@ -18,7 +23,8 @@ const named = ((name) => name?.override ?? name?.value ?? null);
 /**
  * @param {Array<object>} records - The Edge Editor's edge records
  * @param {object} model - The seeded model, from `openModel`
- * @returns {{edges: Array<object>, decisions: Array<{kind: string, where: string, message: string}>}}
+ * @returns {{edges: Array<object>, verbs: Object<string, object>, terms: Object<string, object>,
+ *   decisions: Array<{kind: string, where: string, message: string}>}}
  */
 export function seedEdges(records, model) {
     const decisions = [];
@@ -77,6 +83,12 @@ export function seedEdges(records, model) {
             ? { id: record._id, domain, range, forward, reverse }
             : { id: record._id, domain: range, range: domain, forward: reverse, reverse: null };
         if (record.spread) edge.spread = true;
+        // A qualifier the Edge Editor narrows an end by: Asset narrowed to Production Set.
+        const qualifiers = forward
+            ? { domain: record.domain.qualifier, range: record.range.qualifier }
+            : { domain: record.range.qualifier, range: record.domain.qualifier };
+        const narrow = Object.fromEntries(Object.entries(qualifiers).filter(([, value]) => value));
+        if (Object.keys(narrow).length) edge.narrow = narrow;
         edge.status = record.status;
         edges.push(edge);
     });
@@ -85,8 +97,12 @@ export function seedEdges(records, model) {
     const covered = new Set(edges.flatMap((edge) => [edge.forward, edge.reverse].filter((end) => end?.placement === 'property')
         .map((end) => end.path[end.path.length - 1])));
     Object.entries(raw.classes).filter(([id]) => model.isEntity(id)).forEach(([id]) => model.allRows(id)
-        .filter((row) => !row.inherited && model.isIntrinsic(row.property) && !covered.has(row.property))
+        .filter((row) => !row.inherited && model.isIntrinsic(row) && !covered.has(row.property))
         .forEach((row) => decide(`${model.label(id)}.${names.jsonKey(row.property)}`, 'an intrinsic property with no edge record, so no inverse')));
 
-    return { edges, decisions };
+    const made = toModelEdges(edges, { rdfClassName: openRdf(model).className, terms: new Set(Object.keys(raw.terms)) });
+    made.notes.forEach((note) => decide('edge', note));
+    return {
+        edges: made.edges, verbs: made.verbs, terms: made.terms, decisions,
+    };
 }

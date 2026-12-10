@@ -18,7 +18,9 @@ import { isLocal, vocabTermOf } from '../terms.js';
 import {
     canonical, diffRecords, fromRecords, fromSnapshot, termIdsIn, toRecords, toSnapshot,
 } from './records.js';
-import { ConflictError, ValidationError, modelStore } from './store.js';
+import {
+    BASE_FOLDER, ConflictError, ValidationError, modelStore,
+} from './store.js';
 import { vocabulariesIn } from './viewVocabularies.js';
 
 let checked = 0;
@@ -130,8 +132,10 @@ const viewHolds = {
 ['mlv:c-0009a0', 'mlv:c-0009a1', 'mlv:c-0009a2', 'mlv:c-0009a3'].forEach((id, at) => vocab.set(id, vocabTermOf(id, { label: `View Term ${at}`, definition: '', status: 'published' })));
 
 const collection = memoryCollection();
+const baseCollection = memoryCollection();
 const store = modelStore({
     records: () => collection,
+    bases: () => baseCollection,
     vocabTerms: async (ids) => new Map(ids.filter((id) => vocab.has(id)).map((id) => [id, vocab.get(id)])),
     viewVocabularies: (async (viewId) => {
         if (viewId !== VIEW) throw new Error(`No such view: ${viewId}`);
@@ -175,12 +179,13 @@ await refused('a body that breaks model.json\'s shape is refused',
 await refused('a vocabulary term is not held as a record',
     store.saveRecord(version, 'term', assetId, { label: 'x' }, 'a'), ValidationError, /local term/);
 
-const propertyId = withNote.properties[0].property;
-const property = await store.getRecord(version, 'property', propertyId);
-const deleted = await store.deleteRecord(version, 'property', propertyId, property.modified);
-ok('deleting a property a class uses is written, and reports what it broke',
-    deleted.introduced.some((f) => f.severity === 'error' && f.where.includes(assetId)), JSON.stringify(deleted.introduced));
-const restored = await store.saveRecord(version, 'property', propertyId, property.body, 'a');
+const datatypeId = 'local:levelOfDetailRange';
+const usingDatatype = Object.keys(raw.classes).find((id) => raw.classes[id].properties.some((row) => row.types.includes(`datatype:${datatypeId}`)));
+const datatype = await store.getRecord(version, 'datatype', datatypeId);
+const deleted = await store.deleteRecord(version, 'datatype', datatypeId, datatype.modified);
+ok('deleting a datatype a row uses is written, and reports what it broke',
+    deleted.introduced.some((f) => f.severity === 'error' && f.where.includes(usingDatatype)), JSON.stringify(deleted.introduced));
+const restored = await store.saveRecord(version, 'datatype', datatypeId, datatype.body, 'a');
 ok('putting it back resolves the same findings', restored.resolved.length === deleted.introduced.length);
 
 // ---- Versions: fork, diff, freeze ----
@@ -194,38 +199,80 @@ const {
 } = raw.version;
 const empty = await store.createVersion({ id: 'empty', label: 'Empty', settings }, 'a');
 ok('an empty Version with its settings is made, and can be saved to', empty.copied === 0
-&& Boolean((await store.saveRecord('empty', 'property', propertyId, property.body, 'a')).record));
+&& Boolean((await store.saveRecord('empty', 'datatype', datatypeId, datatype.body, 'a')).record));
 const forkAsset = await store.getRecord('v3.1', 'class', assetId);
 await store.saveRecord('v3.1', 'class', assetId, asset.body, 'a', forkAsset.modified);
 const changes = (await store.diff(version, 'v3.1')).filter((one) => one.kind !== 'version');
 ok('an edit in the fork is the one change between the Versions', changes.length === 1 && changes[0].key === assetId && changes[0].change === 'changed');
 
-const versionRecord = await store.getRecord(version, 'version', version);
-const frozen = await store.saveRecord(version, 'version', version, { ...versionRecord.body, frozen: true }, 'a', versionRecord.modified);
-await refused('a frozen Version refuses a record write', store.saveRecord(version, 'class', assetId, asset.body, 'a', (await store.getRecord(version, 'class', assetId)).modified), ValidationError, /frozen/);
-await store.saveRecord(version, 'version', version, { ...versionRecord.body, frozen: false }, 'a', frozen.record.modified);
-ok('and is writable again once unfrozen', !(await store.getRecord(version, 'version', version)).body.frozen);
+// A release is frozen from a fork, so the Version the checks below write to stays writable.
+const release = 'r3.0';
+await store.createVersion({ id: release, label: 'OMC v3.0 release', forkedFrom: version }, 'a');
+const releaseRecord = await store.getRecord(release, 'version', release);
+const frozen = await store.saveRecord(release, 'version', release, { ...releaseRecord.body, frozen: true }, 'a', releaseRecord.modified);
+const frozenTerms = (await store.modelJson(release)).raw.terms;
+const heldTerms = new Set((await store.listRecords(release, 'term')).map((one) => one.key));
+ok('freezing copies every term the Version names into its records', Object.keys(frozenTerms).every((id) => heldTerms.has(id)));
+const [copiedId, otherId] = Object.keys(frozenTerms).filter((id) => !isLocal(id));
+const wording = frozenTerms[copiedId].label;
+const vocabBefore = vocab.get(copiedId);
+const otherBefore = vocab.get(otherId);
+vocab.set(copiedId, vocabTermOf(copiedId, { ...frozenTerms[copiedId], label: `${wording} corrected` }));
+vocab.set(otherId, vocabTermOf(otherId, { ...frozenTerms[otherId], definition: 'A new definition.' }));
+ok('a later vocabulary change does not reach a frozen Version', (await store.modelJson(release)).raw.terms[copiedId].label === wording);
+await store.createVersion({ id: 'r3.0.1', forkedFrom: release }, 'a');
+ok('a fork of a frozen Version keeps its copies', (await store.modelJson('r3.0.1')).raw.terms[copiedId].label === wording);
+const drift = await store.termDrift('r3.0.1');
+ok('a Patch lists the terms whose wording the vocabulary now gives otherwise, with both',
+    drift.map((one) => one.id).sort().join() === [copiedId, otherId].sort().join()
+    && drift.find((one) => one.id === copiedId).held.label === wording && drift.find((one) => one.id === copiedId).vocabulary.label === `${wording} corrected`);
+const took = await store.takeTerms('r3.0.1', [copiedId], 'a');
+ok('and takes the vocabulary\'s wording for the terms chosen, as copies still, the others left as they were',
+    took.taken === 1 && (await store.modelJson('r3.0.1')).raw.terms[copiedId].label === `${wording} corrected`
+    && (await store.modelJson('r3.0.1')).raw.terms[otherId].definition === frozenTerms[otherId].definition
+    && Boolean(await store.getRecord('r3.0.1', 'term', copiedId)) && (await store.termDrift('r3.0.1')).map((one) => one.id).join() === otherId);
+await refused('a frozen Version takes no term', store.takeTerms(release, [copiedId], 'a'), ValidationError, /frozen/);
+await store.deleteRecord('r3.0.1', 'term', otherId, (await store.getRecord('r3.0.1', 'term', otherId)).modified);
+ok('deleting a copy in the fork takes the vocabulary\'s wording for that term alone', (await store.modelJson('r3.0.1')).raw.terms[otherId].definition === 'A new definition.');
+await refused('a vocabulary term\'s copy is not saved with new wording', store.saveRecord('r3.0.1', 'term', copiedId, { label: 'x', definition: '' }, 'a'), ValidationError, /vocabulary/);
+vocab.set(copiedId, vocabBefore);
+vocab.set(otherId, otherBefore);
+await refused('a frozen Version refuses a record write', store.saveRecord(release, 'class', assetId, asset.body, 'a', (await store.getRecord(release, 'class', assetId)).modified), ValidationError, /frozen/);
+await refused('and stays frozen: it is not unfrozen', store.saveRecord(release, 'version', release, { ...releaseRecord.body, frozen: false }, 'a', frozen.record.modified), ValidationError, /frozen/);
+await refused('a Patch is not merged into the frozen Version it came from', store.mergePlan('r3.0.1'), ValidationError, /frozen/);
 
 // ---- a local term becomes a vocabulary term ----
 
-const draftId = Object.keys(raw.terms).find((id) => id.startsWith('local:') && raw.properties[id]);
+/** The class rows of a model.json. */
+const rowsIn = ((m) => Object.values(m.classes).flatMap((c) => c.properties));
+const draftId = Object.keys(raw.terms).find((id) => id.startsWith('local:') && rowsIn(raw).some((row) => row.property === id));
 const madeId = 'mlv:c-0009ff';
 vocab.set(madeId, { ...[...vocab.values()][0], _id: madeId, label: [{ value: raw.terms[draftId].label, language: 'en', labelType: 'pref' }] });
+const beforeRename = (await store.modelJson(version)).raw;
 const renamed = await store.reidentifyTerm(version, draftId, madeId, 'a');
 const afterRename = (await store.modelJson(version)).raw;
-ok('reidentifying a local term rewrites every record that names it', renamed.changed > 1
-&& !JSON.stringify(afterRename).includes(`"${draftId}"`) && Boolean(afterRename.properties[madeId]));
+ok('reidentifying a local term rewrites every record that names it', renamed.changed >= 1
+&& !JSON.stringify(afterRename).includes(`"${draftId}"`) && rowsIn(afterRename).some((row) => row.property === madeId));
 ok('and its local term record goes', !(await store.getRecord(version, 'term', draftId)));
-ok('and the schema it generates is unchanged', !parity(genJsonSchema(openModel(raw)), genJsonSchema(openModel(afterRename))).length);
+ok('and the schema it generates is unchanged', !parity(genJsonSchema(openModel(beforeRename)), genJsonSchema(openModel(afterRename))).length);
 
 const datatypeDraft = Object.keys(raw.datatypes).find(isLocal);
 const datatypeMade = 'mlv:c-0009fe';
 vocab.set(datatypeMade, { ...[...vocab.values()][0], _id: datatypeMade, label: [{ value: raw.terms[datatypeDraft].label, language: 'en', labelType: 'pref' }] });
 await store.reidentifyTerm(version, datatypeDraft, datatypeMade, 'a');
 const afterDatatype = (await store.modelJson(version)).raw;
-ok('reidentifying a local datatype rewrites the property types naming it', Boolean(afterDatatype.datatypes[datatypeMade])
+ok('reidentifying a local datatype rewrites the row types naming it', Boolean(afterDatatype.datatypes[datatypeMade])
 && !JSON.stringify(afterDatatype).includes(datatypeDraft)
-&& Object.values(afterDatatype.properties).some((p) => p.types.includes(`datatype:${datatypeMade}`)));
+&& rowsIn(afterDatatype).some((row) => row.types.includes(`datatype:${datatypeMade}`)));
+
+const wrongId = 'mlv:c-0009fd';
+vocab.set(wrongId, { ...[...vocab.values()][0], _id: wrongId, label: [{ value: 'The Right Name', language: 'en', labelType: 'pref' }] });
+await store.reidentifyTerm(version, madeId, wrongId, 'a');
+const afterSwap = (await store.modelJson(version)).raw;
+ok('a vocabulary term the Version names wrongly is replaced by the one it means, in every record',
+    rowsIn(afterSwap).some((row) => row.property === wrongId) && !JSON.stringify(afterSwap).includes(`"${madeId}"`) && afterSwap.terms[wrongId].label === 'The Right Name');
+await refused('a term the Version does not name is not replaced', store.reidentifyTerm(version, 'mlv:c-0009aa', wrongId, 'a'), ValidationError, /names no term/);
+await refused('nor replaced by a local term it does not hold', store.reidentifyTerm(version, wrongId, 'local:nothingHere', 'a'), ValidationError, /not a local term/);
 
 ok('a local edge is not taken for a term', !termIdsIn({ ...raw, edges: [{ ...raw.edges[0], id: 'local:eNew' }] }).has('local:eNew'));
 
@@ -282,5 +329,41 @@ ok('freezing a Version copies each imported vocabulary\'s values into its record
     && (await store.getRecord('cv', 'vocabulary', 'mlv:c-0003f0')).body.strictness === 'closed');
 ok('so it holds the same values, none of them imported any more', Object.values(afterFreezing).every((one) => !one.imported)
 && canonical(Object.fromEntries(Object.entries(beforeFreezing).map(([id, { imported: _gone, ...one }]) => [id, one]))) === canonical(afterFreezing));
+
+// ---- merging a fork into its parent ----
+
+// A fork of its own, and three records: one changed in the fork, one in the parent, one in both.
+await store.createVersion({ id: 'work', label: 'Work', forkedFrom: version }, 'a');
+const [inFork, inParent, inBoth] = (await store.listRecords(version, 'class')).map((one) => one.key).filter((key) => key !== assetId).slice(0, 3);
+const touch = (async (on, key, body) => {
+    const was = await store.getRecord(on, 'class', key);
+    return store.saveRecord(on, 'class', key, body(was.body), 'a', was.modified);
+});
+await touch('work', inFork, (body) => ({ ...body, deprecated: true }));
+await touch(version, inParent, (body) => ({ ...body, deprecated: true }));
+const plan = await store.mergePlan('work');
+ok('a merge takes what changed in the fork only, and keeps what changed in the parent only',
+    plan.into === version && plan.taken.map((one) => one.key).join() === inFork && plan.kept.map((one) => one.key).join() === inParent && !plan.conflicts.length);
+await touch('work', inBoth, (body) => ({ ...body, rank: 99 }));
+await touch(version, inBoth, (body) => ({ ...body, deprecated: true }));
+const withConflict = await store.mergePlan('work');
+ok('a record changed in both is a conflict, with the base and each side', withConflict.conflicts.length === 1 && withConflict.conflicts[0].key === inBoth
+&& withConflict.conflicts[0].parent.deprecated === true && withConflict.conflicts[0].fork.rank === 99 && !withConflict.conflicts[0].base.deprecated);
+await refused('a merge waits for every conflict to be settled', store.merge('work', {}, 'a'), ValidationError, /changed in both/);
+const merged = await store.merge('work', { [`class|${inBoth}`]: 'fork' }, 'a');
+const parentAfter = (await store.modelJson(version)).raw;
+ok('merging writes the fork\'s changes and the side chosen into the parent, and keeps the parent\'s own, and reports',
+    merged.into === version && merged.merged === 2 && parentAfter.classes[inFork].deprecated === true && parentAfter.classes[inParent].deprecated === true
+    && parentAfter.classes[inBoth].rank === 99 && !parentAfter.classes[inBoth].deprecated && Array.isArray(merged.introduced));
+const again = await store.mergePlan('work');
+ok('and the fork carries on level with its parent, the parent\'s own change taken too, so nothing is left to merge',
+    !again.taken.length && !again.kept.length && !again.conflicts.length && (await store.modelJson('work')).raw.classes[inParent].deprecated === true
+    && (await store.getRecord('work', 'version', 'work')).body.label === 'Work');
+const forkFiles = await store.snapshot('work');
+ok('a fork\'s snapshot carries its base', Boolean(forkFiles[`${BASE_FOLDER}version.json`]) && JSON.parse(forkFiles[`${BASE_FOLDER}version.json`]).key === version);
+baseCollection.docs.clear();
+await refused('a fork with no base is not merged', store.mergePlan('work'), ValidationError, /no base/);
+await store.loadSnapshot(forkFiles, { replace: true }, 'a');
+ok('loading a fork\'s snapshot keeps its base again', !(await store.mergePlan('work')).conflicts.length);
 
 console.log(`model store: ${checked} checks pass`);

@@ -8,7 +8,9 @@
  * @module model/store/migrations
  */
 
+import { toModelEdges } from '../seed/edgeRecords.js';
 import { fillFromSeed } from '../seed/fill.js';
+import { camel } from '../serializations/casing.js';
 import { localId } from '../terms.js';
 
 import { canonical, record } from './records.js';
@@ -38,6 +40,81 @@ export function dropMixins(records, restamp) {
         const { mixins: _list, mixin: _flag, ...body } = one.body;
         changed.push({ kind: one.kind, key: one.key, fields: ['mixins'] });
         return restamp({ ...one, body });
+    });
+    return { records: after, changed };
+}
+
+/**
+ * Take the `closed` flag off every class record, now every class is closed.
+ *
+ * @param {Array<object>} records
+ * @param {function(object): object} restamp
+ * @returns {Migrated}
+ */
+export function dropClosed(records, restamp) {
+    const changed = [];
+    const after = records.map((one) => {
+        if (one.kind !== 'class' || !('closed' in one.body)) return one;
+        const { closed: _flag, ...body } = one.body;
+        changed.push({ kind: one.kind, key: one.key, fields: ['closed'] });
+        return restamp({ ...one, body });
+    });
+    return { records: after, changed };
+}
+
+/**
+ * Take `required` off every class's Type field, now every Type is required.
+ *
+ * @param {Array<object>} records
+ * @param {function(object): object} restamp
+ * @returns {Migrated}
+ */
+export function typeAlwaysRequired(records, restamp) {
+    const changed = [];
+    const after = records.map((one) => {
+        if (one.kind !== 'class' || !one.body.json?.typeField || !('required' in one.body.json.typeField)) return one;
+        const { required: _required, ...typeField } = one.body.json.typeField;
+        changed.push({ kind: one.kind, key: one.key, fields: ['json'] });
+        return restamp({ ...one, body: { ...one.body, json: { ...one.body.json, typeField } } });
+    });
+    return { records: after, changed };
+}
+
+/**
+ * Put what a property holds on each class row using it, now a row says what it holds and its term
+ * only names it (ADR-0010): each property record's types and vocabulary are copied onto every row
+ * of it, and taken off the record. A property record left saying nothing is dropped. A row naming
+ * a property with no record is refused, since nothing says what it holds.
+ *
+ * @param {Array<object>} records
+ * @param {function(object): object} restamp
+ * @returns {Migrated}
+ * @throws {Error} Naming each row whose property has no record
+ */
+export function rowsHoldTypes(records, restamp) {
+    const held = new Map(records.filter((one) => one.kind === 'property').map((one) => [one.key, one.body]));
+    const orphans = records.filter((one) => one.kind === 'class')
+        .flatMap((one) => (one.body.properties ?? []).filter((row) => !row.types && !held.get(row.property)?.types).map((row) => `${one.key}.${row.property}`));
+    if (orphans.length) throw new Error(`These rows name a property with no record, so nothing says what they hold: ${orphans.join(' ')}`);
+    const changed = [];
+    const after = records.flatMap((one) => {
+        if (one.kind === 'class') {
+            let moved = false;
+            const properties = (one.body.properties ?? []).map((row) => {
+                if (row.types) return row;
+                moved = true;
+                const { types, vocabulary } = held.get(row.property);
+                const { property, ...rest } = row;
+                return { property, types, ...(vocabulary ? { vocabulary } : {}), ...rest };
+            });
+            if (!moved) return [one];
+            changed.push({ kind: one.kind, key: one.key, fields: ['properties'] });
+            return [restamp({ ...one, body: { ...one.body, properties } })];
+        }
+        if (one.kind !== 'property' || !('types' in one.body || 'vocabulary' in one.body)) return [one];
+        const { types: _types, vocabulary: _vocabulary, ...body } = one.body;
+        changed.push({ kind: one.kind, key: one.key, fields: Object.keys(body).length ? ['types'] : ['dropped'] });
+        return Object.keys(body).length ? [restamp({ ...one, body })] : [];
     });
     return { records: after, changed };
 }
@@ -72,6 +149,25 @@ export function draftToLocal(records, restamp) {
         if (!fields.length) return one;
         changed.push({ kind: one.kind, key, fields });
         return restamp({ ...one, ...record(one.version, one.kind, key, body) });
+    });
+    return { records: after, changed };
+}
+
+/**
+ * Write each verb's name in camelCase (`Features In` → `featuresIn`), as a verb is written in every
+ * serialization. The names they generate do not change, since each is the camelCase of the label.
+ *
+ * @param {Array<object>} records
+ * @param {function(object): object} restamp
+ * @returns {Migrated}
+ */
+export function verbsCamelCase(records, restamp) {
+    const verbs = new Set(records.filter((one) => one.kind === 'verb').map((one) => one.key));
+    const changed = [];
+    const after = records.map((one) => {
+        if (one.kind !== 'term' || !verbs.has(one.key) || camel(one.body.label) === one.body.label) return one;
+        changed.push({ kind: one.kind, key: one.key, fields: ['body'] });
+        return restamp({ ...one, ...record(one.version, one.kind, one.key, { ...one.body, label: camel(one.body.label) }) });
     });
     return { records: after, changed };
 }
@@ -134,6 +230,40 @@ export function bagsToRoot(records, seeded, restamp) {
 }
 
 /**
+ * Make the Version's edges over into the format in which edges are its own records (`edgeRecords.js`):
+ * each direction a path or a verb, the verbs its records, each verb's term a local term. Every RDF
+ * name an edge had is kept as an override, since the class names it was made from are not in the
+ * records. What the change means for an edge is listed in `unmatched`.
+ *
+ * @param {Array<object>} records
+ * @param {function(object): object} restamp
+ * @returns {Migrated}
+ */
+export function edgesToModel(records, restamp) {
+    const old = records.filter((one) => one.kind === 'edge');
+    if (old.some((one) => !('status' in one.body))) throw new Error('These edges are in the current format already');
+    const version = records.find((one) => one.kind === 'version').key;
+    const made = toModelEdges(old.map((one) => ({ id: one.key, ...one.body })), {
+        terms: new Set(records.filter((one) => one.kind === 'term').map((one) => one.key)),
+    });
+    const byId = new Map(made.edges.map(({ id, ...body }) => [id, body]));
+    const after = [
+        ...records.map((one) => (one.kind === 'edge' ? restamp({ ...one, body: byId.get(one.key) }) : one)),
+        ...Object.entries(made.verbs).map(([key, body]) => restamp(record(version, 'verb', key, body))),
+        ...Object.entries(made.terms).map(([key, body]) => restamp(record(version, 'term', key, body))),
+    ];
+    return {
+        records: after,
+        changed: [
+            ...old.map((one) => ({ kind: 'edge', key: one.key, fields: ['forward', 'reverse', 'status'] })),
+            ...Object.keys(made.verbs).map((key) => ({ kind: 'verb', key, fields: ['new'] })),
+            ...Object.keys(made.terms).map((key) => ({ kind: 'term', key, fields: ['new'] })),
+        ],
+        unmatched: made.notes,
+    };
+}
+
+/**
  * Each migration, by name: whether it needs a seeded model.json, and how it runs.
  *
  * @type {Object<string, {seed: boolean, run: function(Array<object>, {seeded?: object, restamp: function(object): object}): Migrated}>}
@@ -143,4 +273,9 @@ export const MIGRATIONS = {
     'drop-mixins': { seed: false, run: ((records, { restamp }) => dropMixins(records, restamp)) },
     'bags-to-root': { seed: true, run: ((records, { seeded, restamp }) => bagsToRoot(records, seeded, restamp)) },
     'draft-to-local': { seed: false, run: ((records, { restamp }) => draftToLocal(records, restamp)) },
+    'edges-to-model': { seed: false, run: ((records, { restamp }) => edgesToModel(records, restamp)) },
+    'verbs-camel-case': { seed: false, run: ((records, { restamp }) => verbsCamelCase(records, restamp)) },
+    'drop-closed': { seed: false, run: ((records, { restamp }) => dropClosed(records, restamp)) },
+    'rows-hold-types': { seed: false, run: ((records, { restamp }) => rowsHoldTypes(records, restamp)) },
+    'type-always-required': { seed: false, run: ((records, { restamp }) => typeAlwaysRequired(records, restamp)) },
 };

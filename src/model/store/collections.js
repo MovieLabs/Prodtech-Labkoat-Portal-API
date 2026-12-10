@@ -1,6 +1,6 @@
 /**
  * The meta-model's collections in Mongo: `model_records`, every Version's records in one collection,
- * and the ledger `model_migrations`, in the database `src/database.js` hands it.
+ * `model_bases`, each fork's base, and the ledger `model_migrations`, in the database `src/database.js` hands it.
  *
  * @module model/store/collections
  */
@@ -11,6 +11,8 @@ import { modelStore } from './store.js';
 import { viewVocabularies } from './viewVocabularies.js';
 
 export const MODEL_RECORDS = 'model_records';
+/** Each fork's base: its parent's records as they were when it was made, or last merged. */
+const MODEL_BASES = 'model_bases';
 
 /** @type {import('mongodb').Db|null} */
 let database = null;
@@ -34,6 +36,15 @@ export const modelRecords = (() => {
     return database.collection(MODEL_RECORDS);
 });
 
+/**
+ * The bases collection.
+ * @throws {Error} Before a database has been handed over
+ */
+const modelBases = (() => {
+    if (!database) throw new Error('The model store has no database: useModelDatabase must run first');
+    return database.collection(MODEL_BASES);
+});
+
 /** The model database's migration ledger. */
 export const MODEL_MIGRATIONS = 'model_migrations';
 
@@ -51,4 +62,6 @@ export const modelLedger = (() => {
 export const createModelIndexes = (() => modelRecords().createIndex({ version: 1, kind: 1 }));
 
 /** The store over Mongo, the vocabulary and its views. */
-export const mongoModelStore = (() => modelStore({ records: modelRecords, vocabTerms: getTerms, viewVocabularies }));
+export const mongoModelStore = (() => modelStore({
+    records: modelRecords, bases: modelBases, vocabTerms: getTerms, viewVocabularies,
+}));

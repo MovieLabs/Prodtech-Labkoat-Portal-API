@@ -16,9 +16,9 @@ attributes tables, and `seed/` makes the v3.0 Version from the published schema.
 - **A property type is made and read by `classType`, `datatypeType`, `classIdOf` and `datatypeIdOf`**
   (`openModel.js`), never by writing or slicing `class:` and `datatype:` by hand. The base datatypes
   are `BASE_DATATYPES` and `NARROWABLE`.
-- **A local term or edge is known by its id** (`terms.isLocal`, the format's `local:`),
-  and a term's status is the vocabulary's, an edge's the Edge Editor's, each carried exactly as its
-  owner names it. A local term has no status. `isSettled` is the one test of a status a release may
+- **A local term is known by its id** (`terms.isLocal`, the format's `local:`), and a term's
+  status is the vocabulary's, carried exactly as it names it. A local term has no status, and
+  nor has an edge. `isSettled` is the one test of a status a release may
   carry; never map one status set onto another.
 
 **The model and its serializations are kept apart, and must stay so.** A model record says what a
@@ -59,20 +59,44 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 - **A row says `required`, and a list says `cardinality: {minItems, maxItems}`**; with none it holds
   one value. A required list holds at least one, in JSON as in SHACL.
 - **A record's only status is `deprecated`.** A term's status belongs to the vocabulary, and the
-  release cut lists every vocabulary term and Edge Editor edge that is not Published there (or
-  Deprecated). A local term or edge is the Version's own and is not listed.
+  release cut lists every vocabulary term that is not Published there (or Deprecated). A local
+  term is the Version's own and is not listed.
 - **What a JSON reference holds is a JSON setting**, the Version's `json.referenceProperty`: a row every
   Entity has (in OMC, Identifier). Never find it by what JSON names a class.
 - **A serialization's view of one record reads the parts of its whole-Version output, cached per Version
   (`lastMade`)**. RDF's generators build their files as parts, each knowing the records it is about
   (`ontologyParts`, `shapeParts`, `aboutKey`); never read a record's Turtle back out of a file's text.
   A check reports name clashes through `serializations/findings.js`.
-- **Edge ends are the exception for now**: they still carry `placement`, `path`, `rdfName` and the
-  `json`/`rdf` flags, until the Edge Editor's move onto Versions is settled.
-- **Subsets are LinkML's**: the Version declares them (`version.subsets`, by name, each with a `rank` and
-  an optional `title` and `description`), and each class names its own in `inSubset`; a subset does
-  not pass down `is_a`. They are for readers, the docs' sections and a UI's accordions, and change
-  nothing a serialization writes. They are keyed by name, not term, as LinkML's are.
+- **An edge is one record of the Version** (OMC-Development ADR-0008), between two Entities, its
+  `domain` holding the `forward` direction and its `range` the `reverse`. A direction is a `path` of
+  rows to an intrinsic property, whose cardinality is the last row's, or a `verb` with a cardinality
+  of its own; both directions may be paths. A missing `reverse` is the forward verb's `pair`, and
+  `null` is none, which the check warns of. Ask `openModel` for an edge's directions (`edgeEnds`,
+  `reverseOf`), never read `reverse` yourself.
+- **An edge reaches the Subclasses of its ends**, less `except` and the classes beneath them, and an
+  end may be `narrow`ed to one value of a Controlled Vocabulary its class holds. `edgeCover` is the
+  one answer to which classes an end is stated over, and both JSON and RDF take it, so the two never
+  disagree on an edge's ends. Nothing leaves a direction out of one serialization only.
+- **A verb is a record keyed by its term**, naming the verb for the other direction (`pair`, itself
+  for a symmetric verb). JSON keys it in camelCase (`featuresIn`), RDF names it so as the
+  super-property, and names a verb direction `{verb}{Range}`; each block may override.
+  `seed/edgeRecords.js` makes the earlier format's edges over, for the seed and the
+  `edges-to-model` migration.
+- **omc-util's edge table is built from `build/edgeRows.js`** (`omc-model-edges`): each direction
+  written as the rows OMC-JSON stores it in, one path on one entityType, with its predicate (the
+  verb's key, or the property's), what it admits, its cap and its reverse's path from the model, and
+  its RDF properties from the RDF serialization, so the table agrees with both. A row several edges
+  land on lists each one's RDF property and where the model's end is narrower than the entityType
+  (`narrowed`), which JSON Schema cannot check. omc-util only shapes the rows.
+- **Subsets are LinkML's, and go further** (OMC-Development ADR-0009): the Version declares them
+  (`version.subsets`, by name, each with a `rank` and an optional `title`, `description` and
+  `parent`), and a class, property, Controlled Vocabulary or datatype names its own in `inSubset`,
+  any number; a subset does not pass down `is_a`. A subset with a `parent` sits inside it, as a
+  section in a document, and the docs block on a subset (`docs.path`) names the document it is. They
+  are for readers and for organising the model, and change nothing a schema or ontology states. They
+  are keyed by name, not term, as LinkML's are.
+- **Sibling classes are ordered by `rank`** (LinkML's), lowest first, and those with none follow in id
+  order; `openModel`'s `subclasses` answers in that order.
 - **An Entity's `presentation` is how a UI draws it**, today its colour as a swatch name
   (`blue.150`): a hue and an intensity. Which swatches there are, and their fills, are the Portal's
   (`style/entitySwatches.js`); no serialization reads it.
@@ -83,20 +107,26 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 
 *The store* (`src/model/store/`, `/api/model/v1`) holds every Version's records in one collection,
 `model_records`, in its own database, `model`. A record is `{_id: 'version|kind|key', version, kind, key, body}`, its
-kind `version`, `class`, `property`, `vocabulary`, `datatype`, `edge` or `term`. model.json is assembled on
+kind `version`, `class`, `property`, `vocabulary`, `datatype`, `verb`, `edge` or `term`. model.json is assembled on
 request, once for every set of records a request compares (`records.assembleFrom`), with one read of
 the Version's records.
 
-- **Only local terms (`local:…`) are records.** Every other term comes from the vocabulary when
-  model.json is assembled, so a vocabulary edit reaches every Version. `POST /versions/:version/reidentify`
-  swaps a local term for a vocabulary term, in every record.
+- **A term is a record when the Version holds it**: a local term (`local:…`) always, and a copy of a
+  vocabulary term once the Version is frozen (OMC-Development ADR-0006). Freezing copies every term it
+  names, id, labels, definition and status, and a frozen Version reads nothing from the vocabulary.
+  Its forks keep the copies, so a patch builds as its release did; deleting a copy makes the fork read
+  that term from the vocabulary again, and a copy is never saved with new wording. Every other term
+  comes from the vocabulary when model.json is assembled, so a vocabulary edit reaches every Version
+  that is not frozen. `POST /versions/:version/reidentify` swaps a local term for a vocabulary term,
+  in every record.
 - **A Version imports Controlled Vocabularies from the view it names** (`vocabularyView`,
   `store/viewVocabularies.js`): each scheme the view places is one, assembled into model.json with
   `imported: true` and its values read from the vocabulary; its record, if any, holds only settings, and
   a save giving it values is refused. Freezing a Version copies the values into its records and drops
   the view. A clash with a vocabulary of its own, a settings-only record the view no longer holds, and a
   view that cannot be read come back from `store.check` as model errors.
-- **An edge is keyed by its Edge Editor record's id** (`mlv:e-…`).
+- **An edge is keyed by its id**: the Edge Editor record's it was seeded from (`mlv:e-…`), or a
+  `local:e…` id the Version gives it.
 - **A save is refused only when it is stale (409), its Version is frozen, or it breaks model.json's
   shape (422)**, and the shape is checked first (`check.checkShape`). A save that breaks a model rule
   is written, and answers with the findings it introduced and resolved: an edit passes through
@@ -107,9 +137,10 @@ the Version's records.
   saved to such a Version.
 - **The model check must run on any set of records**, since a delete can leave a reference
   dangling. `verify:model-store` deletes each record of the slice in turn to hold it to that.
-- **Snapshots** are one file per kind, one record per line in id order (`records.js`).
-  `tools/model/version-snapshot.mjs` makes them from a model.json, and loads them into the store: a dry
-  run unless `--write`. The seed (`tools/model/seed-parity.mjs`) reads the vocabulary from the files
+- **Snapshots** are one file per kind, one record per line in id order (`records.js`), kept in the
+  model repo (OMC-Development) under `snapshot/meta-model/<version>/`, which is where a Version's
+  record of truth is committed. `tools/model/version-snapshot.mjs` makes them from a model.json or
+  from the store (`from-db`), and loads them into the store: a dry run unless `--write`. The seed (`tools/model/seed-parity.mjs`) reads the vocabulary from the files
   `tools/model/dump-vocab.mjs` writes, and each Entity's group, colour and merge key from omc-util
   (`seed/presentation.js`), comparing the generalConfig facts it generates with omc-util's.
 - **A change to the format reaches an existing Version by a migration** (`store/migrations.js`), run
@@ -118,3 +149,24 @@ the Version's records.
   the Mixin fields off, `bags-to-root` moves each unplaced v3.0 key from the first-level Subclasses
   onto its root once. A migration refuses or leaves what it cannot change without losing something.
   Reloading a Version from a fresh seed would replace everything else in it as well.
+- **Freezing is final** (ADR-0006): a frozen Version refuses every write, its own record included, and
+  is corrected by a **Patch**, a fork of it, which keeps the frozen copies of its terms. `termDrift`
+  lists the terms the vocabulary now words otherwise, held and new; `takeTerms` takes the chosen ones
+  into the copies, which stay copies.
+- **A fork keeps its base** (`model_bases`, and `base/` in its snapshot): its parent's records when
+  it was made. `mergePlan` compares fork, parent and base record by record (ADR-0007): changed in the
+  fork only is taken, in the parent only is kept, in both is a conflict, one side chosen whole.
+  `merge` writes it all at once and reports, then brings the fork level with its parent, its base
+  the merged parent, so a later merge compares only what follows. A frozen parent, or a fork with no
+  base (one made before bases were kept), is refused: fork again to merge.
+- **A Build writes a Version's outputs as a zip laid out like the model repo** (`build/build.js`,
+  `GET /versions/:v/build?kind=test|publication`): the records as snapshot files, model.json, the
+  JSON Schema, subclass table and generalConfig, the ontology and shapes, the edge document, the
+  docs tables and term names (`docs/tables.json`, which the model repo's `scripts/docs/resolve.mjs`
+  reads), and a report of the check. **Where each goes is settings, not code**: `build/outputs.js`
+  gives each output a default path template (`{version}`), and a Version moves one or leaves it out
+  (null) in its record's `build.paths`. A test Build takes any Version and writes under
+  `build/<version>/`; only a publication Build writes where consumers read (`publication` outputs),
+  and it is refused unless the Version is frozen, error-free and every term published.
+  `…/build/plan` lists what a Build would write and why publication is refused. A new output is an
+  entry in `OUTPUTS`.

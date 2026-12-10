@@ -4,8 +4,8 @@
 .clinic
 
 # dependencies
-build/
-dist/
+/build/
+/dist/
 node_modules/
 
 # misc

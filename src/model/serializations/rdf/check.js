@@ -37,6 +37,6 @@ export function checkRdf(model) {
         ...Object.keys(raw.vocabularies).map((id) => [rdf.vocabularyName(id), `vocabulary ${id}`]),
         ...Object.keys(raw.datatypes).map((id) => [rdf.datatypeName(id), `datatype ${id}`]),
     ], 'RDF class names');
-    clash(Object.keys(raw.properties).map((id) => [rdf.propertyName(id), id]), 'RDF property names');
+    clash(model.propertyIds().map((id) => [rdf.propertyName(id), id]), 'RDF property names');
     return findings;
 }

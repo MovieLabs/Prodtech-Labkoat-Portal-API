@@ -11,8 +11,15 @@
  *
  * - **A Version imports Controlled Vocabularies** from the view it names (`vocabularyView`), read
  *   each time model.json is assembled while it is edited. An imported vocabulary's record holds only
- *   its settings, so a save giving it values is refused; freezing the Version copies the view's
- *   values into its records and stops it naming the view.
+ *   its settings, so a save giving it values is refused.
+ * - **Freezing a Version copies what it reads into its records**: each term it names, and the view's
+ *   vocabulary values, and it stops naming the view. Nothing it builds then changes when the
+ *   vocabulary does, and nothing in it can be written again: freezing is final (ADR-0006). Its forks
+ *   keep the copies; a Patch takes the vocabulary's later wording of a term only when asked
+ *   (`takeTerms`), and deleting a copy makes a fork read that term live.
+ * - **A fork keeps its base**, its parent's records as they were when it was made, in a collection of
+ *   its own and in its snapshot's `base/` folder. A fork merges into its parent record by record
+ *   against that base (ADR-0007), and its base is then the merged parent.
  *
  * The collection, the vocabulary and the views are passed in, so the store can be run against an
  * in-memory collection.
@@ -21,18 +28,24 @@
  */
 
 import { ConflictError, ValidationError } from '../../concurrency.js';
+import {
+    BUILD_KINDS, makeBuild, plannedOutputs, publicationRefusals,
+} from '../build/build.js';
 import { checkModel, checkShape } from '../check.js';
+import { withRowListsInStep } from '../format.js';
 import { openModel } from '../openModel.js';
 import { serializationNamed } from '../serializations/index.js';
-import { isLocal } from '../terms.js';
+import { isLocal, termEntry } from '../terms.js';
 
 import {
-    KINDS, SECTION, assembleFrom, diffRecords, fromSnapshot, record, recordId, reidentify, toSnapshot,
+    KINDS, SECTION, assembleFrom, canonical, diffRecords, fromRecords, fromSnapshot, record, recordId, reidentify, termIdsIn, toSnapshot,
 } from './records.js';
 
 export { ConflictError, ValidationError };
 
 const VERSION_ID = /^[A-Za-z0-9][A-Za-z0-9.-]*$/;
+/** Where a fork's base is kept among its snapshot files. */
+export const BASE_FOLDER = 'base/';
 const findingKey = ((f) => `${f.severity}|${f.where}|${f.message}`);
 
 /**
@@ -45,7 +58,7 @@ const findingKey = ((f) => `${f.severity}|${f.where}|${f.message}`);
  * @returns {object} The store
  */
 export function modelStore({
-    records, vocabTerms, viewVocabularies = (async () => { throw new Error('views are not read here'); }),
+    records, vocabTerms, viewVocabularies = (async () => { throw new Error('views are not read here'); }), bases,
 }) {
     const stamp = ((one, actor) => ({ ...one, modified: new Date().toISOString(), modifiedBy: actor ?? 'unknown' }));
 
@@ -57,6 +70,17 @@ export function modelStore({
     });
     /** The Version's own record among its records. */
     const versionOf = ((list) => list.find((one) => one.kind === 'version'));
+
+    /** A fork's base, as records of its parent, or null where it keeps none. */
+    const baseOf = (async (fork) => {
+        const list = await bases().find({ fork }).toArray();
+        return list.length ? list.map(({ fork: _fork, ...one }) => one) : null;
+    });
+    /** Keep a fork's base: its parent's records as given. */
+    const keepBase = (async (fork, list) => {
+        await bases().deleteMany({ fork });
+        if (list.length) await bases().insertMany(list.map((one) => ({ ...one, _id: `${fork}|${one.kind}|${one.key}`, fork })));
+    });
 
     /** model.json for each set of records, with the terms each names that nothing holds and what could not be assembled. */
     const assembled = ((...lists) => assembleFrom(lists, vocabTerms, viewVocabularies));
@@ -103,9 +127,9 @@ export function modelStore({
     });
 
     /**
-     * Freeze a Version that imports from a view: each imported vocabulary's values, as the view now
-     * gives them, go into its record beside its settings, and the Version stops naming the view, so
-     * nothing it holds changes when the vocabulary does.
+     * Freeze a Version: each term it names that it does not hold yet, as the vocabulary now gives it,
+     * becomes a `term` record; each imported vocabulary's values, as the view now gives them, go into
+     * its record beside its settings; and the Version stops naming the view.
      */
     const freeze = (async (before, raw, body, actor, expected) => {
         const versionRecord = versionOf(before);
@@ -116,19 +140,73 @@ export function modelStore({
             was: before.find((rec) => rec._id === recordId(version, 'vocabulary', id)) ?? null,
             now: stamp(record(version, 'vocabulary', id, one), actor),
         }));
+        const held = new Set(before.filter((one) => one.kind === 'term').map((one) => one.key));
+        const terms = Object.entries(raw.terms).filter(([id]) => !held.has(id))
+            .map(([id, entry]) => ({ was: null, now: stamp(record(version, 'term', id, entry), actor) }));
         const next = stamp(record(version, 'version', version, frozen), actor);
-        const changed = [{ was: versionRecord, now: next }, ...copies];
+        const changed = [{ was: versionRecord, now: next }, ...copies, ...terms];
         const replaced = new Set(changed.map(({ now }) => now._id));
         const verdict = await judge(before, [...before.filter((one) => !replaced.has(one._id)), ...changed.map(({ now }) => now)]);
         await writeChanged(changed);
         return { record: next, ...verdict };
     });
 
+    /** What a Version's own record says of itself, apart from what a merge may change. */
+    const versionOwn = (({ label, forkedFrom, frozen }) => ({ label, forkedFrom, frozen }));
+    /** A record as a merge compares it: its body, a Version's own record without what is its own alone. */
+    const comparable = ((one) => {
+        if (!one) return null;
+        if (one.kind !== 'version') return canonical(one.body);
+        const { label: _label, forkedFrom: _forkedFrom, frozen: _frozen, ...rest } = one.body;
+        return canonical(rest);
+    });
+    /** Records by `kind|key`, a Version's own record under `version|`. */
+    const byRecordKey = ((list) => new Map(list.map((one) => [one.kind === 'version' ? 'version|' : `${one.kind}|${one.key}`, one])));
+
+    /**
+     * @typedef {object} MergePlan
+     * @property {string} fork
+     * @property {string} into - The parent
+     * @property {Array<{kind: string, key: string, change: string}>} taken - Changed in the fork only
+     * @property {Array<{kind: string, key: string, change: string}>} kept - Changed in the parent only
+     * @property {Array<{kind: string, key: string, base: object|null, fork: object|null, parent: object|null}>} conflicts
+     */
+
+    /** A fork, its parent and its base, compared record by record; refused where they cannot be merged. */
+    const mergeSides = (async (fork) => {
+        const forkRecords = await needRecords(fork);
+        const into = versionOf(forkRecords).body.forkedFrom;
+        if (!into) throw new ValidationError([`Version ${fork} is no fork`]);
+        const parentRecords = await needRecords(into);
+        if (versionOf(parentRecords).body.frozen) throw new ValidationError([`Version ${into} is frozen; a Patch of it becomes a release of its own when frozen`]);
+        const base = await baseOf(fork);
+        if (!base) throw new ValidationError([`Version ${fork} keeps no base to merge against: fork ${into} again to merge`]);
+        const sides = { base: byRecordKey(base), fork: byRecordKey(forkRecords), parent: byRecordKey(parentRecords) };
+        const keys = [...new Set([...sides.base.keys(), ...sides.fork.keys(), ...sides.parent.keys()])].sort();
+        const change = ((from, to) => (!from && 'added') || (!to && 'removed') || 'changed');
+        const plan = {
+            fork, into, taken: [], kept: [], conflicts: [],
+        };
+        keys.forEach((at) => {
+            const [kind, key] = [at.slice(0, at.indexOf('|')), at.slice(at.indexOf('|') + 1) || into];
+            const [b, f, p] = [sides.base, sides.fork, sides.parent].map((side) => side.get(at) ?? null);
+            const [cb, cf, cp] = [b, f, p].map(comparable);
+            if (cf === cp) return;
+            if (cf === cb) plan.kept.push({ kind, key, change: change(b, p) });
+            else if (cp === cb) plan.taken.push({ kind, key, change: change(b, f) });
+            else {
+                plan.conflicts.push({
+                    kind, key, base: b?.body ?? null, fork: f?.body ?? null, parent: p?.body ?? null,
+                });
+            }
+        });
+        return { plan, sides };
+    });
+
     /** Refuse a key the kind cannot hold. */
     const checkKey = ((kind, key) => {
         if (!KINDS.includes(kind)) throw new ValidationError([`${kind} is not a kind of record (${KINDS.join(', ')})`]);
         if (kind === 'version' && !VERSION_ID.test(key)) throw new ValidationError([`${key} is not a Version id`]);
-        if (kind === 'term' && !isLocal(key)) throw new ValidationError(['Only a local term (local:…) is held here; every other term is the vocabulary\'s']);
     });
 
     return {
@@ -178,6 +256,7 @@ export function modelStore({
             await judge(null, list);
             const stamped = list.map((one) => stamp(one, actor));
             await records().insertMany(stamped);
+            if (input.forkedFrom) await keepBase(input.id, await needRecords(input.forkedFrom));
             return { version: stamped.find((one) => one.kind === 'version'), copied: stamped.length - 1 };
         },
 
@@ -195,12 +274,12 @@ export function modelStore({
          */
         async saveRecord(version, kind, key, body, actor, expected) {
             checkKey(kind, key);
+            if (kind === 'term' && !isLocal(key)) throw new ValidationError(['Only a local term (local:…) is saved here; a vocabulary term\'s wording is edited in the vocabulary']);
             if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ValidationError(['A record\'s body is an object']);
             if (kind === 'version' && key !== version) throw new ValidationError(['A Version\'s record is keyed by the Version']);
             const before = await needRecords(version);
             const versionRecord = versionOf(before);
-            if (versionRecord.body.frozen && kind !== 'version') throw new ValidationError([`Version ${version} is frozen`]);
-            if (kind === 'version' && body.frozen && versionRecord.body.frozen) throw new ValidationError([`Version ${version} is frozen`]);
+            if (versionRecord.body.frozen) throw new ValidationError([`Version ${version} is frozen, and stays so: it is changed by a Patch, a fork of it`]);
 
             const id = recordId(version, kind, key);
             const was = before.find((one) => one._id === id);
@@ -214,9 +293,9 @@ export function modelStore({
             if (kind === 'vocabulary' && body.values && current.raw.vocabularies[key]?.imported) {
                 throw new ValidationError([`${describe(kind, key)} is imported from the view ${versionRecord.body.vocabularyView}: its values are edited in the Vocabulary Editor`]);
             }
-            if (freezing && versionRecord.body.vocabularyView) return freeze(before, current.raw, body, actor, expected);
+            if (freezing) return freeze(before, current.raw, body, actor, expected);
 
-            const next = stamp(record(version, kind, key, body), actor);
+            const next = stamp(record(version, kind, key, kind === 'class' ? withRowListsInStep(body) : body), actor);
             const verdict = await judge(before, [...before.filter((one) => one._id !== id), next]);
             if (was) {
                 const written = await records().replaceOne({ _id: id, modified: expected }, next);
@@ -256,17 +335,21 @@ export function modelStore({
         },
 
         /**
-         * Replace a local term with a vocabulary term, in every record of a Version.
+         * Replace a term with another in every record of a Version: a local term with the vocabulary
+         * term it becomes, or a term the Version names wrongly with the one it means. A local term's
+         * own record goes once a vocabulary term takes its place.
          *
          * @param {string} version
-         * @param {string} from - A `local:` id
-         * @param {string} to - Its vocabulary term
+         * @param {string} from - A term the Version names
+         * @param {string} to - A vocabulary term, or a local term of the Version
          * @param {string} actor
          * @returns {Promise<{changed: number, introduced: Array<object>, resolved: Array<object>}>}
          */
         async reidentifyTerm(version, from, to, actor) {
-            if (!isLocal(from)) throw new ValidationError([`${from} is not a local term`]);
+            if (from === to) throw new ValidationError([`${from} is already the term`]);
             const before = await needRecords(version);
+            if (!termIdsIn(fromRecords(before, new Map()).raw).has(from)) throw new ValidationError([`Version ${version} names no term ${from}`]);
+            if (isLocal(to) && !before.some((one) => one.kind === 'term' && one.key === to)) throw new ValidationError([`${to} is not a local term of Version ${version}`]);
             if (versionOf(before).body.frozen) throw new ValidationError([`Version ${version} is frozen`]);
             if (!isLocal(to) && !(await vocabTerms([to])).has(to)) throw new ValidationError([`${to} is not in the vocabulary`]);
             const after = reidentify(before, from, to);
@@ -318,7 +401,8 @@ export function modelStore({
             const { raw } = await this.modelJson(version);
             const model = openModel(raw);
             if (!kind) return serialization.names(model);
-            if (kind !== 'version' && !raw[SECTION[kind]]?.[key]) throw new ValidationError([`No ${kind} ${key} in Version ${version}`]);
+            const exists = kind === 'edge' ? raw.edges.some((one) => one.id === key) : raw[SECTION[kind]]?.[key];
+            if (kind !== 'version' && !exists) throw new ValidationError([`No ${kind} ${key} in Version ${version}`]);
             return serialization.view(model, kind, key);
         },
 
@@ -328,9 +412,56 @@ export function modelStore({
             return { findings: [...problems.map((one) => ({ severity: 'error', layer: 'model', ...one })), ...findingsOf(raw)], missing };
         },
 
-        /** A Version as snapshot files. */
+        /**
+         * What a Build of a Version would write and where, and why it could not be built for publication.
+         *
+         * @param {string} version
+         * @param {'test'|'publication'} kind
+         * @returns {Promise<{outputs: Array<object>, refusals: string[]}>}
+         */
+        async buildPlan(version, kind) {
+            if (!BUILD_KINDS.includes(kind)) throw new ValidationError([`${kind} is not a kind of Build`]);
+            const versionRecord = versionOf(await needRecords(version));
+            const { findings } = await this.check(version);
+            const body = { ...versionRecord.body, id: version };
+            return { outputs: plannedOutputs(body, kind), refusals: publicationRefusals(body, findings) };
+        },
+
+        /**
+         * A Build of a Version: its files, each at its path in the model repository.
+         *
+         * @param {string} version
+         * @param {{kind: 'test'|'publication', only?: string[]}} options
+         * @returns {Promise<{files: Array<{name: string, body: string}>, refusals: string[]}>}
+         */
+        async build(version, { kind, only = null }) {
+            if (!BUILD_KINDS.includes(kind)) throw new ValidationError([`${kind} is not a kind of Build`]);
+            const held = await needRecords(version);
+            const { raw } = await this.modelJson(version);
+            const { findings } = await this.check(version);
+            return makeBuild({
+                version: { ...versionOf(held).body, id: version }, records: held, raw, findings, kind, only,
+            });
+        },
+
+        /** A Version as snapshot files, and a fork's base in `base/`. */
         async snapshot(version) {
-            return toSnapshot(await needRecords(version));
+            const base = await baseOf(version);
+            return {
+                ...toSnapshot(await needRecords(version)),
+                ...(base ? Object.fromEntries(Object.entries(toSnapshot(base)).map(([name, text]) => [`${BASE_FOLDER}${name}`, text])) : {}),
+            };
+        },
+
+        /**
+         * Delete a Version, its base with it.
+         *
+         * @param {string} version
+         * @returns {Promise<number>} The records deleted
+         */
+        async deleteVersion(version) {
+            await bases().deleteMany({ fork: version });
+            return (await records().deleteMany({ version })).deletedCount;
         },
 
         /**
@@ -370,7 +501,103 @@ export function modelStore({
             if (exists && !replace) throw new ValidationError([`Version ${version} exists; load with replace to overwrite it`]);
             if (exists) await records().deleteMany({ version });
             await records().insertMany(list.map((one) => (one.modified ? one : stamp(one, actor))));
+            const baseFiles = Object.fromEntries(Object.entries(files).filter(([name]) => name.startsWith(BASE_FOLDER)).map(([name, text]) => [name.slice(BASE_FOLDER.length), text]));
+            if (Object.keys(baseFiles).length) await keepBase(version, fromSnapshot(baseFiles));
+            else if (exists) await bases().deleteMany({ fork: version });
             return { version, records: list.length, replaced: Boolean(exists), findings: introduced };
+        },
+
+        /**
+         * The terms a Version holds copies of whose wording or status the vocabulary now gives
+         * differently: what a Patch may take, term by term.
+         *
+         * @param {string} version
+         * @returns {Promise<Array<{id: string, held: object, vocabulary: object|null}>>} `vocabulary`
+         *   null where the vocabulary holds the term no more
+         */
+        async termDrift(version) {
+            const copies = (await needRecords(version)).filter((one) => one.kind === 'term' && !isLocal(one.key));
+            const live = await vocabTerms(copies.map((one) => one.key));
+            return copies.map((one) => ({ id: one.key, held: one.body, vocabulary: live.has(one.key) ? termEntry(live.get(one.key)) : null }))
+                .filter((one) => !one.vocabulary || canonical(one.vocabulary) !== canonical(one.held));
+        },
+
+        /**
+         * Take the vocabulary's wording of some terms into a Version's copies of them.
+         *
+         * @param {string} version
+         * @param {string[]} ids
+         * @param {string} actor
+         * @returns {Promise<{taken: number, introduced: Array<object>, resolved: Array<object>}>}
+         */
+        async takeTerms(version, ids, actor) {
+            const before = await needRecords(version);
+            if (versionOf(before).body.frozen) throw new ValidationError([`Version ${version} is frozen`]);
+            const live = await vocabTerms(ids);
+            const changed = ids.map((id) => {
+                const was = before.find((one) => one.kind === 'term' && one.key === id);
+                if (!was || isLocal(id)) throw new ValidationError([`Version ${version} holds no copy of ${id}`]);
+                if (!live.has(id)) throw new ValidationError([`The vocabulary holds no ${id}`]);
+                return { was, now: stamp(record(version, 'term', id, termEntry(live.get(id))), actor) };
+            });
+            const replaced = new Set(changed.map(({ now }) => now._id));
+            const verdict = await judge(before, [...before.filter((one) => !replaced.has(one._id)), ...changed.map(({ now }) => now)]);
+            await writeChanged(changed);
+            return { taken: changed.length, ...verdict };
+        },
+
+        /**
+         * What merging a fork into its parent would do, against the fork's base: the records changed
+         * in the fork only (taken), in the parent only (kept), and in both differently (conflicts).
+         *
+         * @param {string} fork
+         * @returns {Promise<MergePlan>}
+         */
+        async mergePlan(fork) {
+            return (await mergeSides(fork)).plan;
+        },
+
+        /**
+         * Merge a fork into its parent: each record changed in the fork only is taken, and each
+         * conflict as chosen; everything is written at once. The fork then carries on level with its
+         * parent: its records are the merged parent's, its own label and lineage kept, and so is its
+         * base, so a later merge compares only what changes after this one.
+         *
+         * @param {string} fork
+         * @param {Object<string, 'fork'|'parent'>} choices - By `kind|key`, one for each conflict
+         * @param {string} actor
+         * @returns {Promise<{into: string, merged: number, introduced: Array<object>, resolved: Array<object>}>}
+         */
+        async merge(fork, choices, actor) {
+            const { plan, sides } = await mergeSides(fork);
+            const unsettled = plan.conflicts.filter((one) => !['fork', 'parent'].includes(choices?.[`${one.kind}|${one.key}`]));
+            if (unsettled.length) throw new ValidationError(unsettled.map((one) => `${one.kind} ${one.key} changed in both: choose the fork's or the parent's`));
+            const parent = plan.into;
+            const taking = [...plan.taken, ...plan.conflicts.filter((one) => choices[`${one.kind}|${one.key}`] === 'fork')];
+            const changes = taking.map((one) => {
+                const was = sides.parent.get(`${one.kind}|${one.key}`) ?? null;
+                const theirs = sides.fork.get(`${one.kind}|${one.key}`);
+                if (!theirs) return { was, now: null };
+                const body = one.kind === 'version' ? { ...theirs.body, ...versionOwn(was.body) } : theirs.body;
+                return { was, now: stamp(record(parent, one.kind, one.kind === 'version' ? parent : one.key, body), actor) };
+            });
+            const before = [...sides.parent.values()];
+            const gone = new Set(changes.map(({ was }) => was?._id).filter(Boolean));
+            const after = [...before.filter((one) => !gone.has(one._id)), ...changes.map(({ now }) => now).filter(Boolean)];
+            const verdict = await judge(before, after);
+            await writeChanged(changes.filter(({ now }) => now));
+            for (const { was } of changes.filter(({ now }) => !now)) {
+                const removed = await records().deleteOne({ _id: was._id, modified: was.modified });
+                if (!removed.deletedCount) await refuseStale(was._id, describe(was.kind, was.key));
+            }
+            const mergedParent = await needRecords(parent);
+            const forkVersion = sides.fork.get('version|');
+            await records().deleteMany({ version: fork });
+            await records().insertMany(mergedParent.map((one) => (one.kind === 'version'
+                ? stamp(record(fork, 'version', fork, { ...one.body, ...versionOwn(forkVersion.body) }), actor)
+                : { ...record(fork, one.kind, one.key, one.body), modified: one.modified, modifiedBy: one.modifiedBy })));
+            await keepBase(fork, mergedParent);
+            return { into: parent, merged: changes.length, ...verdict };
         },
 
         /** What differs from one Version to another. */

@@ -5,12 +5,15 @@
  * @module model/serializations/json/view
  */
 
+import { genEdgeRows } from '../../build/edgeRows.js';
+import { edgeNames } from '../edgeNames.js';
 import { lastMade } from '../lastMade.js';
 
 import { openJson } from './openJson.js';
 import { datatypeSchema, genJsonSchema, pointerAt } from './schema.js';
 
 const schemaOf = lastMade(genJsonSchema);
+const rowsOf = lastMade(genEdgeRows);
 
 /**
  * Every JSON name in the model, by record, for a tree drawn in JSON's names.
@@ -25,16 +28,18 @@ export function jsonNames(model) {
         // A class a Type chooses is known in JSON by its Type value.
         classes: Object.fromEntries(Object.keys(raw.classes).map((id) => [id, json.isTyped(id) ? json.typeValue(id) : json.className(id)])),
         datatypes: {},
-        properties: Object.fromEntries(Object.keys(raw.properties).map((id) => [id, json.jsonKey(id)])),
+        properties: Object.fromEntries(model.propertyIds().map((id) => [id, json.jsonKey(id)])),
         vocabularies: {},
         values: Object.fromEntries(Object.entries(raw.vocabularies).map(([id, vocabulary]) => [id,
             Object.fromEntries(vocabulary.values.map((value) => [value.term, json.valueName(id, value)]))])),
+        // A direction is its verb's key under `edges`, or the keys leading to its property.
+        ...edgeNames(model, ((one) => (one.end.verb ? json.verbKey(one.end.verb) : json.keysAlong(one.holder, one.end.path).join('.'))), json.verbKey),
     };
 }
 
 /**
  * @param {object} model - From `openModel`
- * @param {'version'|'class'|'property'|'vocabulary'|'datatype'} kind
+ * @param {'version'|'class'|'property'|'vocabulary'|'datatype'|'edge'|'verb'} kind
  * @param {string} key
  * @returns {{facts: Array<{label: string, value: string}>, derived: object, values?: Array<object>,
  *   paths?: Array<{path: string[], text: string}>, snippet: {language: string, text: string}|null}} `paths`
@@ -65,21 +70,17 @@ export function jsonView(model, kind, key) {
         const facts = [];
         let snippet = null;
         if (json.isTyped(key)) {
-            // A class a Type chooses has no definition of its own: it is a value, and the keys it allows.
-            const entry = json.subclassTable().find((one) => one.class === root)?.values.find((one) => one.class === key);
-            facts.push({ label: 'Written as', value: `${json.typeKey(root)}: "${json.typeValue(key)}"` });
-            facts.push({ label: 'Inside', value: json.className(json.jsonEntityOf(key) ?? root) });
-            snippet = text({
-                [json.typeKey(root)]: json.typeValue(key),
-                [json.bagKey(root)]: Object.fromEntries((entry?.keys ?? []).filter((one) => one.inPropertiesObject)
-                    .map((one) => [one.key, `${one.required ? 'required' : 'optional'}${one.cardinality ? ', a list' : ''}`])),
-            });
+            // A class a Type chooses has no definition of its own: it is its root's, with a subtype value.
+            const entity = json.jsonEntityOf(key);
+            facts.push(entity ? { label: 'entityType', value: json.className(entity) } : { label: 'Name', value: json.className(root) });
+            facts.push({ label: json.typeKey(root), value: json.typeValue(key) });
+            snippet = text(genJsonSchema(model, { subtype: key }));
         } else {
-            facts.push({ label: 'Definition', value: json.className(key) });
-            if (model.isEntity(key) && !model.cls(key).abstract) facts.push({ label: 'entityType', value: json.className(key) });
+            // An Entity is named by its entityType; any other class by the definition it is written as.
+            if (json.jsonEntities().includes(key)) facts.push({ label: 'entityType', value: json.className(key) });
+            else facts.push({ label: 'Name', value: json.className(key) });
             if (root === key) {
-                facts.push({ label: 'Type field', value: json.typeKey(key) });
-                facts.push({ label: 'Type values', value: json.typeValues(key).join(', ') });
+                facts.push({ label: json.typeKey(key), value: json.typeValues(key).join(', ') });
                 facts.push({ label: 'Properties object', value: json.bagKey(key) });
             }
             const def = defOf(key);
@@ -88,8 +89,10 @@ export function jsonView(model, kind, key) {
         }
         // Each row path in the block, as JSON writes it: the merge key's parts as dotted keys.
         const paths = (model.cls(key).json?.mergeKey ?? []).map((path) => ({ path, text: json.keysAlong(key, path).join('.') }));
+        // An Entity's name is its entityType, so it has no override; short segments are kept for dotted values but not offered.
+        const hidden = [...(model.isEntity(key) && !json.isTyped(key) ? ['name'] : []), 'typeField.shortSegments'];
         return {
-            facts, derived: { name: json.derivedClassName(key) }, paths, snippet,
+            facts, derived: { name: json.derivedClassName(key) }, hidden, paths, snippet,
         };
     }
 
@@ -111,7 +114,7 @@ export function jsonView(model, kind, key) {
     }
 
     if (kind === 'datatype') {
-        const users = model.propertiesOfDatatype(key).map(json.jsonKey);
+        const users = [...new Set(model.rowsOfDatatype(key).map((row) => json.jsonKey(row.property)))];
         return {
             facts: [{ label: 'Written inline at', value: users.join(', ') || 'no property' }],
             derived: {},
@@ -122,12 +125,39 @@ export function jsonView(model, kind, key) {
     if (kind === 'vocabulary') {
         const vocabulary = raw.vocabularies[key];
         const names = vocabulary.values.map((value) => json.valueName(key, value));
-        const keys = model.propertiesUsing(key).map(json.jsonKey);
+        const keys = [...new Set(model.rowsUsing(key).map((row) => json.jsonKey(row.property)))];
         return {
             facts: [{ label: 'Used by', value: keys.join(', ') || 'no property' }],
             derived: {},
             values: vocabulary.values.map((value) => ({ term: value.term, name: json.valueName(key, value), derived: { name: json.valueName(key, value, { derived: true }) } })),
             snippet: text(vocabulary.strictness === 'closed' ? { enum: names } : { 'x-controlledValues': names }),
+        };
+    }
+
+    // An edge or a verb as OMC-JSON stores it: the rows omc-util's edge table is built from.
+    if (kind === 'edge' || kind === 'verb') {
+        const { document } = rowsOf(model);
+        const shown = ((row) => ({
+            on: row.domain, path: row.path, allowed: row.allowed, ...(row.maxItems !== undefined ? { maxItems: row.maxItems } : {}), inverse: row.inverse?.path ?? null,
+        }));
+        if (kind === 'edge') {
+            const rows = document.rows.filter((row) => row.edges.includes(key));
+            const ends = model.edgeEnds().filter((one) => one.edge.id === key);
+            return {
+                facts: ends.map((one) => ({
+                    label: one.side === 'forward' ? 'Forward' : 'Reverse',
+                    value: one.end.verb ? `edges.${json.verbKey(one.end.verb)}` : json.keysAlong(one.holder, one.end.path).join('.'),
+                })),
+                derived: {},
+                snippet: { ...text(rows.map(shown)), title: 'Where OMC-JSON stores it' },
+            };
+        }
+        const verbKey = json.verbKey(key);
+        const pair = model.verb(key)?.pair;
+        return {
+            facts: [{ label: 'Key', value: verbKey }, ...(pair ? [{ label: 'Pairs with', value: json.verbKey(pair) }] : [])],
+            derived: { name: json.derivedVerbKey(key) },
+            snippet: { ...text(document.rows.filter((row) => row.bucket === 'edges' && row.predicate === verbKey).map(shown)), title: 'Where OMC-JSON stores it' },
         };
     }
     return { facts: [], derived: {}, snippet: null };

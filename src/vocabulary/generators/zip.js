@@ -21,14 +21,16 @@ import JSZip from 'jszip';
  *
  * The date on every entry is fixed. Zip records a modification time per file, so stamping "now"
  * makes two exports of an unchanged vocabulary differ byte for byte — which defeats the one check
- * that tells somebody whether a published artifact actually changed.
+ * that tells somebody whether a published artifact actually changed. It is 1 January 1980, zip's
+ * earliest date; anything earlier wraps to 2098. Entries for folders are left out, since JSZip
+ * would stamp them with the time of the export.
  *
  * @param {Array<{name: string, body: string|Buffer}>} files
  * @returns {Promise<Buffer>}
  */
 export async function toZip(files) {
     const zip = new JSZip();
-    const date = new Date(0);
+    const date = new Date(Date.UTC(1980, 0, 1));
 
     // Two schemes may share a name, and an unzipper silently drops one of two identical entries,
     // so a repeated name is numbered.
@@ -37,7 +39,7 @@ export async function toZip(files) {
         const seen = used.get(file.name) ?? 0;
         used.set(file.name, seen + 1);
         const name = seen ? file.name.replace(/(\.[^.]+)$/, `-${seen + 1}$1`) : file.name;
-        zip.file(name, file.body, { date });
+        zip.file(name, file.body, { date, createFolders: false });
     });
 
     return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });

@@ -1,9 +1,12 @@
 /**
  * What an editor shows of one record as the model documents write it: the attributes table, as
- * markdown, and the reference a document puts it in with.
+ * markdown, and the reference a document puts it in with. A class's view also gives its attributes
+ * and relationships tables apart (`tables`), which the Doc Editor draws where a document cites them.
  *
  * @module model/serializations/docs/view
  */
+
+import { edgeNames } from '../edgeNames.js';
 
 import { openDocs, table } from './openDocs.js';
 
@@ -28,12 +31,14 @@ export function docsNames(model) {
         properties,
         vocabularies: Object.fromEntries(Object.keys(raw.vocabularies).map((id) => [id, model.label(id)])),
         values: {},
+        // A direction is its verb's word, or the attribute holding it.
+        ...edgeNames(model, ((one) => (one.end.verb ? docs.verbWord(one.end.verb) : model.label(one.end.path.at(-1)))), docs.verbWord),
     };
 }
 
 /**
  * @param {object} model - From `openModel`
- * @param {'version'|'class'|'property'|'vocabulary'|'datatype'} kind
+ * @param {'version'|'class'|'property'|'vocabulary'|'datatype'|'edge'|'verb'} kind
  * @param {string} key
  * @returns {{facts: Array<{label: string, value: string}>, derived: object, snippet: {language: string, text: string}|null}}
  */
@@ -53,6 +58,8 @@ export function docsView(model, kind, key) {
             ],
             derived: {},
             snippet: markdown(docs.classMarkdown(key)),
+            // Each on its own, as a document places them: `{{properties=…}}` and `{{edges=…}}`.
+            tables: { properties: docs.attributesTable(key), edges: docs.relationshipsTable(key) },
         };
     }
 
@@ -60,7 +67,7 @@ export function docsView(model, kind, key) {
         const on = model.holders(key);
         const cells = on.map((id) => {
             const row = model.cls(id).properties.find((one) => one.property === key);
-            return [docs.linked(id), docs.attribute(row), docs.type(key), docs.description(row)];
+            return [docs.linked(id), docs.attribute(row), docs.type(row), docs.description(row)];
         });
         return {
             facts: [{ label: 'A row of', value: on.map((id) => model.label(id)).join(', ') || 'no class' }],
@@ -72,7 +79,7 @@ export function docsView(model, kind, key) {
     }
 
     if (kind === 'datatype') {
-        const users = model.propertiesOfDatatype(key).map((id) => model.label(id));
+        const users = model.rowsOfDatatype(key).map((row) => `${model.label(row.from)} ${model.label(row.property)}`);
         return {
             facts: [{ label: 'The type of', value: users.join(', ') || 'no property' }],
             derived: {},
@@ -91,6 +98,22 @@ export function docsView(model, kind, key) {
             facts: [{ label: 'Values', value: `${vocabulary.values.length}, ${strictness}` }],
             derived: {},
             snippet: markdown(`*Values of ${model.label(key)} (${strictness})*\n\n${table(['Value', 'Definition'], cells)}`),
+        };
+    }
+
+    if (kind === 'edge' || kind === 'verb') {
+        const mine = docs.relationshipRows().filter((row) => (kind === 'edge' ? row.edge === key : row.verbs.includes(key)));
+        const edge = kind === 'edge' ? raw.edges.find((one) => one.id === key) : null;
+        const property = edge?.forward.path?.[edge.forward.path.length - 1];
+        const attribute = property && model.cls(edge.domain)?.properties.find((one) => one.property === property);
+        const facts = kind === 'edge'
+            ? [...(attribute ? [{ label: 'Attribute row', value: docs.attribute(attribute, { classId: edge.domain }) }] : []),
+                { label: 'Relationships rows', value: String(mine.length) }]
+            : [{ label: 'Verb', value: docs.verbWord(key) }, { label: 'Relationships rows', value: String(mine.length) }];
+        return {
+            facts,
+            derived: {},
+            snippet: mine.length ? markdown(table(['Domain', 'Relationship', 'Range', 'Notes'], mine.map((row) => row.cells))) : null,
         };
     }
 

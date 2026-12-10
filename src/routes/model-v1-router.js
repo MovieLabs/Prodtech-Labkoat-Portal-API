@@ -15,6 +15,7 @@ import express from 'express';
 import { formatSchema } from '../model/format.js';
 import { SERIALIZATIONS } from '../model/serializations/index.js';
 import { mongoModelStore } from '../model/store/collections.js';
+import { toZip } from '../vocabulary/generators/zip.js';
 
 import {
     actorOf, authenticated, basedOnOf, writeFailed,
@@ -28,9 +29,9 @@ router.get('/format', authenticated, (req, res) => {
     res.json(formatSchema());
 });
 
-/** The serializations a Version is written in: `[{name, label}]`. */
+/** The serializations a Version is written in: `[{name, label, settingsTitle}]`, the last where one titles its settings otherwise than `<label> Settings`. */
 router.get('/serializations', authenticated, (req, res) => {
-    res.json(SERIALIZATIONS.map(({ name, label }) => ({ name, label })));
+    res.json(SERIALIZATIONS.map(({ name, label, settingsTitle }) => ({ name, label, settingsTitle })));
 });
 
 /** Every name a serialization gives a Version's classes, properties, vocabularies and values. */
@@ -115,7 +116,7 @@ router.delete('/versions/:version/records/:kind/:key', authenticated, async (req
     }
 });
 
-/** Replace a local term with a vocabulary term: `{from, to}`. */
+/** Replace a term with another in every record of the Version: `{from, to}`, `to` a vocabulary term or a local term of the Version. */
 router.post('/versions/:version/reidentify', authenticated, async (req, res, next) => {
     try {
         const { from, to } = req.body ?? {};
@@ -138,6 +139,80 @@ router.get('/versions/:version/model', authenticated, async (req, res, next) => 
 router.get('/versions/:version/check', authenticated, async (req, res, next) => {
     try {
         res.json(await store.check(req.params.version));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
+/** What a Build of the Version would write and where, and why it could not publish: `?kind=test|publication`. */
+router.get('/versions/:version/build/plan', authenticated, async (req, res, next) => {
+    try {
+        res.json(await store.buildPlan(req.params.version, String(req.query.kind ?? 'test')));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
+/**
+ * A Build of the Version, as a zip to unpack at the root of the model repository: `?kind=test|publication`,
+ * and `&only=<id>,<id>` for some of its outputs. One output with `&file=true` comes as the file itself.
+ * A publication Build that is refused answers 422 with the reasons.
+ */
+router.get('/versions/:version/build', authenticated, async (req, res, next) => {
+    try {
+        const kind = String(req.query.kind ?? 'test');
+        const only = typeof req.query.only === 'string' && req.query.only ? req.query.only.split(',') : null;
+        const { files, refusals } = await store.build(req.params.version, { kind, only });
+        if (kind === 'publication' && refusals.length) {
+            res.status(422).json({ message: 'The Version cannot be built for publication', errors: refusals });
+            return;
+        }
+        if (req.query.file === 'true' && files.length === 1) {
+            const [one] = files;
+            res.set('Content-Disposition', `attachment; filename="${one.name.split('/').pop()}"`);
+            res.type(one.name.split('.').pop());
+            res.send(one.body);
+            return;
+        }
+        res.set('Content-Disposition', `attachment; filename="${req.params.version}-${kind}-build.zip"`);
+        res.type('application/zip');
+        res.send(await toZip(files));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
+/** The terms a Version holds copies of that the vocabulary now words otherwise: `[{id, held, vocabulary}]`. */
+router.get('/versions/:version/terms/drift', authenticated, async (req, res, next) => {
+    try {
+        res.json(await store.termDrift(req.params.version));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
+/** Take the vocabulary's wording of some terms into the Version's copies: `{ids}`. */
+router.post('/versions/:version/terms/take', authenticated, async (req, res, next) => {
+    try {
+        res.json(await store.takeTerms(req.params.version, Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [], await actorOf(req)));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
+/** What merging the fork into its parent would do: `{fork, into, taken, kept, conflicts}`. */
+router.get('/versions/:version/merge', authenticated, async (req, res, next) => {
+    try {
+        res.json(await store.mergePlan(req.params.version));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
+/** Merge the fork into its parent: `{choices: {'kind|key': 'fork'|'parent'}}`, one for each conflict. */
+router.post('/versions/:version/merge', authenticated, async (req, res, next) => {
+    try {
+        res.json(await store.merge(req.params.version, req.body?.choices ?? {}, await actorOf(req)));
     } catch (err) {
         writeFailed(err, res, next);
     }

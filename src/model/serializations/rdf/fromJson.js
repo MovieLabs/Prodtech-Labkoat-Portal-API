@@ -49,14 +49,13 @@ export function jsonToRdf(model, document) {
         return [classId, ...model.descendants(classId)].find((id) => json.typeValue(id) === value) ?? classId;
     });
 
-    const literal = ((propertyId, value) => {
-        const p = raw.properties[propertyId];
-        const vocabulary = p.vocabulary && vocabularies.get(p.vocabulary);
+    const literal = ((row, value) => {
+        const vocabulary = row.vocabulary && vocabularies.get(row.vocabulary);
         const listed = vocabulary?.values.find((one) => one.notation === value);
         if (listed) return listed.iri;
         // A value outside a vocabulary is written as text, so the list's shape reports it.
         // A string value of a property that takes strings among other types is a string.
-        const bases = model.valueTypes(propertyId).map((one) => one.base);
+        const bases = model.valueTypes(row).map((one) => one.base);
         const type = typeof value === 'string' && bases.includes('string')
             ? 'string'
             : bases.find((one) => one && one !== 'any');
@@ -71,10 +70,12 @@ export function jsonToRdf(model, document) {
     /** The edge property for `edges.<verb>.<Type>` on an Entity of a class, or null. */
     const edgeProperty = ((classId, verb, type) => {
         const lineage = [classId, ...model.ancestors(classId)];
-        const hit = model.edgeEnds().find(({ end, holder, target }) => end.placement === 'edges' && end.verb === verb && end.rdf
-            && (lineage.includes(holder) || model.ancestors(holder).includes(classId))
-            && json.className(json.jsonEntityOf(target) ?? target) === type);
-        return hit ? `omc:${hit.end.rdfName}` : null;
+        const hit = model.edgeEnds().find(({
+            edge, end, holder, from, to,
+        }) => end.verb && json.verbKey(end.verb) === verb
+            && (lineage.includes(holder) || model.edgeReach(edge, from).includes(classId))
+            && model.edgeReach(edge, to).some((id) => json.className(json.jsonEntityOf(id) ?? id) === type));
+        return hit ? `omc:${rdf.endName(hit)}` : null;
     });
 
     /** Write an object's keys as triples on a subject, for the class it is. */
@@ -107,7 +108,7 @@ export function jsonToRdf(model, document) {
             const predicate = `omc:${rdf.propertyName(row.property)}`;
             (Array.isArray(value) ? value : [value]).forEach((item, i) => {
                 if (item === null) return;
-                const target = model.classTypes(row.property)[0];
+                const target = model.classTypes(row)[0];
                 if (target && model.isEntity(target)) {
                     const iri = iriOf(item?.identifier);
                     if (iri) triples.push(`${subject} ${predicate} ${iri} .`);
@@ -118,7 +119,7 @@ export function jsonToRdf(model, document) {
                     triples.push(`${subject} ${predicate} ${node} .`);
                     writeObject(node, chosen(target, item), item, `${path}.${key}`);
                 } else {
-                    triples.push(`${subject} ${predicate} ${literal(row.property, item)} .`);
+                    triples.push(`${subject} ${predicate} ${literal(row, item)} .`);
                 }
             });
         });

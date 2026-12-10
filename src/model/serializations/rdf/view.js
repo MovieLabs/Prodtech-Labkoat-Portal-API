@@ -5,6 +5,7 @@
  * @module model/serializations/rdf/view
  */
 
+import { edgeNames } from '../edgeNames.js';
 import { lastMade } from '../lastMade.js';
 
 import {
@@ -33,17 +34,18 @@ export function rdfNames(model) {
     const { rdf, vocabularies } = madeFor(model).declared;
     return {
         classes: Object.fromEntries(Object.keys(raw.classes).map((id) => [id, rdf.className(id)])),
-        properties: Object.fromEntries(Object.keys(raw.properties).map((id) => [id, rdf.propertyName(id)])),
+        properties: Object.fromEntries(model.propertyIds().map((id) => [id, rdf.propertyName(id)])),
         vocabularies: Object.fromEntries(Object.keys(raw.vocabularies).map((id) => [id, rdf.vocabularyName(id)])),
         datatypes: Object.fromEntries(Object.keys(raw.datatypes).map((id) => [id, rdf.datatypeName(id)])),
         values: Object.fromEntries([...vocabularies.values()].map((vocabulary) => [vocabulary.id,
             Object.fromEntries(vocabulary.values.map((value) => [value.term, value.local]))])),
+        ...edgeNames(model, rdf.endName, rdf.verbName),
     };
 }
 
 /**
  * @param {object} model - From `openModel`
- * @param {'version'|'class'|'property'|'vocabulary'|'datatype'} kind
+ * @param {'version'|'class'|'property'|'vocabulary'|'datatype'|'edge'|'verb'} kind
  * @param {string} key
  * @returns {{facts: Array<{label: string, value: string}>, derived: object, snippet: {language: string, text: string}|null}}
  */
@@ -71,6 +73,22 @@ export function rdfView(model, kind, key) {
         return {
             facts: [{ label: 'Value-set class', value: `omc:${rdf.vocabularyName(key)}` }, { label: 'Scheme', value: vocabularies.get(key)?.scheme ?? '' }],
             derived: { name: rdf.derivedVocabularyName(key) },
+            snippet,
+        };
+    }
+    if (kind === 'edge') {
+        const ends = model.edgeEnds().filter((one) => one.edge.id === key);
+        return {
+            facts: ends.map((one) => ({ label: one.side === 'forward' ? 'Forward' : 'Reverse', value: `omc:${rdf.endName(one)}` })),
+            derived: Object.fromEntries(ends.map((one) => [one.side, { name: rdf.derivedEndName(one) }])),
+            snippet,
+        };
+    }
+    if (kind === 'verb') {
+        const pair = model.verb(key)?.pair;
+        return {
+            facts: [{ label: 'Verb', value: `omc:${rdf.verbName(key)}` }, ...(pair ? [{ label: 'Inverse of', value: `omc:${rdf.verbName(pair)}` }] : [])],
+            derived: { name: rdf.derivedVerbName(key) },
             snippet,
         };
     }

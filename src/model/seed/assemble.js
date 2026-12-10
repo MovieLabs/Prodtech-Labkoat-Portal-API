@@ -113,7 +113,7 @@ export function assemble(read, matched, version, rootEntityId) {
     const rootEntity = useTerm(rootEntityId);
     classHolders.add(rootEntity);
     classes[rootEntity] = {
-        abstract: true, is_a: null, closed: false, properties: [], ...deprecation(rootEntity),
+        abstract: true, is_a: null, properties: [], ...deprecation(rootEntity),
     };
     // What every v3.0 Entity takes in is the root Entity's own: its rows are filed there.
     const entityProperties = read.classes.find((cls) => cls.kind === 'base');
@@ -128,13 +128,12 @@ export function assemble(read, matched, version, rootEntityId) {
         classes[id] = {
             abstract: false,
             is_a: cls.kind === 'entity' ? rootEntity : null,
-            closed: cls.closed,
             properties: [],
             ...deprecation(id),
         };
         wanted.classes.set(id, cls.name);
         const root = roots.get(cls.name);
-        if (root) classes[id].json = { typeField: { required: root.selector.min > 0 } };
+        if (root) classes[id].json = { typeField: {} };
     });
 
     // ---- properties ----
@@ -274,7 +273,10 @@ export function assemble(read, matched, version, rootEntityId) {
         if (!wanted.keys.has(property)) wanted.keys.set(property, row.key);
         else if (wanted.keys.get(property) !== row.key) decide('name', row.key, `${property} is also the key ${wanted.keys.get(property)}; one property has one key`);
         const list = row.array && row.max !== 1;
-        return { property, required: row.required, ...(list ? { cardinality: { minItems: row.minItems ?? 0, maxItems: row.max } } : {}) };
+        const { types, vocabulary } = properties[property];
+        return {
+            property, types, ...(vocabulary ? { vocabulary } : {}), required: row.required, ...(list ? { cardinality: { minItems: row.minItems ?? 0, maxItems: row.max } } : {}),
+        };
     });
 
     read.classes.filter((cls) => !bags.has(cls.name)).forEach((cls) => {
@@ -330,7 +332,6 @@ export function assemble(read, matched, version, rootEntityId) {
             classes[id] = {
                 abstract: false,
                 is_a: classOfNotation.get(parent) ?? rootId,
-                closed: false,
                 properties: [],
                 ...deprecation(id),
             };
@@ -363,6 +364,7 @@ export function assemble(read, matched, version, rootEntityId) {
         vocabularies,
         datatypes,
         edges: [],
+        verbs: {},
         rules: [],
     };
 
@@ -371,15 +373,15 @@ export function assemble(read, matched, version, rootEntityId) {
     const override = ((record, name) => {
         record.json = { ...(record.json ?? {}), name };
     });
-    // A Type field takes short segments where they leave fewer of its Subclasses needing an override.
+    // A Type field keeps full segments where they leave fewer of its Subclasses needing an override than short ones.
     const model = openModel(raw);
     json.typeRoots().forEach((rootId) => {
         const misses = (() => model.descendants(rootId).filter((id) => wanted.classes.get(id) !== json.className(id)).length);
-        const full = misses();
-        classes[rootId].json.typeField.shortSegments = true;
         const short = misses();
-        if (short < full) {
-            decide('name', json.typeKey(rootId), `short segments leave ${short} of its Subclasses needing an override, where full ones leave ${full}`);
+        classes[rootId].json.typeField.shortSegments = false;
+        const full = misses();
+        if (full < short) {
+            decide('name', json.typeKey(rootId), `full segments leave ${full} of its Subclasses needing an override, where short ones leave ${short}`);
         } else {
             delete classes[rootId].json.typeField.shortSegments;
         }
@@ -407,6 +409,14 @@ export function assemble(read, matched, version, rootEntityId) {
                 value.json = { name: notationOf.get(value.term) };
                 decide('name', notationOf.get(value.term), `the value ${value.term} "${terms[value.term].label}" gives the JSON value ${derived}, so it is named ${notationOf.get(value.term)}`);
             });
+    });
+
+    // What a row holds is the row's (ADR-0010): a property record keeps only what is said of the term
+    // wherever it is used, and one saying nothing is dropped.
+    Object.entries(properties).forEach(([id, record]) => {
+        delete record.types;
+        delete record.vocabulary;
+        if (!Object.keys(record).length) delete properties[id];
     });
 
     // A value's local term is dropped when nothing names it any more.

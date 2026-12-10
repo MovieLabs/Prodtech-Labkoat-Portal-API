@@ -32,7 +32,8 @@ export function checkJson(model) {
     }
 
     Object.entries(raw.classes).forEach(([id, c]) => {
-        if (c.json?.name) add('warning', `class ${id}`, `name override: JSON ${json.isTyped(id) ? 'Type segment' : 'name'} ${c.json.name}`);
+        if (c.json?.name && model.isEntity(id) && !json.isTyped(id)) add('error', `class ${id}`, `name override ${c.json.name} on an Entity, whose name is its entityType`);
+        else if (c.json?.name) add('warning', `class ${id}`, `name override: JSON ${json.isTyped(id) ? 'Type value' : 'name'} ${c.json.name}`);
         if (c.json?.typeField && c.is_a && json.typeRoot(c.is_a)) {
             add('error', `class ${id}`, `has a Type field under ${model.label(json.typeRoot(c.is_a))}, which has one already`);
         }
@@ -42,7 +43,7 @@ export function checkJson(model) {
             const missed = model.missedStep(id, path);
             if (!model.isEntity(id)) add('error', `class ${id}`, `has the merge key ${words}, which only an Entity has`);
             else if (missed >= 0) add('error', `class ${id}`, `merge key ${words}: ${model.label(path[missed])} is not a row where the key takes it`);
-            else if (model.classTypes(path[path.length - 1]).length) add('error', `class ${id}`, `merge key ${words} ends on a structured value, not a value`);
+            else if (model.lastRows(id, path).some((row) => model.classTypes(row).length)) add('error', `class ${id}`, `merge key ${words} ends on a structured value, not a value`);
         });
         // A class with Subclasses needs a Type to say which one a document holds.
         if (model.hierarchyRoot(id) === id && model.inHierarchy(id) && !json.typeRoot(id)) {
@@ -51,18 +52,19 @@ export function checkJson(model) {
         // Rows written in the properties object are the Type root's own (the shape holds it to having a Type field).
         (c.json?.inPropertiesObject ?? []).filter((propertyId) => !c.properties.some((row) => row.property === propertyId))
             .forEach((propertyId) => add('error', `class ${id}`, `${model.label(propertyId)} is in the properties object but is not one of its own rows`));
-        const keys = json.topRows(id).filter((row) => raw.properties[row.property]).map((row) => [json.jsonKey(row.property), row.property]);
+        const keys = json.topRows(id).map((row) => [json.jsonKey(row.property), row.property]);
         if (json.typeRoot(id) === id) {
             keys.push([json.typeKey(id), `the Type field of ${id}`], [json.bagKey(id), `the properties object of ${id}`]);
-            clash(json.bagRows(id).filter((row) => raw.properties[row.property])
+            clash(json.bagRows(id)
                 .map((row) => [json.jsonKey(row.property), row.property]), `JSON keys of ${json.bagKey(id)} on ${id}`);
-            clash([id, ...model.descendants(id)].map((one) => [json.typeValue(one), one]), `Type values of ${id}`);
+            clash([id, ...model.descendants(id)].filter((one) => !model.cls(one).abstract).map((one) => [json.typeValue(one), one]), `Type values of ${id}`);
         }
         clash(keys, `JSON keys of ${id}`);
     });
 
-    Object.entries(raw.properties).forEach(([id, p]) => {
-        if (p.json?.name) add('warning', `property ${id}`, `name override: JSON key ${p.json.name}`);
+    model.propertyIds().forEach((id) => {
+        const name = model.prop(id)?.json?.name;
+        if (name) add('warning', `property ${id}`, `name override: JSON key ${name}`);
         if (!KEY.test(json.jsonKey(id))) add('error', `property ${id}`, `JSON key ${json.jsonKey(id)} is not letters and digits starting with a letter`);
     });
 

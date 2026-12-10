@@ -49,7 +49,8 @@ export function openModel(raw) {
     /** A thing's model name: its term's preferred label. */
     const label = ((id) => term(id)?.label ?? id);
 
-    const classTypes = ((propertyId) => (prop(propertyId)?.types ?? []).map(classIdOf).filter(Boolean));
+    /** The classes a row holds. A row says what it holds; its term only names it (ADR-0010). */
+    const classTypes = ((row) => (row?.types ?? []).map(classIdOf).filter(Boolean));
     const datatype = ((id) => raw.datatypes?.[id]);
     /** The base datatype a property type is, named or not; null for a class. */
     const baseOf = ((type) => {
@@ -57,15 +58,17 @@ export function openModel(raw) {
         const named = datatypeIdOf(type);
         return named ? (datatype(named)?.base ?? null) : type;
     });
-    /** The datatypes a property holds, base and named, with each one's base. */
-    const valueTypes = ((propertyId) => (prop(propertyId)?.types ?? []).filter((type) => !classIdOf(type))
+    /** The datatypes a row holds, base and named, with each one's base. */
+    const valueTypes = ((row) => (row?.types ?? []).filter((type) => !classIdOf(type))
         .map((type) => ({ type, base: baseOf(type), datatype: datatypeIdOf(type) })));
 
-    /** Each class's direct Subclasses, in model order. */
+    /** Each class's direct Subclasses, by `rank`; those with none follow in model order. */
     const childrenOf = new Map();
     Object.entries(raw.classes).forEach(([id, c]) => {
         if (c.is_a && c.is_a !== id) childrenOf.set(c.is_a, [...(childrenOf.get(c.is_a) ?? []), id]);
     });
+    const rankOf = ((id) => raw.classes[id].rank ?? Infinity);
+    childrenOf.forEach((ids) => ids.sort((a, b) => rankOf(a) - rankOf(b) || 0));
 
     // Both stop at a cycle or a missing class, which the model check reports, so a broken model can
     // still be checked.
@@ -88,8 +91,8 @@ export function openModel(raw) {
         return classId === root || ancestors(classId).includes(root) ? 'entity' : 'propertyClass';
     });
     const isEntity = ((classId) => kindOf(classId) === 'entity');
-    /** A property whose value is an Entity: stored as an edge. */
-    const isIntrinsic = ((propertyId) => classTypes(propertyId).some(isEntity));
+    /** A row whose value is an Entity: stored as an edge. */
+    const isIntrinsic = ((row) => classTypes(row).some(isEntity));
     /** Whether a row holds a list of values rather than one. */
     const isList = ((row) => Boolean(row.cardinality));
     const subclasses = ((classId) => childrenOf.get(classId) ?? []);
@@ -119,6 +122,13 @@ export function openModel(raw) {
     /** Every row a class has: inherited first, from the root down, then its own. */
     const allRows = ((classId) => [...new Set([...ancestors(classId)].reverse().concat(classId))].flatMap(ownRows)
         .map((row) => ({ ...row, inherited: row.from !== classId })));
+
+    /** A class's row for a property, inherited or its own, or undefined. */
+    const rowOf = ((classId, propertyId) => allRows(classId).find((row) => row.property === propertyId));
+    /** The rows for a property on any of these classes or their Subclasses. */
+    const rowsAt = ((classIds, propertyId) => withSubclasses(classIds).flatMap(allRows).filter((row) => row.property === propertyId));
+    /** The classes the rows for a property hold, on any of these classes or their Subclasses. */
+    const heldAt = ((classIds, propertyId) => [...new Set(rowsAt(classIds, propertyId).flatMap(classTypes))]);
 
     /** The rows only some of a class's Subclasses have, in class order. */
     const subclassOnlyRows = ((rootId) => {
@@ -156,34 +166,125 @@ export function openModel(raw) {
     const missedStep = ((from, path) => {
         let at = [from];
         for (const [step, propertyId] of path.entries()) {
-            if (!withSubclasses(at).flatMap(allRows).some((row) => row.property === propertyId)) return step;
-            at = classTypes(propertyId);
+            if (!rowsAt(at, propertyId).length) return step;
+            at = heldAt(at, propertyId);
         }
         return -1;
+    });
+
+    /** The rows a path of property ids ends on, taken row by row from a class; none where it breaks. */
+    const lastRows = ((from, path) => {
+        let at = [from];
+        let rows = [];
+        for (const propertyId of path) {
+            rows = rowsAt(at, propertyId);
+            if (!rows.length) return [];
+            at = heldAt(at, propertyId);
+        }
+        return rows;
     });
 
     /** Whether a path of property ids leads from a class, row by row, to a property reaching the target. */
     const pathReaches = ((from, path, target) => {
         let at = [from];
         for (const propertyId of path) {
-            if (!withSubclasses(at).flatMap(allRows).some((row) => row.property === propertyId)) return false;
-            at = classTypes(propertyId);
+            if (!rowsAt(at, propertyId).length) return false;
+            at = heldAt(at, propertyId);
         }
         return withSubclasses(at).includes(target) || ancestors(target).some((id) => at.includes(id));
     });
 
-    /** Each end of each edge, with the Entity holding it and the one it reaches. */
-    const edgeEnds = (() => raw.edges.flatMap((edge) => [
-        { edge, end: edge.forward, holder: edge.domain, target: edge.range },
-        ...(edge.reverse ? [{ edge, end: edge.reverse, holder: edge.range, target: edge.domain }] : []),
-    ]));
+    /** A verb's record, or undefined. */
+    const verb = ((verbId) => raw.verbs?.[verbId]);
+    /** An edge's reverse direction: its own, else its forward verb's pair, else null. */
+    const reverseOf = ((edge) => {
+        if (edge.reverse !== undefined) return edge.reverse;
+        const pair = edge.forward.verb ? verb(edge.forward.verb)?.pair : undefined;
+        return pair ? { verb: pair } : null;
+    });
+    /**
+     * Each direction of each edge: `holder` is the class at the end it starts from (`from`), `target`
+     * the class at the end it leads to (`to`).
+     */
+    const edgeEnds = (() => raw.edges.flatMap((edge) => {
+        const reverse = reverseOf(edge);
+        return [
+            {
+                edge, side: 'forward', end: edge.forward, holder: edge.domain, target: edge.range, from: 'domain', to: 'range',
+            },
+            ...(reverse
+                ? [{
+                    edge, side: 'reverse', end: reverse, holder: edge.range, target: edge.domain, from: 'range', to: 'domain',
+                }]
+                : []),
+        ];
+    }));
+    /**
+     * The fewest classes whose Subclasses together make up what one end of an edge reaches: its
+     * class, or where it has exceptions, the classes beneath it that hold none. What JSON and RDF
+     * state an end over, so the two agree; an instance of a class above an exception is not
+     * reached, since neither can say "this class but not that one beneath it".
+     */
+    const edgeCover = ((edge, at) => {
+        const excluded = new Set(withSubclasses(edge.except?.[at] ?? []));
+        const cover = ((id) => {
+            if (excluded.has(id)) return [];
+            if (!descendants(id).some((one) => excluded.has(one))) return [id];
+            return subclasses(id).flatMap(cover);
+        });
+        return cover(edge[at]);
+    });
+    /** Every class one end of an edge reaches: those covering it, and the Subclasses beneath them. */
+    const edgeReach = ((edge, at) => withSubclasses(edgeCover(edge, at)));
+    /**
+     * How an edge's end can be narrowed to a term: a value of a Controlled Vocabulary a property it
+     * reaches takes, or a Subclass of a Property class one holds (an Asset whose Asset Function is a
+     * Script). The path is the properties from the class to the one holding it.
+     *
+     * @param {string} classId
+     * @param {string} termId
+     * @returns {{kind: 'value', vocabulary: string, path: string[]}|{kind: 'class', path: string[]}|null}
+     */
+    const narrowingOf = ((classId, termId) => {
+        const walk = ((ids, path, seen) => {
+            for (const row of withSubclasses(ids).flatMap(allRows)) {
+                const { property, vocabulary } = row;
+                if (seen.has(property)) continue;
+                const here = [...path, property];
+                if (vocabulary && raw.vocabularies[vocabulary]?.values.some((one) => one.term === termId)) return { kind: 'value', vocabulary, path: here };
+                const held = classTypes(row).filter((id) => !isEntity(id));
+                if (held.some((id) => descendants(id).includes(termId))) return { kind: 'class', path: here };
+                const found = held.length ? walk(held, here, new Set([...seen, property])) : null;
+                if (found) return found;
+            }
+            return null;
+        });
+        return walk([classId], [], new Set());
+    });
+    /** The properties a class reaches through its rows and the Property classes they hold, each once. */
+    const reachableProperties = ((classId) => {
+        const seen = new Set();
+        const walk = ((ids) => withSubclasses(ids).flatMap(allRows).forEach((row) => {
+            if (seen.has(row.property)) return;
+            seen.add(row.property);
+            walk(classTypes(row).filter((id) => !isEntity(id)));
+        }));
+        walk([classId]);
+        return [...seen];
+    });
 
     /** The classes whose own rows hold a property. */
     const holders = ((propertyId) => Object.keys(raw.classes).filter((id) => cls(id).properties.some((row) => row.property === propertyId)));
-    /** The properties a named datatype is a type of. */
-    const propertiesOfDatatype = ((datatypeId) => Object.keys(raw.properties).filter((id) => prop(id).types.includes(datatypeType(datatypeId))));
-    /** The properties whose values come from a vocabulary. */
-    const propertiesUsing = ((vocabularyId) => Object.keys(raw.properties).filter((id) => prop(id).vocabulary === vocabularyId));
+    /** Every class's own rows, each marked with its class. */
+    const everyRow = (() => Object.keys(raw.classes).flatMap(ownRows));
+    /** The rows a named datatype is a type of, each marked with its class. */
+    const rowsOfDatatype = ((datatypeId) => everyRow().filter((row) => (row.types ?? []).includes(datatypeType(datatypeId))));
+    /** The rows whose values come from a vocabulary, each marked with its class. */
+    const rowsUsing = ((vocabularyId) => everyRow().filter((row) => row.vocabulary === vocabularyId));
+    /** The properties some class's row uses, each once. */
+    const usedProperties = (() => [...new Set(everyRow().map((row) => row.property))]);
+    /** Every property: those rows use, and those with a record of their own. */
+    const propertyIds = (() => [...new Set([...usedProperties(), ...Object.keys(raw.properties)])]);
 
     /** A value and the values broader than it, from the top of its vocabulary down to it. */
     const valuePath = ((vocabularyId, value) => {
@@ -201,7 +302,8 @@ export function openModel(raw) {
     return {
         raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows,
-        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathReaches, edgeEnds, holders, valuePath,
-        propertiesOfDatatype, propertiesUsing,
+        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathReaches, verb, reverseOf, edgeEnds, edgeReach, edgeCover, narrowingOf,
+        reachableProperties, holders, valuePath, rowOf, rowsAt, heldAt, lastRows, everyRow, usedProperties, propertyIds,
+        rowsOfDatatype, rowsUsing,
     };
 }

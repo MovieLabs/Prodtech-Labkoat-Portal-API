@@ -4,8 +4,8 @@
  *
  * Each finding is `{severity, where, message, layer}`, `layer` being `model` or the serialization
  * that raised it. `error` refuses a Build; `warning` is listed; `release` is refused only at the
- * release cut: a vocabulary term or an Edge Editor edge its owner has not Published, since a Version
- * releases only settled ones. A local term or edge is the Version's own, complete as it is.
+ * release cut: a vocabulary term the vocabulary has not Published, since a Version releases only
+ * settled ones. A local term is the Version's own, complete as it is.
  *
  * @module model/check
  */
@@ -14,7 +14,7 @@ import Ajv2019 from 'ajv/dist/2019.js';
 import addFormats from 'ajv-formats';
 
 import { formatSchema } from './format.js';
-import { isWords } from './serializations/casing.js';
+import { camel, isWords } from './serializations/casing.js';
 import { SERIALIZATIONS } from './serializations/index.js';
 import { isLocal, isSettled } from './terms.js';
 
@@ -76,9 +76,31 @@ export function checkModel(model) {
         if (raw.terms[id] && !isWords(raw.terms[id].label)) add('warning', where, `its name "${raw.terms[id].label}" is not written in words, so the names derived from it may not be what is meant`);
     });
 
-    /** Every class a property's type names. */
-    const heldClasses = new Set(Object.values(raw.properties).flatMap((p) => p.types.map(model.classIdOf).filter(Boolean)));
-    const hasSubsets = Object.keys(raw.version.subsets ?? {}).length > 0;
+    /** Every class a row's type names. */
+    const heldClasses = new Set(model.everyRow().flatMap(model.classTypes));
+    const subsets = raw.version.subsets ?? {};
+    const hasSubsets = Object.keys(subsets).length > 0;
+    Object.entries(subsets).forEach(([name, subset]) => {
+        if (subset.parent === undefined) return;
+        if (!subsets[subset.parent]) {
+            add('error', `subset ${name}`, `sits inside ${subset.parent}, which the Version does not declare`);
+            return;
+        }
+        const seen = new Set([name]);
+        for (let at = subset.parent; at !== undefined && subsets[at]; at = subsets[at].parent) {
+            if (seen.has(at)) {
+                add('error', `subset ${name}`, 'sits inside itself');
+                break;
+            }
+            seen.add(at);
+        }
+    });
+    /** Each subset a part is filed in must be one the Version declares. */
+    const filed = ((part, where) => (part.inSubset ?? []).forEach((name) => {
+        if (!subsets[name]) add('error', where, `is in the subset ${name}, which the Version does not declare`);
+    }));
+    [['property', raw.properties], ['vocabulary', raw.vocabularies], ['datatype', raw.datatypes]]
+        .forEach(([kind, section]) => Object.entries(section).forEach(([id, part]) => filed(part, `${kind} ${id}`)));
 
     Object.entries(raw.classes).forEach(([id, c]) => {
         needTerm(id, `class ${id}`);
@@ -86,18 +108,39 @@ export function checkModel(model) {
         if (c.is_a && !raw.classes[c.is_a]) add('error', `class ${id}`, `is_a ${c.is_a} is not a class`);
         // A class that only leads into a cycle is not reported: each class in the cycle is.
         if (model.ancestors(id).includes(id)) add('error', `class ${id}`, 'is its own ancestor');
-        (c.inSubset ?? []).forEach((name) => {
-            if (!raw.version.subsets?.[name]) add('error', `class ${id}`, `is in the subset ${name}, which the Version does not declare`);
-        });
+        filed(c, `class ${id}`);
         if (hasSubsets && !c.inSubset?.length) add('warning', `class ${id}`, `${model.label(id)} is in no subset`);
         // A Property class is used through a property holding it, or one beneath it a Type chooses.
         if (model.kindOf(id) === 'propertyClass' && !c.is_a && ![id, ...model.descendants(id)].some((one) => heldClasses.has(one))) {
             add('warning', `class ${id}`, `${model.label(id)} is held by no property`);
         }
         if (c.presentation && !model.isEntity(id)) add('error', `class ${id}`, 'has a presentation, which only an Entity has');
+        // What a row holds is said on the row, so it is checked where the row is the class's own.
+        model.ownRows(id).forEach((row) => {
+            const where = `class ${id}`;
+            const name = model.label(row.property);
+            row.types.forEach((type) => {
+                const classId = model.classIdOf(type);
+                const named = model.datatypeIdOf(type);
+                if (classId && !raw.classes[classId]) add('error', where, `${name}: type ${type} is not a class`);
+                if (named && !raw.datatypes[named]) add('error', where, `${name}: type ${type} is not a datatype of this Version`);
+            });
+            if (row.vocabulary && !raw.vocabularies[row.vocabulary]) add('error', where, `${name}: vocabulary ${row.vocabulary} is missing`);
+            if (row.vocabulary && model.valueTypes(row).some((one) => one.base !== 'string')) add('error', where, `${name}: a vocabulary value is a string`);
+            // A row holds a relationship to Entities, a structured value, or a value: never two of them.
+            const classes = model.classTypes(row);
+            const datatypes = model.valueTypes(row).map((one) => one.type);
+            if (classes.length && datatypes.length) add('error', where, `${name} holds both classes and datatypes (${datatypes.join(', ')})`);
+            // A named datatype beside its own base is a union accepting every value of the base.
+            model.valueTypes(row).filter((one) => one.datatype && row.types.includes(one.base)).forEach((one) => {
+                add('warning', where, `${name} holds ${one.base} and ${model.label(one.datatype)}, which restricts ${one.base}: any ${one.base} passes, so the restriction does nothing`);
+            });
+            if (classes.some(model.isEntity) && classes.some((classId) => raw.classes[classId] && !model.isEntity(classId))) {
+                add('error', where, `${name} holds both Entities and Property classes: a relationship to an Entity, or a structured value, not both`);
+            }
+        });
         const seen = new Set();
         model.allRows(id).forEach((row) => {
-            if (!raw.properties[row.property]) add('error', `class ${id}`, `row ${row.property} is not a property`);
             if (seen.has(row.property)) add('error', `class ${id}`, `has ${model.label(row.property)} twice, counting inherited rows`);
             seen.add(row.property);
             const range = row.cardinality;
@@ -108,29 +151,18 @@ export function checkModel(model) {
         settled(id, `class ${id}`);
     });
 
-    Object.entries(raw.properties).forEach(([id, p]) => {
+    const booleans = new Set(model.everyRow().filter((row) => row.types.includes('boolean')).map((row) => row.property));
+    model.usedProperties().forEach((id) => {
         needTerm(id, `property ${id}`);
         inWords(id, `property ${id}`);
-        p.types.forEach((type) => {
-            const classId = model.classIdOf(type);
-            const named = model.datatypeIdOf(type);
-            if (classId && !raw.classes[classId]) add('error', `property ${id}`, `type ${type} is not a class`);
-            if (named && !raw.datatypes[named]) add('error', `property ${id}`, `type ${type} is not a datatype of this Version`);
-        });
-        if (p.types.includes('boolean') && raw.terms[id] && !/^Is\b/.test(raw.terms[id].label)) {
+        if (booleans.has(id) && raw.terms[id] && !/^Is\b/.test(raw.terms[id].label)) {
             add('warning', `property ${id}`, `a boolean's name starts with "Is": "${raw.terms[id].label}"`);
         }
-        if (p.vocabulary && !raw.vocabularies[p.vocabulary]) add('error', `property ${id}`, `vocabulary ${p.vocabulary} is missing`);
-        if (p.vocabulary && model.valueTypes(id).some((one) => one.base !== 'string')) add('error', `property ${id}`, 'a vocabulary value is a string');
-        // A property holds a relationship to Entities, a structured value, or a value: never two of them.
-        const classes = model.classTypes(id);
-        const datatypes = p.types.filter((type) => !model.classIdOf(type));
-        if (classes.length && datatypes.length) add('error', `property ${id}`, `holds both classes and datatypes (${datatypes.join(', ')})`);
-        if (classes.some(model.isEntity) && classes.some((classId) => raw.classes[classId] && !model.isEntity(classId))) {
-            add('error', `property ${id}`, 'holds both Entities and Property classes: a relationship to an Entity, or a structured value, not both');
-        }
-        if (!model.holders(id).length) add('warning', `property ${id}`, `${model.label(id)} is on no class`);
         settled(id, `property ${id}`);
+    });
+    Object.keys(raw.properties).filter((id) => !model.holders(id).length).forEach((id) => {
+        needTerm(id, `property ${id}`);
+        add('warning', `property ${id}`, `${model.label(id)} is on no class`);
     });
 
     Object.entries(raw.datatypes).forEach(([id, d]) => {
@@ -142,13 +174,18 @@ export function checkModel(model) {
         if (d.minimum_value !== undefined && d.maximum_value !== undefined && d.minimum_value > d.maximum_value) {
             add('error', `datatype ${id}`, `its least value ${d.minimum_value} is above its most, ${d.maximum_value}`);
         }
-        if (!model.propertiesOfDatatype(id).length) add('warning', `datatype ${id}`, `${model.label(id)} is the type of no property`);
+        if (!model.rowsOfDatatype(id).length) add('warning', `datatype ${id}`, 'No property currently uses this datatype');
         settled(id, `datatype ${id}`);
     });
 
     Object.entries(raw.vocabularies).forEach(([id, vocabulary]) => {
         needTerm(id, `vocabulary ${id}`);
         inWords(id, `vocabulary ${id}`);
+        // A Version importing from a view takes every Controlled Vocabulary's values from it; a frozen
+        // Version and its Patches keep the values they copied, so their own are no finding.
+        if (raw.version.vocabularyView && !vocabulary.imported && vocabulary.values.length) {
+            add('warning', `vocabulary ${id}`, `${model.label(id)} holds values of its own: its values belong in the vocabulary, arranged under it and placed in the Version's view`);
+        }
         const terms = new Set();
         vocabulary.values.forEach((value) => {
             needTerm(value.term, `vocabulary ${id}`);
@@ -165,7 +202,19 @@ export function checkModel(model) {
         settled(id, `vocabulary ${id}`);
     });
 
-    // Edges: each end is held by an Entity, as an intrinsic property it has or a verb in its edges object.
+    // Verbs: each a term named in camelCase, as every serialization writes it, its pair a verb that pairs back.
+    Object.entries(raw.verbs).forEach(([id, v]) => {
+        needTerm(id, `verb ${id}`);
+        const name = raw.terms[id]?.label;
+        if (name !== undefined && camel(name) !== name) add('warning', `verb ${id}`, `its name "${name}" is not written in camelCase (${camel(name)})`);
+        filed(v, `verb ${id}`);
+        settled(id, `verb ${id}`);
+        if (v.pair === undefined) return;
+        if (!raw.verbs[v.pair]) add('error', `verb ${id}`, `its pair ${v.pair} is not a verb`);
+        else if (raw.verbs[v.pair].pair !== id) add('warning', `verb ${id}`, `pairs with ${model.label(v.pair)}, which does not pair back`);
+    });
+
+    // Edges: between two Entities, each direction held by its start as an intrinsic property it reaches or a verb.
     const edgeIds = new Set();
     raw.edges.forEach((edge) => {
         const where = `edge ${edge.id} ${model.label(edge.domain)} → ${model.label(edge.range)}`;
@@ -174,23 +223,36 @@ export function checkModel(model) {
         [edge.domain, edge.range].forEach((id) => {
             if (!model.isEntity(id)) add('error', where, `${id} is not an Entity`);
         });
-        if (!isLocal(edge.id) && !isSettled(edge.status)) add('release', where, `the edge is ${edge.status} in the Edge Editor, not published`);
+        filed(edge, where);
+        if (!model.reverseOf(edge)) add('warning', where, 'has no inverse');
+        ['domain', 'range'].forEach((at) => {
+            (edge.except?.[at] ?? []).forEach((id) => {
+                if (!model.descendants(edge[at]).includes(id)) add('error', where, `excepts ${model.label(id)}, which is not beneath ${model.label(edge[at])}`);
+            });
+            const value = edge.narrow?.[at];
+            if (value === undefined) return;
+            if (!model.narrowingOf(edge[at], value)) {
+                add('error', where, `narrows ${model.label(edge[at])} to ${model.label(value)}, which is neither a value of a Controlled Vocabulary it holds nor a Subclass of a Property class it holds`);
+            }
+        });
     });
     const held = new Map();
     model.edgeEnds().forEach(({ edge, end, holder, target }) => {
-        const where = `edge ${model.label(holder)} → ${model.label(target)}`;
-        if (end.placement === 'property') {
+        const where = `edge ${edge.id} ${model.label(holder)} → ${model.label(target)}`;
+        if (end.path) {
             // A path that stopped reaching its target keeps its edge, flagged rather than deleted.
             if (raw.classes[holder] && !model.pathReaches(holder, end.path, target)) {
                 add('error', where, `${end.path.map(model.label).join('.')} does not lead from ${model.label(holder)} to ${model.label(target)}`);
-            } else if (raw.properties[end.path[end.path.length - 1]] && !model.isIntrinsic(end.path[end.path.length - 1])) {
+            } else if (!model.lastRows(holder, end.path).some(model.isIntrinsic)) {
                 add('error', where, `${model.label(end.path[end.path.length - 1])} is not an intrinsic property`);
             }
             return;
         }
+        if (!raw.verbs[end.verb]) add('error', where, `${end.verb} is not a verb`);
         // A symmetric edge (related, both ways) holds the same verb at both ends: one edge, not two.
-        const key = `${holder} ${end.verb} ${target}`;
-        if (held.has(key) && held.get(key) !== edge) add('error', where, `${end.verb} to ${model.label(target)} is held by two edges`);
+        // Edges narrowed differently are different edges.
+        const key = `${holder} ${end.verb} ${target} ${JSON.stringify(edge.narrow ?? null)}`;
+        if (held.has(key) && held.get(key) !== edge) add('error', where, `${model.label(end.verb)} to ${model.label(target)} is held by two edges`);
         held.set(key, edge);
     });
 

@@ -17,8 +17,14 @@ const PLACES = {
     property: ['properties', 'properties', 'additionalProperties'],
     vocabulary: ['properties', 'vocabularies', 'additionalProperties'],
     datatype: ['properties', 'datatypes', 'additionalProperties'],
+    subset: ['properties', 'version', 'properties', 'subsets', 'additionalProperties'],
+    edge: ['properties', 'edges', 'items'],
+    verb: ['properties', 'verbs', 'additionalProperties'],
     value: ['properties', 'vocabularies', 'additionalProperties', 'properties', 'values', 'items'],
 };
+
+/** Where else a kind's blocks go: an imported vocabulary's settings on a value take a value's blocks. */
+const ALSO = { value: [['properties', 'vocabularies', 'additionalProperties', 'properties', 'valueSettings', 'additionalProperties']] };
 
 let assembled = null;
 
@@ -36,8 +42,40 @@ export function formatSchema() {
             if (place.properties[serialization.name]) throw new Error(`${serialization.name} is already a property of a ${kind} record`);
             place.properties[serialization.name] = block.schema;
             if (block.required) place.required = [...(place.required ?? []), serialization.name];
+            (ALSO[kind] ?? []).forEach((path) => {
+                path.reduce((node, key) => node[key], schema).properties[serialization.name] = block.schema;
+            });
         });
     });
     assembled = schema;
     return schema;
+}
+
+/** Each serialization's class-block fields that list the class's own rows, as `[serialization, field]`. */
+let rowFields = null;
+
+/**
+ * A class record with each serialization's lists of its own rows (`#/$defs/classRow`) kept to the
+ * rows it has, a list left empty taken out: a row moved or removed leaves no setting naming it.
+ *
+ * @param {object} body - A class record's body
+ * @returns {object} The body, or a copy where a list changed
+ */
+export function withRowListsInStep(body) {
+    if (!rowFields) {
+        const blocks = formatSchema().properties.classes.additionalProperties.properties;
+        rowFields = Object.entries(blocks).flatMap(([name, block]) => Object.entries(block.properties ?? {})
+            .filter(([, field]) => field.type === 'array' && field.items?.$ref === '#/$defs/classRow')
+            .map(([field]) => [name, field]));
+    }
+    const rows = new Set((body.properties ?? []).map((row) => row.property));
+    let next = body;
+    rowFields.forEach(([name, field]) => {
+        const list = next[name]?.[field];
+        if (!Array.isArray(list) || list.every((id) => rows.has(id))) return;
+        const kept = list.filter((id) => rows.has(id));
+        const { [field]: _gone, ...rest } = next[name];
+        next = { ...next, [name]: kept.length ? { ...rest, [field]: kept } : rest };
+    });
+    return next;
 }
