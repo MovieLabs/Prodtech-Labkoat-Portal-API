@@ -71,6 +71,7 @@ export function checkModel(model) {
     const root = raw.version.entity;
     if (!raw.classes[root]) add('error', 'version', `its root Entity ${root} is not a class`);
     else if (raw.classes[root].is_a) add('error', 'version', `its root Entity ${model.label(root)} has a parent`);
+    if (raw.version.defaultVerb && !raw.verbs?.[raw.version.defaultVerb]) add('error', 'version', `its default verb ${model.label(raw.version.defaultVerb)} is not one of its verbs`);
     /** A model name every serialization derives from must be written in words. */
     const inWords = ((id, where) => {
         if (raw.terms[id] && !isWords(raw.terms[id].label)) add('warning', where, `its name "${raw.terms[id].label}" is not written in words, so the names derived from it may not be what is meant`);

@@ -35,7 +35,7 @@
       "additionalProperties": false,
       "properties": {
         "id": {
-          "type": "string"
+          "$ref": "#/$defs/versionId"
         },
         "label": {
           "type": "string"
@@ -53,6 +53,10 @@
           "type": "string",
           "minLength": 1,
           "description": "The Vocabulary Editor view this Version imports Controlled Vocabularies from: each term it places that carries an arrangement, its values that arrangement's terms. Read while the Version is edited; freezing it copies the values into its records."
+        },
+        "defaultVerb": {
+          "$ref": "#/$defs/termId",
+          "description": "The verb a new edge is named by until it is given another: one of this Version's verbs."
         },
         "entity": {
           "$ref": "#/$defs/termId",
@@ -610,6 +614,11 @@
           ]
         }
       ]
+    },
+    "versionId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]*$",
+      "description": "A Version's id: letters, digits, dots and hyphens, starting with a letter or digit."
     }
   }
 }

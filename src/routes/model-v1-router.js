@@ -13,6 +13,7 @@
 import express from 'express';
 
 import { formatSchema } from '../model/format.js';
+import { openModel } from '../model/openModel.js';
 import { SERIALIZATIONS } from '../model/serializations/index.js';
 import { mongoModelStore } from '../model/store/collections.js';
 import { toZip } from '../vocabulary/generators/zip.js';
@@ -29,9 +30,17 @@ router.get('/format', authenticated, (req, res) => {
     res.json(formatSchema());
 });
 
-/** The serializations a Version is written in: `[{name, label, settingsTitle}]`, the last where one titles its settings otherwise than `<label> Settings`. */
+/**
+ * The serializations a Version is written in: `[{name, label, settingsTitle, namesEntityTypes}]`.
+ * `settingsTitle` where one titles its settings otherwise than `<label> Settings`; `namesEntityTypes`
+ * on the one whose class names are OMC entity types.
+ */
 router.get('/serializations', authenticated, (req, res) => {
-    res.json(SERIALIZATIONS.map(({ name, label, settingsTitle }) => ({ name, label, settingsTitle })));
+    res.json(SERIALIZATIONS.map(({
+        name, label, settingsTitle, namesEntityTypes,
+    }) => ({
+        name, label, settingsTitle, namesEntityTypes,
+    })));
 });
 
 /** Every name a serialization gives a Version's classes, properties, vocabularies and values. */
@@ -231,6 +240,24 @@ router.get('/versions/:version/snapshot', authenticated, async (req, res, next) 
 router.post('/snapshot', authenticated, async (req, res, next) => {
     try {
         res.json(await store.loadSnapshot(req.body?.files ?? {}, { replace: req.query.replace === 'true' }, await actorOf(req)));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
+/** What the edge rules give, for a client that does not hold them: `{reach: {[edgeId]: {domain, range}}, reverseByVerb: {[verbId]: end|null}}`. */
+router.get('/versions/:version/edges/facts', authenticated, async (req, res, next) => {
+    try {
+        res.json(openModel((await store.modelJson(req.params.version)).raw).edgeFacts());
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
+/** Create an edge, the service giving its key: the body is the edge's; the answer is the save's, with `key`. */
+router.post('/versions/:version/edges', authenticated, async (req, res, next) => {
+    try {
+        res.status(201).json(await store.createEdge(req.params.version, req.body, await actorOf(req)));
     } catch (err) {
         writeFailed(err, res, next);
     }
