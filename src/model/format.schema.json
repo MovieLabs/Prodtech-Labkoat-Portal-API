@@ -172,10 +172,6 @@
               }
             ]
           },
-          "closed": {
-            "type": "boolean",
-            "description": "No properties beyond those it has: JSON additionalProperties false, SHACL sh:closed."
-          },
           "properties": {
             "type": "array",
             "items": {

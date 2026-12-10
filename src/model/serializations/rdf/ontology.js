@@ -14,7 +14,7 @@
  *   beneath it (`omc:hasNarrativeScene`). An intrinsic end is the intrinsic property itself. The two
  *   ends of an edge are each other's `owl:inverseOf`, stated both ways.
  * - **Shapes.** A usage shape per property: where it may be used and what it points at, an untyped
- *   reference passing. A shape per class for cardinality and, where closed, for keys it does not
+ *   reference passing. A shape per class for cardinality and for keys it does not
  *   have. The Subclass table: a generic class is advice, and a property not allowed on the Subclass a
  *   thing is typed with is a warning.
  *
@@ -403,8 +403,8 @@ export function shapeParts(model, declared = declarations(model)) {
         ...heldEdges(classId),
     ])]);
 
-    out.push(textPart('# --- cardinality, and the keys a closed class does not have ---'));
-    Object.entries(raw.classes).forEach(([id, c]) => {
+    out.push(textPart('# --- cardinality, and the keys a class does not have ---'));
+    Object.keys(raw.classes).forEach((id) => {
         // A required property has at least one value, a list at least its minItems; one with no
         // cardinality has at most one.
         const counts = model.ownRows(id).map((row) => ({
@@ -424,8 +424,8 @@ export function shapeParts(model, declared = declarations(model)) {
                 const path = `omc:${rdf.propertyName(row.property)}`;
                 return ['sh:or', list([`[ sh:property [ sh:path ${path} ; sh:maxCount 0 ] ]`, `[ sh:property [ sh:path ${path} ; sh:minCount ${row.cardinality.minItems} ] ]`])];
             });
-        // A closed class with Subclasses is checked by the Subclass table below.
-        const closed = c.closed && !model.inHierarchy(id);
+        // Every class is closed; one with Subclasses is checked by the Subclass table below.
+        const closed = !model.inHierarchy(id);
         if (!counts.length && !leastWhenGiven.length && !closed) return;
         out.push(block(omc(`${rdf.className(id)}Shape`), [
             ['rdf:type', 'sh:NodeShape'],

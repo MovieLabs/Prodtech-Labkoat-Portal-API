@@ -42,7 +42,7 @@ import { jsonToRdf } from './serializations/rdf/fromJson.js';
 import { genOntology, genShapes, openRdf } from './serializations/rdf/index.js';
 import { cvImport } from './store/cvImport.js';
 import {
-    bagsToRoot, draftToLocal, dropMixins, edgesToModel, verbsCamelCase,
+    bagsToRoot, draftToLocal, dropClosed, dropMixins, edgesToModel, verbsCamelCase,
 } from './store/migrations.js';
 import { record, toRecords } from './store/records.js';
 import { termEntry } from './terms.js';
@@ -509,6 +509,16 @@ ok('seed: a header colour is the swatch whose light fill it is, and another colo
         refused = err.message;
     }
     ok('migration: a Version with a Mixin is refused, not stripped of it', /local:assetVersion/.test(refused ?? ''));
+}
+{
+    const stored = [
+        { kind: 'version', key: 'x', body: {} },
+        { kind: 'class', key: 'mlv:c-000034', body: { abstract: false, is_a: null, closed: true, properties: [] } },
+        { kind: 'class', key: 'mlv:c-000035', body: { abstract: false, is_a: null, properties: [] } },
+    ];
+    const dropped = dropClosed(stored, (one) => ({ ...one, modified: 'now' }));
+    ok('migration: the closed flag is taken off a class that has it, and only that class restamped',
+        !('closed' in dropped.records[1].body) && dropped.records[1].modified === 'now' && dropped.records[2] === stored[2] && dropped.changed.length === 1);
 }
 
 // ---- a Type root's own rows written in its properties object (the v3.0 bags) ----

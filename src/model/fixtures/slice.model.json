@@ -233,8 +233,7 @@
           "property": "mlv:c-000553",
           "required": false
         }
-      ],
-      "closed": false
+      ]
     },
     "mlv:c-000020": {
       "abstract": false,
@@ -256,8 +255,7 @@
           "property": "mlv:c-00055b",
           "required": false
         }
-      ],
-      "closed": true
+      ]
     },
     "mlv:c-000560": {
       "abstract": false,
@@ -271,8 +269,7 @@
           "property": "mlv:c-000562",
           "required": false
         }
-      ],
-      "closed": true
+      ]
     },
     "mlv:c-000034": {
       "abstract": false,
@@ -290,14 +287,12 @@
           "property": "mlv:c-00004D",
           "required": false
         }
-      ],
-      "closed": false
+      ]
     },
     "mlv:c-00004D": {
       "abstract": false,
       "is_a": null,
       "properties": [],
-      "closed": false,
       "json": {
         "typeField": {
           "required": false
@@ -313,7 +308,6 @@
           "required": false
         }
       ],
-      "closed": false,
       "json": {
         "name": "track"
       }
@@ -321,8 +315,7 @@
     "mlv:c-00043f": {
       "abstract": false,
       "is_a": "local:cg",
-      "properties": [],
-      "closed": false
+      "properties": []
     },
     "mlv:c-000035": {
       "abstract": false,
@@ -333,7 +326,6 @@
           "required": false
         }
       ],
-      "closed": false,
       "json": {
         "typeField": {
           "required": false
@@ -344,7 +336,6 @@
       "abstract": false,
       "is_a": "mlv:c-000035",
       "properties": [],
-      "closed": false,
       "json": {
         "name": "digital"
       }
@@ -370,7 +361,6 @@
           "required": false
         }
       ],
-      "closed": false,
       "json": {
         "name": "audio"
       }
@@ -385,7 +375,6 @@
           "note": "See the [Utility Data Types](/Utilities/UtilityDataTypes.md) for codec lists."
         }
       ],
-      "closed": false,
       "json": {
         "name": "image"
       }
@@ -402,14 +391,12 @@
           "property": "mlv:c-0003f5",
           "required": false
         }
-      ],
-      "closed": false
+      ]
     },
     "mlv:c-00045a": {
       "abstract": false,
       "is_a": "mlv:c-000035",
       "properties": [],
-      "closed": false,
       "json": {
         "name": "analog"
       }
@@ -418,7 +405,6 @@
       "abstract": false,
       "is_a": "mlv:c-000035",
       "properties": [],
-      "closed": false,
       "json": {
         "name": "physical"
       }
@@ -426,14 +412,12 @@
     "local:audio": {
       "abstract": false,
       "is_a": "mlv:c-00004D",
-      "properties": [],
-      "closed": false
+      "properties": []
     },
     "local:cg": {
       "abstract": false,
       "is_a": "mlv:c-00004D",
-      "properties": [],
-      "closed": false
+      "properties": []
     }
   },
   "properties": {

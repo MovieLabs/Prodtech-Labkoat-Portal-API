@@ -6,7 +6,7 @@
  * an intrinsic edge is always an array of references, of at most one where it has no cardinality. A
  * class with a Type field (its `json` block says so)
  * gets `<name>Type`, listing itself and its Subclasses, and an open `<name>Properties` holding the
- * properties only some Subclasses have; no if/then. A class is closed when its record says so. The
+ * properties only some Subclasses have; no if/then. Every class is closed. The
  * Version's layout map puts definitions at the $ref paths consumers follow.
  *
  * @module model/serializations/json/schema
@@ -214,7 +214,7 @@ export function genJsonSchema(model) {
         };
         const allRequired = entity ? ['entityType', 'schemaVersion', ...required] : required;
         if (allRequired.length) def.required = allRequired;
-        if (model.cls(classId).closed) def.additionalProperties = false;
+        def.additionalProperties = false;
         return def;
     });
 

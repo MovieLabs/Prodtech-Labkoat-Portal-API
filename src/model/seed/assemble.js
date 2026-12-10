@@ -113,7 +113,7 @@ export function assemble(read, matched, version, rootEntityId) {
     const rootEntity = useTerm(rootEntityId);
     classHolders.add(rootEntity);
     classes[rootEntity] = {
-        abstract: true, is_a: null, closed: false, properties: [], ...deprecation(rootEntity),
+        abstract: true, is_a: null, properties: [], ...deprecation(rootEntity),
     };
     // What every v3.0 Entity takes in is the root Entity's own: its rows are filed there.
     const entityProperties = read.classes.find((cls) => cls.kind === 'base');
@@ -128,7 +128,6 @@ export function assemble(read, matched, version, rootEntityId) {
         classes[id] = {
             abstract: false,
             is_a: cls.kind === 'entity' ? rootEntity : null,
-            closed: cls.closed,
             properties: [],
             ...deprecation(id),
         };
@@ -330,7 +329,6 @@ export function assemble(read, matched, version, rootEntityId) {
             classes[id] = {
                 abstract: false,
                 is_a: classOfNotation.get(parent) ?? rootId,
-                closed: false,
                 properties: [],
                 ...deprecation(id),
             };

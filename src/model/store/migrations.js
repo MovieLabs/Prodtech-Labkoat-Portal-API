@@ -44,6 +44,24 @@ export function dropMixins(records, restamp) {
     return { records: after, changed };
 }
 
+/**
+ * Take the `closed` flag off every class record, now every class is closed.
+ *
+ * @param {Array<object>} records
+ * @param {function(object): object} restamp
+ * @returns {Migrated}
+ */
+export function dropClosed(records, restamp) {
+    const changed = [];
+    const after = records.map((one) => {
+        if (one.kind !== 'class' || !('closed' in one.body)) return one;
+        const { closed: _flag, ...body } = one.body;
+        changed.push({ kind: one.kind, key: one.key, fields: ['closed'] });
+        return restamp({ ...one, body });
+    });
+    return { records: after, changed };
+}
+
 /** A term or edge id as a Version wrote one it held itself before they were local, alone or as a type naming it (`class:draft:x`). */
 const DRAFT_ID = /^((?:class|datatype):)?draft:([A-Za-z][A-Za-z0-9]*)$/;
 
@@ -200,4 +218,5 @@ export const MIGRATIONS = {
     'draft-to-local': { seed: false, run: ((records, { restamp }) => draftToLocal(records, restamp)) },
     'edges-to-model': { seed: false, run: ((records, { restamp }) => edgesToModel(records, restamp)) },
     'verbs-camel-case': { seed: false, run: ((records, { restamp }) => verbsCamelCase(records, restamp)) },
+    'drop-closed': { seed: false, run: ((records, { restamp }) => dropClosed(records, restamp)) },
 };
