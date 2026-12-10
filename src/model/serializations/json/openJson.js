@@ -12,7 +12,8 @@
  *   the class's segment (its model name in camelCase), joined with its parents' below the root:
  *   `digital.visual.image`. The root's own value is its name in camelCase. A Type field with short
  *   segments leaves out of each segment the words of the classes above it, below the root: Digital
- *   Image under Digital Object is `image`.
+ *   Image under Digital Object is `image`. A Version writing subtypes by label gives each class its
+ *   model name in camelCase alone: `digitalImage`. Only a class not abstract is a value.
  * - **Values.** A value is written as its model name in camelCase, or as written where the name is a
  *   single code rather than words (`ADR`, `he/him`), joined to its broader values with dots.
  *
@@ -71,13 +72,17 @@ export function openJson(model) {
     const typeValue = ((classId) => {
         const root = typeRoot(classId);
         if (!root || root === classId) return lowerFirst(className(classId));
+        if (raw.version.json?.labelSubtypes) return camel(model.label(classId));
         const below = [classId, ...model.ancestors(classId)];
         return below.slice(0, below.indexOf(root)).reverse().map(className).join('.');
     });
     const typeKey = ((rootId) => `${lowerFirst(className(rootId))}Type`);
     const bagKey = ((rootId) => `${lowerFirst(className(rootId))}Properties`);
-    /** Every value of a root's Type field: its own first, then its Subclasses' in order. */
-    const typeValues = ((rootId) => [typeValue(rootId), ...model.descendants(rootId).map(typeValue).sort()]);
+    /** Every value of a root's Type field: its own first, then its Subclasses' in order; an abstract class has none. */
+    const typeValues = ((rootId) => {
+        const below = model.descendants(rootId).filter((id) => !model.cls(id).abstract).map(typeValue).sort();
+        return model.cls(rootId).abstract ? below : [typeValue(rootId), ...below];
+    });
     const typeRoots = (() => Object.keys(raw.classes).filter((id) => classBlock(id).typeField));
 
     /** Whether JSON writes a row of a class inside its Type root's properties object: the root's block lists it. */
@@ -167,7 +172,7 @@ export function openJson(model) {
         class: rootId,
         typeKey: typeKey(rootId),
         propertiesKey: bagKey(rootId),
-        values: [rootId, ...model.descendants(rootId)].map((id) => ({
+        values: [rootId, ...model.descendants(rootId)].filter((id) => !model.cls(id).abstract).map((id) => ({
             value: typeValue(id),
             class: id,
             generic: model.isGeneric(id),

@@ -145,7 +145,7 @@ export function genJsonSchema(model) {
             'title': `${model.label(rootId)} Type`,
             'description': `Which kind of ${model.label(rootId)} this is.`,
             'type': 'string',
-            'x-controlledValues': json.typeValues(rootId),
+            'x-controlledSubtypes': json.typeValues(rootId),
         };
         // Inside the open object every property is optional: which ones apply depends on the Subclass.
         const { properties } = rowsToProperties(json.bagRows(rootId).map((row) => ({ ...row, required: false })));

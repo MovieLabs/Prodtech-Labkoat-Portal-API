@@ -26,6 +26,11 @@ export const blocks = {
                     title: 'Reference property',
                     description: 'The term id of the row every Entity has that a reference to an Entity holds, written {key: value}: in OMC, Identifier.',
                 },
+                labelSubtypes: {
+                    type: 'boolean',
+                    title: 'Subtypes by label',
+                    description: 'Each Type value is its class\'s model name in camelCase (digitalAudio), not the segments below its root joined with dots (digital.audio). Segment overrides and short segments then do not apply.',
+                },
                 layout: {
                     title: 'Layout',
                     description: 'Where this Version\'s schema keeps definitions that consumers follow by $ref path. Absent: every class at $defs/<Name>.',

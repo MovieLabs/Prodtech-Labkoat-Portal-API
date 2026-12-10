@@ -179,7 +179,7 @@ try {
 const ajvFor = ((strict) => {
     const ajv = new Ajv2019({ allErrors: true, strict, allowUnionTypes: true });
     addFormats(ajv);
-    if (strict) ajv.addKeyword({ keyword: 'x-controlledValues', schemaType: 'array' });
+    if (strict) ['x-controlledValues', 'x-controlledSubtypes'].forEach((keyword) => ajv.addKeyword({ keyword, schemaType: 'array' }));
     return ajv;
 });
 

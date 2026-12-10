@@ -273,13 +273,13 @@ export function readSchema(schema) {
             value.values = sub.enum.filter((v) => v !== null);
             value.strictness = 'closed';
             if (!value.types.length) value.types.push('string');
-        } else if (sub['x-controlledValues']) {
-            value.values = sub['x-controlledValues'];
+        } else if (sub['x-controlledValues'] || sub['x-controlledSubtypes']) {
+            value.values = sub['x-controlledValues'] ?? sub['x-controlledSubtypes'];
             value.strictness = 'suggested';
         }
         if (sub.const !== undefined) value.const = sub.const;
         value.types = [...new Set(value.types)];
-        Object.keys(sub).filter((k) => !['type', 'format', 'pattern', 'minimum', 'maximum', 'enum', 'x-controlledValues', 'const', 'items', 'maxItems', 'minItems', 'additionalProperties']
+        Object.keys(sub).filter((k) => !['type', 'format', 'pattern', 'minimum', 'maximum', 'enum', 'x-controlledValues', 'x-controlledSubtypes', 'const', 'items', 'maxItems', 'minItems', 'additionalProperties']
             .includes(k) && !ANNOTATIONS.has(k))
             .forEach((k) => note(pointer, `keyword ${k} on a value not read`));
         // A closed list takes null only when it names it, whatever `type` says.

@@ -114,6 +114,16 @@ short.classes['mlv:c-000035'].json.typeField.shortSegments = true;
 delete short.classes['mlv:c-000043'].json;
 ok('JSON: short segments leave out the words of the classes above, below the root',
     openJson(openModel(short)).typeValue('mlv:c-000043') === 'digital.audio' && json.derivedClassName('mlv:c-000043') === 'digitalAudio');
+{
+    const byLabel = structuredClone(raw);
+    byLabel.version.json.labelSubtypes = true;
+    byLabel.classes['mlv:c-000043'].json = { name: 'sound' };
+    const labelled = openJson(openModel(byLabel));
+    ok('JSON: subtypes by label are each class\'s name in camelCase, no override applying; the root keeps its own',
+        labelled.typeValue('mlv:c-000043') === 'digitalAudio' && labelled.typeValue('mlv:c-000035') === 'assetStructure');
+    byLabel.classes['mlv:c-000043'].abstract = true;
+    ok('JSON: an abstract class is no Type value', !openJson(openModel(byLabel)).typeValues('mlv:c-000035').includes('digitalAudio'));
+}
 
 // ---- each serialization shows a record as it writes it ----
 
@@ -736,8 +746,8 @@ ok('with the layout naming one, every Entity shares one edges object',
     && Boolean(shared.$defs.core.properties.edges.properties.for.properties.Asset));
 const structureDef = sliceSchema.$defs.Asset.properties.AssetStructure.properties;
 ok('a Type root gets its Type field, listing itself and every Subclass, and its open properties object',
-    structureDef.assetStructureType?.['x-controlledValues']?.[0] === 'assetStructure'
-    && structureDef.assetStructureType['x-controlledValues'].includes('digital.audio')
+    structureDef.assetStructureType?.['x-controlledSubtypes']?.[0] === 'assetStructure'
+    && structureDef.assetStructureType['x-controlledSubtypes'].includes('digital.audio')
     && structureDef.assetStructureProperties?.additionalProperties === true);
 const table = genSubclassTable(model).roots.find((one) => one.class === 'mlv:c-000035');
 ok('the subclass table gives each Type value the keys allowed on it, inherited ones included',
@@ -746,6 +756,7 @@ ok('the subclass table gives each Type value the keys allowed on it, inherited o
 const ajv = new Ajv2019({ allErrors: true, strict: true, allowUnionTypes: true });
 addFormats(ajv);
 ajv.addKeyword({ keyword: 'x-controlledValues', schemaType: 'array' });
+ajv.addKeyword({ keyword: 'x-controlledSubtypes', schemaType: 'array' });
 const validate = ajv.compile(sliceSchema);
 checked += 1;
 
