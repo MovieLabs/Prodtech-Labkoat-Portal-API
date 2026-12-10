@@ -13,6 +13,7 @@ Guidance for Claude Code (claude.ai/code) working in this repository.
 | touch the edges: the Edge Editor's records, names, qualifiers, spread edges | `docs/edges.md` |
 | touch the meta-model: Versions, records, model.json, serializations, the seed | `docs/model.md` |
 | change how the vocabulary, the edges or a store is shaped | `docs/adr/` (cited as ADR-000N), `GLOSSARY.md` |
+| name or define a Vocabulary or Meta-model word, here or in the Portal | `GLOSSARY.md`, the one glossary for both |
 
 ---
 
