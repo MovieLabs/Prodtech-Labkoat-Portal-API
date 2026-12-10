@@ -178,12 +178,44 @@
               "type": "object",
               "required": [
                 "property",
+                "types",
                 "required"
               ],
               "additionalProperties": false,
               "properties": {
                 "property": {
                   "$ref": "#/$defs/termId"
+                },
+                "types": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "description": "What the row holds in this class: a base datatype, a named datatype (datatype:<term>), or a class (class:<term>). Classes or datatypes, never both; several datatypes are a union. The row's term only names it.",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "string",
+                          "integer",
+                          "number",
+                          "boolean",
+                          "any"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^class:"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^datatype:"
+                      }
+                    ]
+                  }
+                },
+                "vocabulary": {
+                  "$ref": "#/$defs/termId",
+                  "description": "The Controlled Vocabulary its string values come from, in this class."
                 },
                 "required": {
                   "type": "boolean",
@@ -236,42 +268,8 @@
       },
       "additionalProperties": {
         "type": "object",
-        "required": [
-          "types"
-        ],
         "additionalProperties": false,
         "properties": {
-          "types": {
-            "type": "array",
-            "minItems": 1,
-            "uniqueItems": true,
-            "description": "What a value is: a base datatype, a named datatype (datatype:<term>), or a class (class:<term>). A property holds classes or datatypes, never both; several datatypes are a union.",
-            "items": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "string",
-                    "integer",
-                    "number",
-                    "boolean",
-                    "any"
-                  ]
-                },
-                {
-                  "type": "string",
-                  "pattern": "^class:"
-                },
-                {
-                  "type": "string",
-                  "pattern": "^datatype:"
-                }
-              ]
-            }
-          },
-          "vocabulary": {
-            "$ref": "#/$defs/termId",
-            "description": "The Controlled Vocabulary its string values come from."
-          },
           "inSubset": {
             "$ref": "#/$defs/inSubset"
           },
@@ -279,7 +277,8 @@
             "type": "boolean",
             "description": "Deprecated in this Version: still present, not to be used."
           }
-        }
+        },
+        "description": "What is said of a term as a property wherever a row uses it: its names in a serialization, its subsets, whether it is deprecated. Optional; what a row holds is the row's."
       }
     },
     "vocabularies": {

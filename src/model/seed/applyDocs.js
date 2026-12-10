@@ -110,9 +110,10 @@ export function applyDocs(seeded, docs) {
     }));
 
     // ---- rows ----
-    const propertyByName = new Map();
-    Object.keys(raw.properties).forEach((id) => {
-        if (!propertyByName.has(key(label(id)))) propertyByName.set(key(label(id)), id);
+    // A row added from the documents holds what the property's first row elsewhere holds.
+    const rowByName = new Map();
+    model.everyRow().forEach((row) => {
+        if (!rowByName.has(key(label(row.property)))) rowByName.set(key(label(row.property)), row);
     });
     const backEdges = [];
     docs.tables.filter((table) => table.kind === 'attributes').forEach((table) => {
@@ -130,12 +131,15 @@ export function applyDocs(seeded, docs) {
             let row = c.properties.find((one) => key(label(one.property)) === key(attribute.name));
             if (!row && inherited) return;
             if (!row) {
-                const propertyId = propertyByName.get(key(attribute.name));
+                const like = rowByName.get(key(attribute.name));
+                const propertyId = like?.property;
                 if (!propertyId) {
                     note('row', where, 'no property of that name in the model', false);
                     return;
                 }
-                row = { property: propertyId, required: false, ...(attribute.many ? { cardinality: { ...LIST } } : {}) };
+                row = {
+                    property: propertyId, types: like.types, ...(like.vocabulary ? { vocabulary: like.vocabulary } : {}), required: false, ...(attribute.many ? { cardinality: { ...LIST } } : {}),
+                };
                 c.properties.push(row);
                 note('row', where, `added ${label(propertyId)}${attribute.many ? ' […]' : ''}`);
                 // A row given to a class is the Subclasses' by inheritance, not their own as well.
@@ -145,7 +149,7 @@ export function applyDocs(seeded, docs) {
                     raw.classes[id].properties = own.filter((one) => one.property !== propertyId);
                     note('row', where, `taken off ${label(id)}, which now inherits it`);
                 });
-            } else if (attribute.relationship && !model.isIntrinsic(row.property)) {
+            } else if (attribute.relationship && !model.isIntrinsic(row)) {
                 // `includes→[…]` on an object holding a list per entityType: the […] is the entities'.
                 note('row', where, `a relationship written on ${label(row.property)}, which holds a structure, not an Entity; its cardinality is left`, false);
             } else if (attribute.many && !row.cardinality) {
@@ -220,7 +224,7 @@ export function applyDocs(seeded, docs) {
         const verbId = verbFor(verb, where);
         const edges = raw.edges.filter((edge) => edge.domain === classId && edge.forward.path?.[edge.forward.path.length - 1] === propertyId);
         if (!edges.length) {
-            const ranges = model.classTypes(propertyId).filter((id) => model.isEntity(id));
+            const ranges = model.classTypes(model.rowOf(classId, propertyId)).filter((id) => model.isEntity(id));
             if (!model.isEntity(classId) || !ranges.length) {
                 note('edge', where, `back edge ←${verb}: no edge holds this property, and ${label(classId)} is not an Entity holding an Entity`, false);
                 return;
@@ -279,7 +283,7 @@ export function applyDocs(seeded, docs) {
                     if (found.value) narrow[side] = found.value;
                 });
                 // A relationship the documents write as an attribute is an intrinsic property.
-                const propertyId = model.allRows(domain).map((row) => row.property).find((id) => key(label(id)) === key(forward.verb) && model.isIntrinsic(id));
+                const propertyId = model.allRows(domain).find((row) => key(label(row.property)) === key(forward.verb) && model.isIntrinsic(row))?.property;
                 const verbId = propertyId ? null : verbFor(forward.verb, at);
                 const reverseId = reverse ? verbFor(reverse.verb, at) : null;
                 if (verbId && reverseId) pairs.push([verbId, reverseId, at]);

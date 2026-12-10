@@ -54,8 +54,14 @@ export function openJson(model) {
     const derivedClassName = ((classId) => (isTyped(classId) ? segment(classId) : pascal(model.label(classId))));
     /** A class's JSON name: its definition's name, or, for a class a Type chooses, its segment. */
     const className = ((classId) => classBlock(classId).name ?? derivedClassName(classId));
+    /** Whether some row naming a property holds an Entity, so its key is written as a relationship's. */
+    let relationships;
+    const isRelationship = ((propertyId) => {
+        relationships ??= new Set(model.everyRow().filter(model.isIntrinsic).map((row) => row.property));
+        return relationships.has(propertyId);
+    });
     /** The key a property's key override replaces. */
-    const derivedKey = ((propertyId) => (model.isIntrinsic(propertyId) ? pascal : camel)(model.label(propertyId)));
+    const derivedKey = ((propertyId) => (isRelationship(propertyId) ? pascal : camel)(model.label(propertyId)));
     const jsonKey = ((propertyId) => propertyBlock(propertyId).name ?? derivedKey(propertyId));
     /** A verb's key in an `edges` object: its name in camelCase, `featuresIn`. */
     const derivedVerbKey = ((verbId) => camel(model.label(verbId)));
@@ -129,7 +135,7 @@ export function openJson(model) {
                     .find((one) => jsonKey(one.property) === key && !at.some((id) => typeRoot(id) === id && isBagged(id, one.property)));
                 if (!row) return null;
                 ids.push(row.property);
-                at = model.classTypes(row.property);
+                at = model.heldAt(at, row.property);
             }
         }
         return ids;
@@ -148,7 +154,7 @@ export function openJson(model) {
         return path.flatMap((propertyId) => {
             const direct = at.flatMap(topRows).some((row) => row.property === propertyId);
             const root = at.find((id) => typeRoot(id) === id);
-            at = model.classTypes(propertyId);
+            at = model.heldAt(at, propertyId);
             return !direct && root ? [bagKey(root), jsonKey(propertyId)] : [jsonKey(propertyId)];
         });
     });

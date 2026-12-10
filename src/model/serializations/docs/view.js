@@ -67,7 +67,7 @@ export function docsView(model, kind, key) {
         const on = model.holders(key);
         const cells = on.map((id) => {
             const row = model.cls(id).properties.find((one) => one.property === key);
-            return [docs.linked(id), docs.attribute(row), docs.type(key), docs.description(row)];
+            return [docs.linked(id), docs.attribute(row), docs.type(row), docs.description(row)];
         });
         return {
             facts: [{ label: 'A row of', value: on.map((id) => model.label(id)).join(', ') || 'no class' }],
@@ -79,7 +79,7 @@ export function docsView(model, kind, key) {
     }
 
     if (kind === 'datatype') {
-        const users = model.propertiesOfDatatype(key).map((id) => model.label(id));
+        const users = model.rowsOfDatatype(key).map((row) => `${model.label(row.from)} ${model.label(row.property)}`);
         return {
             facts: [{ label: 'The type of', value: users.join(', ') || 'no property' }],
             derived: {},

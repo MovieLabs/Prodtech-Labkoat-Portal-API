@@ -143,7 +143,9 @@ const out = [];
 const say = ((text = '') => out.push(text));
 /** The outcome of each stage, written at the top once every stage has run. */
 const summary = [];
-const counts = Object.fromEntries(['terms', 'classes', 'properties', 'vocabularies'].map((key) => [key, Object.keys(raw[key]).length]));
+const counts = Object.fromEntries(['terms', 'classes', 'vocabularies'].map((key) => [key, Object.keys(raw[key]).length]));
+// A property is a term some class's row uses; a property record is optional.
+counts.properties = new Set(Object.values(raw.classes).flatMap((c) => c.properties.map((row) => row.property))).size;
 const locals = Object.keys(raw.terms).filter(isLocal).length;
 say('# Seeding v3.0: model check and parity');
 say();

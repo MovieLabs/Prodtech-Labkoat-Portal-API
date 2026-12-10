@@ -49,14 +49,13 @@ export function jsonToRdf(model, document) {
         return [classId, ...model.descendants(classId)].find((id) => json.typeValue(id) === value) ?? classId;
     });
 
-    const literal = ((propertyId, value) => {
-        const p = raw.properties[propertyId];
-        const vocabulary = p.vocabulary && vocabularies.get(p.vocabulary);
+    const literal = ((row, value) => {
+        const vocabulary = row.vocabulary && vocabularies.get(row.vocabulary);
         const listed = vocabulary?.values.find((one) => one.notation === value);
         if (listed) return listed.iri;
         // A value outside a vocabulary is written as text, so the list's shape reports it.
         // A string value of a property that takes strings among other types is a string.
-        const bases = model.valueTypes(propertyId).map((one) => one.base);
+        const bases = model.valueTypes(row).map((one) => one.base);
         const type = typeof value === 'string' && bases.includes('string')
             ? 'string'
             : bases.find((one) => one && one !== 'any');
@@ -109,7 +108,7 @@ export function jsonToRdf(model, document) {
             const predicate = `omc:${rdf.propertyName(row.property)}`;
             (Array.isArray(value) ? value : [value]).forEach((item, i) => {
                 if (item === null) return;
-                const target = model.classTypes(row.property)[0];
+                const target = model.classTypes(row)[0];
                 if (target && model.isEntity(target)) {
                     const iri = iriOf(item?.identifier);
                     if (iri) triples.push(`${subject} ${predicate} ${iri} .`);
@@ -120,7 +119,7 @@ export function jsonToRdf(model, document) {
                     triples.push(`${subject} ${predicate} ${node} .`);
                     writeObject(node, chosen(target, item), item, `${path}.${key}`);
                 } else {
-                    triples.push(`${subject} ${predicate} ${literal(row.property, item)} .`);
+                    triples.push(`${subject} ${predicate} ${literal(row, item)} .`);
                 }
             });
         });

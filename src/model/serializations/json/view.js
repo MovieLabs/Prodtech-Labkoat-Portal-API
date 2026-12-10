@@ -28,7 +28,7 @@ export function jsonNames(model) {
         // A class a Type chooses is known in JSON by its Type value.
         classes: Object.fromEntries(Object.keys(raw.classes).map((id) => [id, json.isTyped(id) ? json.typeValue(id) : json.className(id)])),
         datatypes: {},
-        properties: Object.fromEntries(Object.keys(raw.properties).map((id) => [id, json.jsonKey(id)])),
+        properties: Object.fromEntries(model.propertyIds().map((id) => [id, json.jsonKey(id)])),
         vocabularies: {},
         values: Object.fromEntries(Object.entries(raw.vocabularies).map(([id, vocabulary]) => [id,
             Object.fromEntries(vocabulary.values.map((value) => [value.term, json.valueName(id, value)]))])),
@@ -116,7 +116,7 @@ export function jsonView(model, kind, key) {
     }
 
     if (kind === 'datatype') {
-        const users = model.propertiesOfDatatype(key).map(json.jsonKey);
+        const users = [...new Set(model.rowsOfDatatype(key).map((row) => json.jsonKey(row.property)))];
         return {
             facts: [{ label: 'Written inline at', value: users.join(', ') || 'no property' }],
             derived: {},
@@ -127,7 +127,7 @@ export function jsonView(model, kind, key) {
     if (kind === 'vocabulary') {
         const vocabulary = raw.vocabularies[key];
         const names = vocabulary.values.map((value) => json.valueName(key, value));
-        const keys = model.propertiesUsing(key).map(json.jsonKey);
+        const keys = [...new Set(model.rowsUsing(key).map((row) => json.jsonKey(row.property)))];
         return {
             facts: [{ label: 'Used by', value: keys.join(', ') || 'no property' }],
             derived: {},

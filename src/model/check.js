@@ -76,8 +76,8 @@ export function checkModel(model) {
         if (raw.terms[id] && !isWords(raw.terms[id].label)) add('warning', where, `its name "${raw.terms[id].label}" is not written in words, so the names derived from it may not be what is meant`);
     });
 
-    /** Every class a property's type names. */
-    const heldClasses = new Set(Object.values(raw.properties).flatMap((p) => p.types.map(model.classIdOf).filter(Boolean)));
+    /** Every class a row's type names. */
+    const heldClasses = new Set(model.everyRow().flatMap(model.classTypes));
     const subsets = raw.version.subsets ?? {};
     const hasSubsets = Object.keys(subsets).length > 0;
     Object.entries(subsets).forEach(([name, subset]) => {
@@ -115,9 +115,28 @@ export function checkModel(model) {
             add('warning', `class ${id}`, `${model.label(id)} is held by no property`);
         }
         if (c.presentation && !model.isEntity(id)) add('error', `class ${id}`, 'has a presentation, which only an Entity has');
+        // What a row holds is said on the row, so it is checked where the row is the class's own.
+        model.ownRows(id).forEach((row) => {
+            const where = `class ${id}`;
+            const name = model.label(row.property);
+            row.types.forEach((type) => {
+                const classId = model.classIdOf(type);
+                const named = model.datatypeIdOf(type);
+                if (classId && !raw.classes[classId]) add('error', where, `${name}: type ${type} is not a class`);
+                if (named && !raw.datatypes[named]) add('error', where, `${name}: type ${type} is not a datatype of this Version`);
+            });
+            if (row.vocabulary && !raw.vocabularies[row.vocabulary]) add('error', where, `${name}: vocabulary ${row.vocabulary} is missing`);
+            if (row.vocabulary && model.valueTypes(row).some((one) => one.base !== 'string')) add('error', where, `${name}: a vocabulary value is a string`);
+            // A row holds a relationship to Entities, a structured value, or a value: never two of them.
+            const classes = model.classTypes(row);
+            const datatypes = model.valueTypes(row).map((one) => one.type);
+            if (classes.length && datatypes.length) add('error', where, `${name} holds both classes and datatypes (${datatypes.join(', ')})`);
+            if (classes.some(model.isEntity) && classes.some((classId) => raw.classes[classId] && !model.isEntity(classId))) {
+                add('error', where, `${name} holds both Entities and Property classes: a relationship to an Entity, or a structured value, not both`);
+            }
+        });
         const seen = new Set();
         model.allRows(id).forEach((row) => {
-            if (!raw.properties[row.property]) add('error', `class ${id}`, `row ${row.property} is not a property`);
             if (seen.has(row.property)) add('error', `class ${id}`, `has ${model.label(row.property)} twice, counting inherited rows`);
             seen.add(row.property);
             const range = row.cardinality;
@@ -128,29 +147,18 @@ export function checkModel(model) {
         settled(id, `class ${id}`);
     });
 
-    Object.entries(raw.properties).forEach(([id, p]) => {
+    const booleans = new Set(model.everyRow().filter((row) => row.types.includes('boolean')).map((row) => row.property));
+    model.usedProperties().forEach((id) => {
         needTerm(id, `property ${id}`);
         inWords(id, `property ${id}`);
-        p.types.forEach((type) => {
-            const classId = model.classIdOf(type);
-            const named = model.datatypeIdOf(type);
-            if (classId && !raw.classes[classId]) add('error', `property ${id}`, `type ${type} is not a class`);
-            if (named && !raw.datatypes[named]) add('error', `property ${id}`, `type ${type} is not a datatype of this Version`);
-        });
-        if (p.types.includes('boolean') && raw.terms[id] && !/^Is\b/.test(raw.terms[id].label)) {
+        if (booleans.has(id) && raw.terms[id] && !/^Is\b/.test(raw.terms[id].label)) {
             add('warning', `property ${id}`, `a boolean's name starts with "Is": "${raw.terms[id].label}"`);
         }
-        if (p.vocabulary && !raw.vocabularies[p.vocabulary]) add('error', `property ${id}`, `vocabulary ${p.vocabulary} is missing`);
-        if (p.vocabulary && model.valueTypes(id).some((one) => one.base !== 'string')) add('error', `property ${id}`, 'a vocabulary value is a string');
-        // A property holds a relationship to Entities, a structured value, or a value: never two of them.
-        const classes = model.classTypes(id);
-        const datatypes = p.types.filter((type) => !model.classIdOf(type));
-        if (classes.length && datatypes.length) add('error', `property ${id}`, `holds both classes and datatypes (${datatypes.join(', ')})`);
-        if (classes.some(model.isEntity) && classes.some((classId) => raw.classes[classId] && !model.isEntity(classId))) {
-            add('error', `property ${id}`, 'holds both Entities and Property classes: a relationship to an Entity, or a structured value, not both');
-        }
-        if (!model.holders(id).length) add('warning', `property ${id}`, `${model.label(id)} is on no class`);
         settled(id, `property ${id}`);
+    });
+    Object.keys(raw.properties).filter((id) => !model.holders(id).length).forEach((id) => {
+        needTerm(id, `property ${id}`);
+        add('warning', `property ${id}`, `${model.label(id)} is on no class`);
     });
 
     Object.entries(raw.datatypes).forEach(([id, d]) => {
@@ -162,7 +170,7 @@ export function checkModel(model) {
         if (d.minimum_value !== undefined && d.maximum_value !== undefined && d.minimum_value > d.maximum_value) {
             add('error', `datatype ${id}`, `its least value ${d.minimum_value} is above its most, ${d.maximum_value}`);
         }
-        if (!model.propertiesOfDatatype(id).length) add('warning', `datatype ${id}`, 'No property currently uses this datatype');
+        if (!model.rowsOfDatatype(id).length) add('warning', `datatype ${id}`, 'No property currently uses this datatype');
         settled(id, `datatype ${id}`);
     });
 
@@ -231,7 +239,7 @@ export function checkModel(model) {
             // A path that stopped reaching its target keeps its edge, flagged rather than deleted.
             if (raw.classes[holder] && !model.pathReaches(holder, end.path, target)) {
                 add('error', where, `${end.path.map(model.label).join('.')} does not lead from ${model.label(holder)} to ${model.label(target)}`);
-            } else if (raw.properties[end.path[end.path.length - 1]] && !model.isIntrinsic(end.path[end.path.length - 1])) {
+            } else if (!model.lastRows(holder, end.path).some(model.isIntrinsic)) {
                 add('error', where, `${model.label(end.path[end.path.length - 1])} is not an intrinsic property`);
             }
             return;

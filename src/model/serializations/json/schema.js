@@ -74,10 +74,9 @@ export function genJsonSchema(model) {
     const REFERENCE = { $ref: layout.reference ?? '#/$defs/reference' };
     const placedProperties = new Map();
 
-    /** The schema for one value of a property, before cardinality. */
-    const valueSchema = ((propertyId) => {
-        const p = model.prop(propertyId);
-        const alternatives = p.types.map((type) => {
+    /** The schema for one value a row holds, before cardinality. */
+    const valueSchema = ((row) => {
+        const alternatives = row.types.map((type) => {
             const classId = model.classIdOf(type);
             if (classId) return ref(classId);
             const named = model.datatypeIdOf(type);
@@ -88,9 +87,9 @@ export function genJsonSchema(model) {
         let schema;
         if (alternatives.length === 1) schema = alternatives[0];
         else schema = typeOnly ? { type: alternatives.map((s) => s.type) } : { anyOf: alternatives };
-        if (p.vocabulary) {
-            const vocabulary = model.raw.vocabularies[p.vocabulary];
-            const names = vocabulary.values.map((value) => json.valueName(p.vocabulary, value));
+        if (row.vocabulary) {
+            const vocabulary = model.raw.vocabularies[row.vocabulary];
+            const names = vocabulary.values.map((value) => json.valueName(row.vocabulary, value));
             schema = vocabulary.strictness === 'closed' ? { ...schema, enum: names } : { ...schema, 'x-controlledValues': names };
         }
         return schema;
@@ -99,19 +98,19 @@ export function genJsonSchema(model) {
     /** The schema for a property on a class row, cardinality and nullability applied. */
     const rowSchema = ((row) => {
         const describe = { title: model.label(row.property), description: model.term(row.property).definition };
-        if (model.prop(row.property).deprecated) describe.deprecated = true;
+        if (model.prop(row.property)?.deprecated) describe.deprecated = true;
         const range = row.cardinality;
         // A required list holds at least one, as a required property does in RDF.
         const least = Math.max(row.required ? 1 : 0, range?.minItems ?? 0);
         const most = range ? range.maxItems : 1;
         let schema;
-        if (model.isIntrinsic(row.property)) {
-            const targets = model.classTypes(row.property).filter(model.isEntity);
+        if (model.isIntrinsic(row)) {
+            const targets = model.classTypes(row).filter(model.isEntity);
             schema = { type: 'array', items: { anyOf: [REFERENCE, ...targets.map(ref)] } };
         } else if (range) {
-            schema = { type: 'array', items: valueSchema(row.property) };
+            schema = { type: 'array', items: valueSchema(row) };
         } else {
-            schema = valueSchema(row.property);
+            schema = valueSchema(row);
         }
         if (schema.type === 'array') {
             if (most !== null) schema.maxItems = most;

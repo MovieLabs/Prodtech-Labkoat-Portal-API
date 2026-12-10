@@ -64,9 +64,7 @@ export function genEdgeRows(model) {
     /** How many a direction may hold: a verb's own cardinality, or the last row's; absent, any number. */
     const maxItemsOf = ((end, classId) => {
         if (end.verb) return end.cardinality ? (end.cardinality.maxItems ?? undefined) : 1;
-        const last = end.path[end.path.length - 1];
-        const owner = end.path.length > 1 ? model.classTypes(end.path[end.path.length - 2]) : [classId];
-        const row = model.withSubclasses(owner).flatMap(model.allRows).find((one) => one.property === last);
+        const [row] = model.lastRows(classId, end.path);
         if (!row) return undefined;
         return row.cardinality ? (row.cardinality.maxItems ?? undefined) : 1;
     });

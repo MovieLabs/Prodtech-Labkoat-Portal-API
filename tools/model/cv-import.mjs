@@ -116,7 +116,7 @@ async function plan(store) {
             ...(isNew(head) ? { sameTerm: true } : {}),
             arrange: (arranged.length && 'keep') || (underInView.length && 'fromView') || 'set',
             inView: Boolean(row),
-            properties: Object.keys(raw.properties).filter((property) => raw.properties[property].vocabulary === id),
+            properties: [...new Set(Object.values(raw.classes).flatMap((c) => c.properties).filter((held) => held.vocabulary === id).map((held) => held.property))],
             values,
             ...(arranged.length ? { onlyInTheModel: values.filter((value) => !isNew(value.term) && !preferred.has(value.term)).map((value) => value.label) } : {}),
         };

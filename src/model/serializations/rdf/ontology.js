@@ -95,38 +95,66 @@ export function declarations(model) {
                 name, object: false, labels: new Set(), definitions: new Set(), domains: new Set(), ranges: new Set(),
                 datatypes: new Set(), subPropertyOf: null, inverseOf: new Set(), vocabulary: null, minimum: undefined,
                 maximum: undefined, deprecated: false, ids: new Set(), edges: new Set(), verbs: new Set(), edgeTargets: new Set(), generic: false, patterns: new Set(), named: new Set(),
-                plain: false,
+                plain: false, holdings: new Map(),
             });
         }
         return properties.get(name);
     });
 
-    Object.entries(raw.properties).forEach(([id, p]) => {
-        const classes = model.classTypes(id);
-        const one = property(rdf.propertyName(id));
-        one.ids.add(id);
-        one.object ||= classes.length > 0 || Boolean(p.vocabulary);
-        one.labels.add(rdf.propertyLabel(id));
-        if (model.term(id).definition) one.definitions.add(model.term(id).definition);
-        model.holders(id).forEach((classId) => one.domains.add(classIri(classId)));
-        classes.forEach((classId) => one.ranges.add(classIri(classId)));
-        if (p.vocabulary && vocabularies.has(p.vocabulary)) {
-            one.ranges.add(omc(vocabularies.get(p.vocabulary).name));
-            one.vocabulary = vocabularies.get(p.vocabulary);
+    /** What one row holds, as the facts a property's value shape is made from. */
+    const holdingOf = ((row) => {
+        const classes = model.classTypes(row);
+        const held = {
+            object: classes.length > 0 || Boolean(row.vocabulary), ranges: new Set(classes.map(classIri)), datatypes: new Set(),
+            named: new Set(), patterns: new Set(), plain: false, vocabulary: null, minimum: undefined, maximum: undefined,
+            entityRange: classes.some((classId) => model.isEntity(classId)),
+        };
+        if (row.vocabulary && vocabularies.has(row.vocabulary)) {
+            held.ranges.add(omc(vocabularies.get(row.vocabulary).name));
+            held.vocabulary = vocabularies.get(row.vocabulary);
         }
         // A named datatype is its base in the data; its pattern and range are what the shapes check.
-        model.valueTypes(id).forEach(({ base, datatype }) => {
-            if (XSD[base]) one.datatypes.add(XSD[base]);
-            one.plain ||= !datatype;
+        model.valueTypes(row).forEach(({ base, datatype }) => {
+            if (XSD[base]) held.datatypes.add(XSD[base]);
+            held.plain ||= !datatype;
             const d = datatype && model.datatype(datatype);
             if (!d) return;
-            one.named.add(omc(rdf.datatypeName(datatype)));
-            if (d.pattern !== undefined) one.patterns.add(d.pattern);
-            if (d.minimum_value !== undefined) one.minimum = d.minimum_value;
-            if (d.maximum_value !== undefined) one.maximum = d.maximum_value;
+            held.named.add(omc(rdf.datatypeName(datatype)));
+            if (d.pattern !== undefined) held.patterns.add(d.pattern);
+            if (d.minimum_value !== undefined) held.minimum = d.minimum_value;
+            if (d.maximum_value !== undefined) held.maximum = d.maximum_value;
         });
-        one.deprecated ||= Boolean(p.deprecated);
-        one.entityRange = classes.some((classId) => model.isEntity(classId));
+        return held;
+    });
+    /** A holding as a key, so rows holding the same thing are one group. */
+    const holdingKey = ((held) => JSON.stringify([held.object, held.entityRange, held.plain, held.minimum ?? null, held.maximum ?? null,
+        held.vocabulary?.id ?? null, ...[held.ranges, held.datatypes, held.named, held.patterns].map(sorted)]));
+
+    // One term is one RDF property, whichever classes use it: what it holds anywhere is gathered
+    // (schema:rangeIncludes infers nothing), and what it holds in each class is kept for the shapes.
+    Object.keys(raw.properties).forEach((id) => {
+        const one = property(rdf.propertyName(id));
+        one.ids.add(id);
+        one.deprecated ||= Boolean(model.prop(id).deprecated);
+    });
+    model.everyRow().forEach((row) => {
+        const id = row.property;
+        const one = property(rdf.propertyName(id));
+        one.ids.add(id);
+        one.labels.add(rdf.propertyLabel(id));
+        if (model.term(id)?.definition) one.definitions.add(model.term(id).definition);
+        one.domains.add(classIri(row.from));
+        const held = holdingOf(row);
+        one.object ||= held.object;
+        one.entityRange ||= held.entityRange;
+        one.plain ||= held.plain;
+        one.vocabulary ??= held.vocabulary;
+        one.minimum ??= held.minimum;
+        one.maximum ??= held.maximum;
+        ['ranges', 'datatypes', 'named', 'patterns'].forEach((set) => held[set].forEach((value) => one[set].add(value)));
+        const key = holdingKey(held);
+        if (!one.holdings.has(key)) one.holdings.set(key, { held, classes: new Set() });
+        one.holdings.get(key).classes.add(classIri(row.from));
     });
 
     // Edges: each direction's RDF name, the verb above a verb direction, and the inverse pair. A
@@ -349,29 +377,34 @@ export function shapeParts(model, declared = declarations(model)) {
         .flatMap((id) => model.subclassOnlyRows(id).map((row) => row.property)));
 
     out.push(textPart('# --- where each property may be used, and what it points at ---'));
+    /** The property shapes checking what a property holds, from a holding: a property's, or one group of its rows'. */
+    const valueShapes = ((held, path) => {
+        const value = [['sh:path', path]];
+        const classRanges = sorted(held.ranges).filter((iri) => !held.vocabulary || iri !== omc(held.vocabulary.name));
+        if (held.object && classRanges.length && held.entityRange) {
+            value.push(['sh:or', list([...classRanges.map((iri) => `[ sh:class ${iri} ]`), untyped])]);
+        } else if (held.object && classRanges.length) {
+            value.push(anyClass(classRanges));
+        } else if (!held.object && held.datatypes.size === 1) {
+            value.push(['sh:datatype', sorted(held.datatypes)[0]]);
+        } else if (!held.object && held.datatypes.size > 1) {
+            value.push(['sh:or', list(sorted(held.datatypes).map((iri) => `[ sh:datatype ${iri} ]`))]);
+        }
+        if (held.patterns.size === 1) value.push(['sh:pattern', str(sorted(held.patterns)[0])]);
+        if (held.minimum !== undefined) value.push(['sh:minInclusive', held.minimum]);
+        if (held.maximum !== undefined) value.push(['sh:maxInclusive', held.maximum]);
+        const shapes = [`[ ${value.map(([k, v]) => `${k} ${v}`).join(' ; ')} ]`];
+        if (held.vocabulary) {
+            // A closed vocabulary is an error outside it; a suggested one is advice.
+            shapes.push(`[ sh:path ${path} ; sh:in ${list(held.vocabulary.values.map((v) => v.iri))} ; `
+                + `sh:severity ${held.vocabulary.strictness === 'closed' ? 'sh:Violation' : 'sh:Info'} ; `
+                + `sh:message ${lit(`Not a value of ${model.label(held.vocabulary.id)}`)} ]`);
+        }
+        return shapes;
+    });
+
     [...properties.values()].filter((one) => !one.generic).sort((a, b) => a.name.localeCompare(b.name)).forEach((one) => {
         const path = omc(one.name);
-        const value = [['sh:path', path]];
-        const classRanges = sorted(one.ranges).filter((iri) => !one.vocabulary || iri !== omc(one.vocabulary.name));
-        if (one.object && classRanges.length && one.entityRange) {
-            value.push(['sh:or', list([...classRanges.map((iri) => `[ sh:class ${iri} ]`), untyped])]);
-        } else if (one.object && classRanges.length) {
-            value.push(anyClass(classRanges));
-        } else if (!one.object && one.datatypes.size === 1) {
-            value.push(['sh:datatype', sorted(one.datatypes)[0]]);
-        } else if (!one.object && one.datatypes.size > 1) {
-            value.push(['sh:or', list(sorted(one.datatypes).map((iri) => `[ sh:datatype ${iri} ]`))]);
-        }
-        if (one.patterns.size === 1) value.push(['sh:pattern', str(sorted(one.patterns)[0])]);
-        if (one.minimum !== undefined) value.push(['sh:minInclusive', one.minimum]);
-        if (one.maximum !== undefined) value.push(['sh:maxInclusive', one.maximum]);
-        const shapes = [`[ ${value.map(([k, v]) => `${k} ${v}`).join(' ; ')} ]`];
-        if (one.vocabulary) {
-            // A closed vocabulary is an error outside it; a suggested one is advice.
-            shapes.push(`[ sh:path ${path} ; sh:in ${list(one.vocabulary.values.map((v) => v.iri))} ; `
-                + `sh:severity ${one.vocabulary.strictness === 'closed' ? 'sh:Violation' : 'sh:Info'} ; `
-                + `sh:message ${lit(`Not a value of ${model.label(one.vocabulary.id)}`)} ]`);
-        }
         // Where it may be used. A property only some Subclasses have, used on another Subclass,
         // is a warning (the default severities); anywhere else, a violation.
         const domains = sorted(one.domains);
@@ -385,13 +418,26 @@ export function shapeParts(model, declared = declarations(model)) {
                 ['sh:message', lit(`${path} is used on something it is not for`)],
             ], propertyAbout(one)));
         }
-        // What it points at.
-        out.push(block(omc(`${one.name}ValueShape`), [
-            ['rdf:type', 'sh:NodeShape'],
-            ['sh:targetSubjectsOf', path],
-            ...shapes.map((shape) => ['sh:property', shape]),
-            one.deprecated && ['sh:deprecated', 'true'],
-        ], propertyAbout(one)));
+        // What it points at: one shape wherever it is used, or, where classes' rows hold different
+        // things (Members of an Asset Group, of a Participant Group), one per group of those classes.
+        if (one.holdings.size <= 1) {
+            out.push(block(omc(`${one.name}ValueShape`), [
+                ['rdf:type', 'sh:NodeShape'],
+                ['sh:targetSubjectsOf', path],
+                ...valueShapes(one, path).map((shape) => ['sh:property', shape]),
+                one.deprecated && ['sh:deprecated', 'true'],
+            ], propertyAbout(one)));
+            return;
+        }
+        [...one.holdings.values()].map(({ held, classes }) => ({ held, classes: sorted(classes) }))
+            .sort((a, b) => a.classes[0].localeCompare(b.classes[0])).forEach(({ held, classes }, at) => {
+                out.push(block(omc(`${one.name}ValueShape${at + 1}`), [
+                    ['rdf:type', 'sh:NodeShape'],
+                    ['sh:targetClass', classes.join(', ')],
+                    ...valueShapes(held, path).map((shape) => ['sh:property', shape]),
+                    one.deprecated && ['sh:deprecated', 'true'],
+                ], propertyAbout(one)));
+            });
     });
 
     // The RDF names of the edges a class holds, here or above, so a closed shape lets them through.

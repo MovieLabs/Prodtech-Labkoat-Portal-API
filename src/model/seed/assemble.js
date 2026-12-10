@@ -273,7 +273,10 @@ export function assemble(read, matched, version, rootEntityId) {
         if (!wanted.keys.has(property)) wanted.keys.set(property, row.key);
         else if (wanted.keys.get(property) !== row.key) decide('name', row.key, `${property} is also the key ${wanted.keys.get(property)}; one property has one key`);
         const list = row.array && row.max !== 1;
-        return { property, required: row.required, ...(list ? { cardinality: { minItems: row.minItems ?? 0, maxItems: row.max } } : {}) };
+        const { types, vocabulary } = properties[property];
+        return {
+            property, types, ...(vocabulary ? { vocabulary } : {}), required: row.required, ...(list ? { cardinality: { minItems: row.minItems ?? 0, maxItems: row.max } } : {}),
+        };
     });
 
     read.classes.filter((cls) => !bags.has(cls.name)).forEach((cls) => {
@@ -406,6 +409,14 @@ export function assemble(read, matched, version, rootEntityId) {
                 value.json = { name: notationOf.get(value.term) };
                 decide('name', notationOf.get(value.term), `the value ${value.term} "${terms[value.term].label}" gives the JSON value ${derived}, so it is named ${notationOf.get(value.term)}`);
             });
+    });
+
+    // What a row holds is the row's (ADR-0010): a property record keeps only what is said of the term
+    // wherever it is used, and one saying nothing is dropped.
+    Object.entries(properties).forEach(([id, record]) => {
+        delete record.types;
+        delete record.vocabulary;
+        if (!Object.keys(record).length) delete properties[id];
     });
 
     // A value's local term is dropped when nothing names it any more.

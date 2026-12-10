@@ -219,6 +219,9 @@
       "properties": [
         {
           "property": "mlv:c-000020",
+          "types": [
+            "class:mlv:c-000020"
+          ],
           "required": true,
           "cardinality": {
             "minItems": 0,
@@ -227,10 +230,16 @@
         },
         {
           "property": "local:label",
+          "types": [
+            "string"
+          ],
           "required": false
         },
         {
           "property": "mlv:c-000553",
+          "types": [
+            "string"
+          ],
           "required": false
         }
       ]
@@ -241,18 +250,30 @@
       "properties": [
         {
           "property": "mlv:c-0003AC",
+          "types": [
+            "string"
+          ],
           "required": true
         },
         {
           "property": "mlv:c-000551",
+          "types": [
+            "string"
+          ],
           "required": true
         },
         {
           "property": "mlv:c-00055a",
+          "types": [
+            "string"
+          ],
           "required": false
         },
         {
           "property": "mlv:c-00055b",
+          "types": [
+            "string"
+          ],
           "required": false
         }
       ]
@@ -263,10 +284,16 @@
       "properties": [
         {
           "property": "mlv:c-000561",
+          "types": [
+            "string"
+          ],
           "required": false
         },
         {
           "property": "mlv:c-000562",
+          "types": [
+            "string"
+          ],
           "required": false
         }
       ]
@@ -277,14 +304,23 @@
       "properties": [
         {
           "property": "local:assetName",
+          "types": [
+            "class:mlv:c-000560"
+          ],
           "required": false
         },
         {
           "property": "mlv:c-000035",
+          "types": [
+            "class:mlv:c-000035"
+          ],
           "required": false
         },
         {
           "property": "mlv:c-00004D",
+          "types": [
+            "class:mlv:c-00004D"
+          ],
           "required": false
         }
       ]
@@ -305,6 +341,9 @@
       "properties": [
         {
           "property": "local:audioTrackName",
+          "types": [
+            "string"
+          ],
           "required": false
         }
       ],
@@ -323,6 +362,9 @@
       "properties": [
         {
           "property": "local:assetStructureName",
+          "types": [
+            "class:mlv:c-000560"
+          ],
           "required": false
         }
       ],
@@ -346,18 +388,30 @@
       "properties": [
         {
           "property": "mlv:c-000443",
+          "types": [
+            "integer"
+          ],
           "required": false
         },
         {
           "property": "mlv:c-000445",
+          "types": [
+            "integer"
+          ],
           "required": false
         },
         {
           "property": "mlv:c-000444",
+          "types": [
+            "integer"
+          ],
           "required": false
         },
         {
           "property": "mlv:c-0003e4",
+          "types": [
+            "string"
+          ],
           "required": false
         }
       ],
@@ -371,6 +425,9 @@
       "properties": [
         {
           "property": "mlv:c-0003e4",
+          "types": [
+            "string"
+          ],
           "required": false,
           "note": "See the [Utility Data Types](/Utilities/UtilityDataTypes.md) for codec lists."
         }
@@ -385,10 +442,17 @@
       "properties": [
         {
           "property": "mlv:c-0003f0",
+          "types": [
+            "string"
+          ],
+          "vocabulary": "mlv:c-0003f0",
           "required": false
         },
         {
           "property": "mlv:c-0003f5",
+          "types": [
+            "datatype:local:levelOfDetailRange"
+          ],
           "required": false
         }
       ]
@@ -420,109 +484,7 @@
       "properties": []
     }
   },
-  "properties": {
-    "mlv:c-000020": {
-      "types": [
-        "class:mlv:c-000020"
-      ]
-    },
-    "mlv:c-0003AC": {
-      "types": [
-        "string"
-      ]
-    },
-    "mlv:c-000551": {
-      "types": [
-        "string"
-      ]
-    },
-    "mlv:c-00055a": {
-      "types": [
-        "string"
-      ]
-    },
-    "mlv:c-00055b": {
-      "types": [
-        "string"
-      ]
-    },
-    "local:label": {
-      "types": [
-        "string"
-      ]
-    },
-    "mlv:c-000553": {
-      "types": [
-        "string"
-      ]
-    },
-    "mlv:c-000561": {
-      "types": [
-        "string"
-      ]
-    },
-    "mlv:c-000562": {
-      "types": [
-        "string"
-      ]
-    },
-    "local:assetName": {
-      "types": [
-        "class:mlv:c-000560"
-      ]
-    },
-    "mlv:c-000035": {
-      "types": [
-        "class:mlv:c-000035"
-      ]
-    },
-    "mlv:c-00004D": {
-      "types": [
-        "class:mlv:c-00004D"
-      ]
-    },
-    "local:audioTrackName": {
-      "types": [
-        "string"
-      ]
-    },
-    "local:assetStructureName": {
-      "types": [
-        "class:mlv:c-000560"
-      ]
-    },
-    "mlv:c-000443": {
-      "types": [
-        "integer"
-      ]
-    },
-    "mlv:c-000445": {
-      "types": [
-        "integer"
-      ]
-    },
-    "mlv:c-000444": {
-      "types": [
-        "integer"
-      ]
-    },
-    "mlv:c-0003e4": {
-      "types": [
-        "string"
-      ]
-    },
-    "mlv:c-0003f0": {
-      "types": [
-        "string"
-      ],
-      "vocabulary": "mlv:c-0003f0"
-    },
-    "mlv:c-0003f5": {
-      "types": [
-        "datatype:local:levelOfDetailRange"
-      ]
-    }
-  },
+  "properties": {},
   "vocabularies": {
     "mlv:c-0003f0": {
       "strictness": "suggested",

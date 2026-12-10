@@ -13,6 +13,8 @@
  *   needs `--seed`.
  * - `drop-mixins` takes the Mixin fields off every class, refusing a Version that has a Mixin.
  * - `drop-closed` takes the `closed` flag off every class: every class is closed.
+ * - `rows-hold-types` copies each property record's types and vocabulary onto every class row using
+ *   it, taking them off the record (ADR-0010).
  * - `bags-to-root` puts each key a fresh seed has on a Type root, written in its properties object,
  *   on the Version's root once, where it still sits the same on every first-level Subclass. It needs
  *   `--seed`.

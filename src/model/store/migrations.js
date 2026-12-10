@@ -62,6 +62,45 @@ export function dropClosed(records, restamp) {
     return { records: after, changed };
 }
 
+/**
+ * Put what a property holds on each class row using it, now a row says what it holds and its term
+ * only names it (ADR-0010): each property record's types and vocabulary are copied onto every row
+ * of it, and taken off the record. A property record left saying nothing is dropped. A row naming
+ * a property with no record is refused, since nothing says what it holds.
+ *
+ * @param {Array<object>} records
+ * @param {function(object): object} restamp
+ * @returns {Migrated}
+ * @throws {Error} Naming each row whose property has no record
+ */
+export function rowsHoldTypes(records, restamp) {
+    const held = new Map(records.filter((one) => one.kind === 'property').map((one) => [one.key, one.body]));
+    const orphans = records.filter((one) => one.kind === 'class')
+        .flatMap((one) => (one.body.properties ?? []).filter((row) => !row.types && !held.get(row.property)?.types).map((row) => `${one.key}.${row.property}`));
+    if (orphans.length) throw new Error(`These rows name a property with no record, so nothing says what they hold: ${orphans.join(' ')}`);
+    const changed = [];
+    const after = records.flatMap((one) => {
+        if (one.kind === 'class') {
+            let moved = false;
+            const properties = (one.body.properties ?? []).map((row) => {
+                if (row.types) return row;
+                moved = true;
+                const { types, vocabulary } = held.get(row.property);
+                const { property, ...rest } = row;
+                return { property, types, ...(vocabulary ? { vocabulary } : {}), ...rest };
+            });
+            if (!moved) return [one];
+            changed.push({ kind: one.kind, key: one.key, fields: ['properties'] });
+            return [restamp({ ...one, body: { ...one.body, properties } })];
+        }
+        if (one.kind !== 'property' || !('types' in one.body || 'vocabulary' in one.body)) return [one];
+        const { types: _types, vocabulary: _vocabulary, ...body } = one.body;
+        changed.push({ kind: one.kind, key: one.key, fields: Object.keys(body).length ? ['types'] : ['dropped'] });
+        return Object.keys(body).length ? [restamp({ ...one, body })] : [];
+    });
+    return { records: after, changed };
+}
+
 /** A term or edge id as a Version wrote one it held itself before they were local, alone or as a type naming it (`class:draft:x`). */
 const DRAFT_ID = /^((?:class|datatype):)?draft:([A-Za-z][A-Za-z0-9]*)$/;
 
@@ -219,4 +258,5 @@ export const MIGRATIONS = {
     'edges-to-model': { seed: false, run: ((records, { restamp }) => edgesToModel(records, restamp)) },
     'verbs-camel-case': { seed: false, run: ((records, { restamp }) => verbsCamelCase(records, restamp)) },
     'drop-closed': { seed: false, run: ((records, { restamp }) => dropClosed(records, restamp)) },
+    'rows-hold-types': { seed: false, run: ((records, { restamp }) => rowsHoldTypes(records, restamp)) },
 };

@@ -42,7 +42,7 @@ import { jsonToRdf } from './serializations/rdf/fromJson.js';
 import { genOntology, genShapes, openRdf } from './serializations/rdf/index.js';
 import { cvImport } from './store/cvImport.js';
 import {
-    bagsToRoot, draftToLocal, dropClosed, dropMixins, edgesToModel, verbsCamelCase,
+    bagsToRoot, draftToLocal, dropClosed, dropMixins, edgesToModel, rowsHoldTypes, verbsCamelCase,
 } from './store/migrations.js';
 import { record, toRecords } from './store/records.js';
 import { termEntry } from './terms.js';
@@ -61,6 +61,14 @@ function ok(what, pass, detail = '') {
 
 const readJson = ((name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8')));
 const raw = readJson('./fixtures/slice.model.json');
+/** Every class row naming a property, in a model.json. */
+const rowsNaming = ((m, propertyId) => Object.values(m.classes).flatMap((c) => c.properties.filter((row) => row.property === propertyId)));
+/** A copy of a model.json, changed. */
+const changed = ((m, change) => {
+    const copy = structuredClone(m);
+    change(copy);
+    return copy;
+});
 
 const cases = readJson('./fixtures/slice.cases.json');
 const model = openModel(raw);
@@ -120,7 +128,7 @@ ok('RDF view: a property is its declaration and shapes, as Turtle', rdfOf('prope
 && rdfOf('property', 'mlv:c-0003AC').snippet.text.includes('omc:hasIdentifierScopeValueShape'));
 ok('names: every class, property and value has one in each serialization', SERIALIZATIONS.every((one) => {
     const names = one.names(model);
-    return Object.keys(raw.classes).every((id) => names.classes[id]) && Object.keys(raw.properties).every((id) => names.properties[id]);
+    return Object.keys(raw.classes).every((id) => names.classes[id]) && model.propertyIds().every((id) => names.properties[id]);
 }));
 
 // ---- named datatypes, in each serialization ----
@@ -131,9 +139,9 @@ const lodTurtle = SERIALIZATIONS.find((one) => one.name === 'rdf').view(model, '
 ok('RDF declares a named datatype as an OWL 2 restriction of its base', /rdf:type rdfs:Datatype/.test(lodTurtle) && /owl:onDatatype xsd:integer/.test(lodTurtle)
 && /xsd:minInclusive 1/.test(lodTurtle));
 ok('the docs name a named datatype in the Type column', SERIALIZATIONS.find((one) => one.name === 'docs').view(model, 'property', 'mlv:c-0003f5').snippet.text.includes('*Level of Detail Range*'));
-ok('a union of datatypes is allowed', !checkModel(openModel({
-    ...raw, properties: { ...raw.properties, 'mlv:c-0003e4': { ...raw.properties['mlv:c-0003e4'], types: ['string', 'datatype:local:levelOfDetailRange'] } },
-})).some((one) => one.severity === 'error'));
+ok('a union of datatypes is allowed', !checkModel(openModel(changed(raw, (m) => rowsNaming(m, 'mlv:c-0003e4').forEach((row) => {
+    row.types = ['string', 'datatype:local:levelOfDetailRange'];
+})))).some((one) => one.severity === 'error'));
 
 // ---- the documents' attributes tables ----
 
@@ -150,7 +158,7 @@ ok('docs: an attribute is linked to its term, in italics where it is the concept
 ok('docs: a value property names its datatype, and an optional one says nothing of it', tableRow(entityDocs, 'Label') === '| Label | String |  |');
 ok('docs: the Notes leave the definition to the term', !entityDocs.includes(model.term('mlv:c-000553')?.definition ?? 'no definition'));
 ok('docs: a class with Subclasses lists them', docsOf('class', 'mlv:c-000035').includes('Subclasses: '));
-const valued = Object.keys(raw.properties).find((id) => raw.properties[id].vocabulary && raw.classes[Object.keys(raw.classes).find((c) => raw.classes[c].properties.some((row) => row.property === id))]);
+const valued = model.everyRow().find((row) => row.vocabulary)?.property;
 ok('docs: a property from a Controlled Vocabulary says which, and how strict it is', valued && /Values from .*, (enumerated|suggested)\./.test(docsOf('property', valued)));
 ok('docs: an intrinsic edge\'s back edge follows its attribute', tableRow(assetDocs, '[Asset Structure](mlv:c-000035) →<br>←for |').length > 0);
 ok('docs: and is a row of the relationships table of the class it reaches, noted as the attribute\'s inverse',
@@ -230,8 +238,13 @@ ok('docs: and is a row of the relationships table of the class it reaches, noted
         record(v, 'version', v, { label: 'X', entity: 'mlv:c-000001' }),
         record(v, 'vocabulary', 'local:mix', { strictness: 'suggested', values: [{ term: 'local:mixFinal', broader: null }, { term: 'mlv:c-0000aa', broader: null, json: { name: 'tv' } }] }),
         record(v, 'vocabulary', 'mlv:c-0000dd', { strictness: 'closed', values: [{ term: 'local:dupFinal', broader: null }] }),
-        record(v, 'property', 'local:mix', { types: ['string'], vocabulary: 'local:mix' }),
-        record(v, 'property', 'mlv:c-0000dd', { types: ['string'], vocabulary: 'mlv:c-0000dd' }),
+        record(v, 'class', 'mlv:c-000001', {
+            is_a: null,
+            properties: [
+                { property: 'local:mix', types: ['string'], vocabulary: 'local:mix', required: false },
+                { property: 'mlv:c-0000dd', types: ['string'], vocabulary: 'mlv:c-0000dd', required: false },
+            ],
+        }),
         record(v, 'edge', 'local:e1', { domain: 'mlv:c-000001', range: 'mlv:c-000001', forward: { verb: 'local:has' }, narrow: { range: 'local:mixFinal' } }),
         record(v, 'term', 'local:mix', { label: 'Mix', definition: '' }),
         record(v, 'term', 'local:mixFinal', { label: 'finalDeliverable', definition: '' }),
@@ -248,15 +261,16 @@ ok('docs: and is a row of the relationships table of the class it reaches, noted
     ok('importing: a vocabulary is kept under its head, its settings and its values\' JSON names, its values gone',
         JSON.stringify(at('vocabulary', 'mlv:c-0000bb')?.body) === JSON.stringify({ strictness: 'suggested', valueSettings: { 'mlv:c-0000cc': { json: { name: 'finalDeliverable' } }, 'mlv:c-0000aa': { json: { name: 'tv' } } } })
         && !at('vocabulary', 'local:mix') && !at('vocabulary', 'mlv:c-0000dd'));
-    ok('importing: each property takes its vocabulary\'s head, keeping its own term',
-        at('property', 'local:mix').body.vocabulary === 'mlv:c-0000bb' && at('property', 'mlv:c-0000dd').body.vocabulary === 'mlv:c-0000bb' && Boolean(at('term', 'local:mix')));
+    const rowAt = ((records, property) => records.find((one) => one.kind === 'class' && one.key === 'mlv:c-000001').body.properties.find((row) => row.property === property));
+    ok('importing: each row takes its vocabulary\'s head, keeping its own term',
+        rowAt(done.records, 'local:mix').vocabulary === 'mlv:c-0000bb' && rowAt(done.records, 'mlv:c-0000dd').vocabulary === 'mlv:c-0000bb' && Boolean(at('term', 'local:mix')));
     ok('importing: a local value is the vocabulary\'s term wherever it is named, and its own term goes',
         at('edge', 'local:e1').body.narrow.range === 'mlv:c-0000cc' && !at('term', 'local:mixFinal') && !at('term', 'local:dupFinal'));
     ok('importing: the Version imports from the view', at('version', v).body.vocabularyView === 'view:cv');
     const moved = cvImport(ownRecords, { view: 'view:cv', vocabularies: [{ model: 'local:mix', head: 'mlv:c-0000ee', sameTerm: true, values: [] }] }, (one) => one).records;
     const movedAt = ((kind, key) => moved.find((one) => one.kind === kind && one.key === key));
     ok('importing: a head made from the model\'s own term takes its place, the property sharing it moving too',
-        Boolean(movedAt('vocabulary', 'mlv:c-0000ee')) && movedAt('property', 'mlv:c-0000ee')?.body.vocabulary === 'mlv:c-0000ee' && !movedAt('property', 'local:mix') && !movedAt('term', 'local:mix'));
+        Boolean(movedAt('vocabulary', 'mlv:c-0000ee')) && rowAt(moved, 'mlv:c-0000ee')?.vocabulary === 'mlv:c-0000ee' && !rowAt(moved, 'local:mix') && !movedAt('term', 'local:mix'));
 }
 
 // ---- the model check passes the slice ----
@@ -302,7 +316,7 @@ function refuses(what, breakIt, pattern, layer) {
 }
 
 refuses('a model record carrying a serialization\'s name', (m) => {
-    m.properties['mlv:c-0003AC'].alias = 'scope';
+    m.properties['mlv:c-0003AC'] = { alias: 'scope' };
 }, /shape/);
 refuses('a term with no name', (m) => {
     m.terms['mlv:c-0003e4'].label = '';
@@ -340,11 +354,11 @@ refuses('a Version that does not say what a reference holds', (m) => {
     const inCycle = checkModel(openModel(looped)).filter((f) => f.message === 'is its own ancestor').map((f) => f.where).sort();
     ok('each class in a cycle is its own ancestor, and one that only leads into it is not', inCycle.join() === 'class mlv:c-00003D,class mlv:c-000043');
 }
-refuses('a property holding both a class and a datatype', (m) => {
-    m.properties['mlv:c-000035'].types = ['class:mlv:c-000035', 'string'];
+refuses('a row holding both a class and a datatype', (m) => {
+    rowsNaming(m, 'mlv:c-000035')[0].types = ['class:mlv:c-000035', 'string'];
 }, /holds both classes and datatypes/);
-refuses('a property holding both an Entity and a Property class', (m) => {
-    m.properties['mlv:c-000035'].types = ['class:mlv:c-000035', 'class:mlv:c-000020'];
+refuses('a row holding both an Entity and a Property class', (m) => {
+    rowsNaming(m, 'mlv:c-000035')[0].types = ['class:mlv:c-000035', 'class:mlv:c-000020'];
 }, /both Entities and Property classes/);
 refuses('a pattern on a datatype narrowing a number', (m) => {
     m.datatypes['local:levelOfDetailRange'].pattern = '^1';
@@ -352,12 +366,11 @@ refuses('a pattern on a datatype narrowing a number', (m) => {
 refuses('a range on a datatype narrowing a string', (m) => {
     m.datatypes['local:levelOfDetailRange'] = { base: 'string', maximum_value: 10 };
 }, /needs an integer or a number/);
-refuses('a property naming a datatype the Version does not have', (m) => {
-    m.properties['mlv:c-0003e4'].types = ['datatype:local:nowhere'];
+refuses('a row naming a datatype the Version does not have', (m) => {
+    rowsNaming(m, 'mlv:c-0003e4')[0].types = ['datatype:local:nowhere'];
 }, /not a datatype of this Version/);
-refuses('a vocabulary on a property whose datatype narrows a number', (m) => {
-    const withValues = Object.keys(m.properties).find((id) => m.properties[id].vocabulary);
-    m.properties[withValues].types = ['datatype:local:levelOfDetailRange'];
+refuses('a vocabulary on a row whose datatype narrows a number', (m) => {
+    Object.values(m.classes).flatMap((c) => c.properties).find((row) => row.vocabulary).types = ['datatype:local:levelOfDetailRange'];
 }, /a vocabulary value is a string/);
 refuses('a class taking in Mixins, which the model does not have', (m) => {
     m.classes['mlv:c-000034'].mixins = [];
@@ -369,10 +382,10 @@ refuses('a list that holds more at least than at most', (m) => {
     m.classes['mlv:c-000552'].properties[0].cardinality = { minItems: 3, maxItems: 2 };
 }, /at least 3 but at most 2/);
 refuses('a JSON key used twice on one class', (m) => {
-    m.properties['local:label'].json = { name: 'description' };
+    m.properties['local:label'] = { json: { name: 'description' } };
 }, /names both/, 'json');
 refuses('two properties given one RDF name', (m) => {
-    m.properties['local:label'].rdf = { name: rdf.propertyName('mlv:c-0003AC') };
+    m.properties['local:label'] = { rdf: { name: rdf.propertyName('mlv:c-0003AC') } };
 }, /names both/, 'rdf');
 refuses('a value broader than itself', (m) => {
     const vocabulary = Object.values(m.vocabularies).find((one) => one.values.length > 1);
@@ -439,13 +452,13 @@ const presented = ((from) => {
     const viewed = SERIALIZATIONS.find((one) => one.name === 'json').view(shown, 'class', 'mlv:c-000034');
     ok('JSON view: each part of a merge key is given as JSON writes it, and not again among the facts',
         JSON.stringify(viewed.paths) === JSON.stringify([{ path: ASSET_NAME_FULL, text: 'assetName.fullName' }]) && !viewed.facts.some((one) => one.label === 'Merge key'));
-    const sampleRate = Object.keys(raw.properties).find((id) => json.jsonKey(id) === 'audioSampleRate');
+    const sampleRate = model.propertyIds().find((id) => json.jsonKey(id) === 'audioSampleRate');
     ok('JSON: a path through a row only Subclasses have goes through the properties object, and resolves back',
         json.keysAlong('mlv:c-000035', [sampleRate]).join('.') === 'assetStructureProperties.audioSampleRate'
         && json.resolvePath('mlv:c-000035', ['assetStructureProperties', 'audioSampleRate']).join() === sampleRate);
     const nested = presented(raw);
     nested.version.subsets.AssetFunctions = { title: 'Asset Functions', parent: 'Asset', rank: 0 };
-    nested.properties['mlv:c-0003AC'].inSubset = ['Asset', 'AssetFunctions'];
+    nested.properties['mlv:c-0003AC'] = { inSubset: ['Asset', 'AssetFunctions'] };
     const nestedErrors = checkModel(openModel(nested)).filter((f) => f.severity === 'error');
     ok('a subset inside another, and a property filed in two, pass the check', !nestedErrors.length, nestedErrors.map((f) => f.message).join('; '));
 }
@@ -519,6 +532,56 @@ ok('seed: a header colour is the swatch whose light fill it is, and another colo
     const dropped = dropClosed(stored, (one) => ({ ...one, modified: 'now' }));
     ok('migration: the closed flag is taken off a class that has it, and only that class restamped',
         !('closed' in dropped.records[1].body) && dropped.records[1].modified === 'now' && dropped.records[2] === stored[2] && dropped.changed.length === 1);
+}
+{
+    const stored = [
+        { kind: 'version', key: 'x', body: {} },
+        { kind: 'class', key: 'a', body: { is_a: null, properties: [{ property: 'p', required: false, note: 'n' }] } },
+        { kind: 'class', key: 'b', body: { is_a: null, properties: [{ property: 'p', required: true }] } },
+        { kind: 'property', key: 'p', body: { types: ['string'], vocabulary: 'v', inSubset: ['S'] } },
+        { kind: 'property', key: 'q', body: { types: ['integer'] } },
+    ];
+    const moved = rowsHoldTypes(stored, (one) => ({ ...one, modified: 'now' }));
+    const body = ((kind, key) => moved.records.find((one) => one.kind === kind && one.key === key)?.body);
+    ok('migration: each row takes its property\'s types and vocabulary, after its property and before the rest',
+        JSON.stringify(body('class', 'a').properties[0]) === JSON.stringify({
+            property: 'p', types: ['string'], vocabulary: 'v', required: false, note: 'n',
+        }) && body('class', 'b').properties[0].types.join() === 'string');
+    ok('migration: a property record keeps what is said of the term, and one left saying nothing goes',
+        JSON.stringify(body('property', 'p')) === JSON.stringify({ inSubset: ['S'] }) && !body('property', 'q'));
+    ok('migration: run again, it moves nothing', !rowsHoldTypes(moved.records, (one) => one).changed.length);
+    let refused = null;
+    try {
+        rowsHoldTypes([{ kind: 'class', key: 'a', body: { properties: [{ property: 'r', required: false }] } }], (one) => one);
+    } catch (error) {
+        refused = error.message;
+    }
+    ok('migration: a row whose property has no record is refused, naming it', /a\.r/.test(refused ?? ''));
+}
+{
+    // One term, two classes, two things held: Members of an Asset Group and of a Participant Group.
+    const shared = changed(raw, (m) => {
+        m.terms['local:members'] = { label: 'Members', definition: 'Holds the members of the group.' };
+        m.classes['mlv:c-000560'].properties.push({ property: 'local:members', types: ['string'], required: false });
+        m.classes['mlv:c-000020'].properties.push({ property: 'local:members', types: ['integer'], required: false });
+    });
+    const sharedModel = openModel(shared);
+    const sharedErrors = checkModel(sharedModel).filter((one) => one.severity === 'error');
+    ok('one term used by two classes holding different things passes the check', !sharedErrors.length, sharedErrors.map((one) => one.message).join('; '));
+    const held = [];
+    const walk = ((node) => {
+        if (!node || typeof node !== 'object') return;
+        if (node.properties?.members) held.push(JSON.stringify(node.properties.members.type));
+        Object.values(node).forEach(walk);
+    });
+    walk(genJsonSchema(sharedModel));
+    ok('JSON: each class\'s definition holds what its own row holds', held.sort().join(' ') === '["integer","null"] ["string","null"]', held.join(' '));
+    const shapes = genShapes(sharedModel);
+    const sharedRdf = openRdf(sharedModel);
+    ok('SHACL: one shape per class for what its row holds, not a union over both',
+        shapes.includes(`sh:targetClass omc:${sharedRdf.className('mlv:c-000560')} ;\n  sh:property [ sh:path omc:hasMembers ; sh:datatype xsd:string ]`)
+        && shapes.includes(`sh:targetClass omc:${sharedRdf.className('mlv:c-000020')} ;\n  sh:property [ sh:path omc:hasMembers ; sh:datatype xsd:integer ]`),
+        shapes.split('\n').filter((line) => /Members/.test(line)).join('\n'));
 }
 
 // ---- a Type root's own rows written in its properties object (the v3.0 bags) ----

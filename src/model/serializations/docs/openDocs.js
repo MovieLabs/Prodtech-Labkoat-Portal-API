@@ -74,8 +74,8 @@ export function openDocs(model) {
 
     /** What a row is: a relationship to an Entity, a defined structure, or a value. */
     const kindOf = ((row) => {
-        if (model.isIntrinsic(row.property)) return 'relationship';
-        if (model.classTypes(row.property).length) return 'structure';
+        if (model.isIntrinsic(row)) return 'relationship';
+        if (model.classTypes(row).length) return 'structure';
         return 'value';
     });
 
@@ -112,7 +112,7 @@ export function openDocs(model) {
         const name = model.label(row.property);
         const kind = kindOf(row);
         // The attribute is the concept it holds: Bounding Box holding a Bounding Box.
-        const isTheConcept = kind === 'structure' && model.classTypes(row.property).includes(row.property);
+        const isTheConcept = kind === 'structure' && model.classTypes(row).includes(row.property);
         let shown = name;
         if (markdown) {
             const text = isTheConcept ? `*${name}*` : name;
@@ -124,18 +124,14 @@ export function openDocs(model) {
         return `${shown}${kind === 'relationship' ? ' →' : ''}${many(row) ? ' […]' : ''}${back}`;
     });
 
-    /** The type cell. */
-    const type = ((propertyId) => {
-        const p = model.prop(propertyId);
-        if (!p) return '';
-        return p.types.map((one) => {
-            const classId = model.classIdOf(one);
-            if (classId) return raw.classes[classId] ? linked(classId) : classId;
-            const named = model.datatypeIdOf(one);
-            if (named) return raw.datatypes[named] ? linked(named) : named;
-            return DATATYPE[one] ?? one;
-        }).join(' or ');
-    });
+    /** The type cell: what the row holds. */
+    const type = ((row) => row.types.map((one) => {
+        const classId = model.classIdOf(one);
+        if (classId) return raw.classes[classId] ? linked(classId) : classId;
+        const named = model.datatypeIdOf(one);
+        if (named) return raw.datatypes[named] ? linked(named) : named;
+        return DATATYPE[one] ?? one;
+    }).join(' or '));
 
     /** Whether a row must be given (only when it must), and, for a list, how many it holds. */
     const requirement = ((row) => {
@@ -148,21 +144,20 @@ export function openDocs(model) {
 
     /** The notes cell. */
     const description = ((row) => {
-        const p = model.prop(row.property);
-        const vocabulary = p?.vocabulary && raw.vocabularies[p.vocabulary];
+        const vocabulary = row.vocabulary && raw.vocabularies[row.vocabulary];
         return [
-            p?.deprecated && 'Deprecated.',
+            model.prop(row.property)?.deprecated && 'Deprecated.',
             requirement(row),
-            vocabulary && `Values from ${linked(p.vocabulary)}, ${vocabulary.strictness === 'closed' ? 'enumerated' : 'suggested'}.`,
+            vocabulary && `Values from ${linked(row.vocabulary)}, ${vocabulary.strictness === 'closed' ? 'enumerated' : 'suggested'}.`,
             row.note,
         ].filter(Boolean).join(' ');
     });
 
     /** The rows of a class's attributes table: its own rows, in order. */
-    const rows = ((classId) => (model.cls(classId)?.properties ?? []).filter((row) => raw.properties[row.property]).map((row) => ({
+    const rows = ((classId) => (model.cls(classId)?.properties ?? []).map((row) => ({
         kind: kindOf(row),
         property: row.property,
-        cells: [attribute(row, { classId }), type(row.property), description(row)],
+        cells: [attribute(row, { classId }), type(row), description(row)],
         plain: attribute(row, { markdown: false }),
     })));
 

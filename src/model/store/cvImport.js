@@ -67,9 +67,10 @@ export function cvImport(records, mapping, restamp) {
         if (entry.head !== entry.model && !entry.sameTerm) {
             note('vocabulary', entry.model, 'removed');
             now = now.map((one) => {
-                if (one.kind !== 'property' || one.body.vocabulary !== entry.model) return one;
-                note('property', one.key, 'vocabulary');
-                return restamp({ ...one, body: { ...one.body, vocabulary: entry.head } });
+                if (one.kind !== 'class' || !(one.body.properties ?? []).some((row) => row.vocabulary === entry.model)) return one;
+                note('class', one.key, 'vocabulary');
+                const properties = one.body.properties.map((row) => (row.vocabulary === entry.model ? { ...row, vocabulary: entry.head } : row));
+                return restamp({ ...one, body: { ...one.body, properties } });
             });
         }
     });

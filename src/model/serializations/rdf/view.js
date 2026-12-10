@@ -34,7 +34,7 @@ export function rdfNames(model) {
     const { rdf, vocabularies } = madeFor(model).declared;
     return {
         classes: Object.fromEntries(Object.keys(raw.classes).map((id) => [id, rdf.className(id)])),
-        properties: Object.fromEntries(Object.keys(raw.properties).map((id) => [id, rdf.propertyName(id)])),
+        properties: Object.fromEntries(model.propertyIds().map((id) => [id, rdf.propertyName(id)])),
         vocabularies: Object.fromEntries(Object.keys(raw.vocabularies).map((id) => [id, rdf.vocabularyName(id)])),
         datatypes: Object.fromEntries(Object.keys(raw.datatypes).map((id) => [id, rdf.datatypeName(id)])),
         values: Object.fromEntries([...vocabularies.values()].map((vocabulary) => [vocabulary.id,

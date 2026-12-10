@@ -97,7 +97,7 @@ export function seedEdges(records, model) {
     const covered = new Set(edges.flatMap((edge) => [edge.forward, edge.reverse].filter((end) => end?.placement === 'property')
         .map((end) => end.path[end.path.length - 1])));
     Object.entries(raw.classes).filter(([id]) => model.isEntity(id)).forEach(([id]) => model.allRows(id)
-        .filter((row) => !row.inherited && model.isIntrinsic(row.property) && !covered.has(row.property))
+        .filter((row) => !row.inherited && model.isIntrinsic(row) && !covered.has(row.property))
         .forEach((row) => decide(`${model.label(id)}.${names.jsonKey(row.property)}`, 'an intrinsic property with no edge record, so no inverse')));
 
     const made = toModelEdges(edges, { rdfClassName: openRdf(model).className, terms: new Set(Object.keys(raw.terms)) });
