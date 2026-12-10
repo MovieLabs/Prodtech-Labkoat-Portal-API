@@ -70,15 +70,11 @@ export function jsonView(model, kind, key) {
         const facts = [];
         let snippet = null;
         if (json.isTyped(key)) {
-            // A class a Type chooses has no definition of its own: it is a value, and the keys it allows.
-            const entry = json.subclassTable().find((one) => one.class === root)?.values.find((one) => one.class === key);
-            facts.push({ label: 'Written as', value: `${json.typeKey(root)}: "${json.typeValue(key)}"` });
-            facts.push({ label: 'Inside', value: json.className(json.jsonEntityOf(key) ?? root) });
-            snippet = text({
-                [json.typeKey(root)]: json.typeValue(key),
-                [json.bagKey(root)]: Object.fromEntries((entry?.keys ?? []).filter((one) => one.inPropertiesObject)
-                    .map((one) => [one.key, `${one.required ? 'required' : 'optional'}${one.cardinality ? ', a list' : ''}`])),
-            });
+            // A class a Type chooses has no definition of its own: it is its root's, with a subtype value.
+            const entity = json.jsonEntityOf(key);
+            facts.push(entity ? { label: 'entityType', value: json.className(entity) } : { label: 'Definition', value: json.className(root) });
+            facts.push({ label: json.typeKey(root), value: json.typeValue(key) });
+            snippet = text(genJsonSchema(model, { subtype: key }));
         } else {
             facts.push({ label: 'Definition', value: json.className(key) });
             if (model.isEntity(key) && !model.cls(key).abstract) facts.push({ label: 'entityType', value: json.className(key) });

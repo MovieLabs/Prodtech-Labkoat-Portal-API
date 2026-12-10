@@ -129,8 +129,9 @@ ok('JSON: short segments leave out the words of the classes above, below the roo
 
 const jsonOf = ((kind, key) => SERIALIZATIONS.find((one) => one.name === 'json').view(model, kind, key));
 const rdfOf = ((kind, key) => SERIALIZATIONS.find((one) => one.name === 'rdf').view(model, kind, key));
-ok('JSON view: a class a Type chooses is its Type value, and the keys it allows', jsonOf('class', 'mlv:c-000043').facts
-    .some((one) => one.value === 'assetStructureType: "digital.audio"') && JSON.parse(jsonOf('class', 'mlv:c-000043').snippet.text).assetStructureType === 'digital.audio');
+ok('JSON view: a class a Type chooses is its Entity with a Type value, shown as its subtype schema', jsonOf('class', 'mlv:c-000043').facts
+    .some((one) => one.label === 'assetStructureType' && one.value === 'digital.audio')
+    && JSON.parse(jsonOf('class', 'mlv:c-000043').snippet.text).properties.assetStructureType.const === 'digital.audio');
 ok('JSON view: a class with a definition shows it, and the name its override replaces',
     JSON.parse(jsonOf('class', 'mlv:c-000034').snippet.text).properties.entityType.const === 'Asset' && jsonOf('class', 'mlv:c-000481').derived.name === 'digitalObject');
 ok('JSON view: a vocabulary gives each value its name and the name an override would replace',
@@ -764,6 +765,26 @@ cases.filter((one) => one.expect.json).forEach((one) => {
     const valid = validate(one.instance);
     ok(`${one.name} is ${one.expect.json}`, valid === (one.expect.json === 'valid'), JSON.stringify(validate.errors));
 });
+{
+    // A subtype's schema, beside the published one its $refs reach: only what it says about the Type and the properties object.
+    const audio = genJsonSchema(model, { subtype: 'mlv:c-000043' });
+    const bag = audio.properties.assetStructureProperties.properties;
+    const rootBag = sliceSchema.$defs.Asset.properties.AssetStructure.properties.assetStructureProperties.properties;
+    const other = Object.keys(rootBag).find((key) => !(key in bag));
+    const validateAudio = ajv.compile(audio);
+    const errorsAt = ((instance, path) => {
+        validateAudio(instance);
+        return (validateAudio.errors ?? []).filter((one) => one.instancePath.startsWith(path));
+    });
+    ok('a subtype schema refers to its root\'s published definition and fixes the Type value',
+        audio.allOf[0].$ref === `${raw.version.json.schemaVersion}#/$defs/Asset/properties/AssetStructure`
+        && audio.properties.assetStructureType.const === json.typeValue('mlv:c-000043') && !('$id' in audio));
+    ok('a subtype schema accepts its own value and keys, and refuses another value or a key it does not allow',
+        Boolean(other) && !errorsAt({ assetStructureType: 'digital.audio', assetStructureProperties: {} }, '/assetStructure').length
+        && errorsAt({ assetStructureType: 'digital.image' }, '/assetStructureType').some((one) => one.keyword === 'const')
+        && errorsAt({ assetStructureType: 'digital.audio', assetStructureProperties: { [other]: null } }, '/assetStructureProperties')
+            .some((one) => one.keyword === 'additionalProperties'));
+}
 
 // ---- the seed's schema reader gives back what the generator wrote ----
 

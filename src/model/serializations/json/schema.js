@@ -62,11 +62,25 @@ const place = ((root, pointer, value) => {
     node[parts[parts.length - 1]] = value;
 });
 
+/** A schema with each `$ref` inside this document (`#/…`) written against the document's `$id`, so it resolves from another. */
+const refsAgainst = ((id, schema) => {
+    if (Array.isArray(schema)) return schema.map((inner) => refsAgainst(id, inner));
+    if (!schema || typeof schema !== 'object') return schema;
+    return Object.fromEntries(Object.entries(schema).map(([key, inner]) => [key,
+        key === '$ref' && typeof inner === 'string' && inner.startsWith('#') ? `${id}${inner}` : refsAgainst(id, inner)]));
+});
+
 /**
+ * The schema, or, given `subtype`, the schema for one value of a Type field: the Type root's
+ * definition, by `$ref` into the published schema, with the Type fixed to that value and the
+ * properties object closed to the keys that class allows, inherited ones included, each required
+ * where its row is. It is made on request for a validator and the editor, and never published.
+ *
  * @param {object} model - From `openModel`
+ * @param {{subtype?: string}} [options] - `subtype`: a class a Type field chooses, or the Type root itself
  * @returns {object} The schema
  */
-export function genJsonSchema(model) {
+export function genJsonSchema(model, { subtype = undefined } = {}) {
     const json = openJson(model);
     const layout = model.raw.version.json.layout ?? {};
     const classPath = ((classId) => layout.classes?.[json.className(classId)] ?? `#/$defs/${json.className(classId)}`);
@@ -137,6 +151,32 @@ export function genJsonSchema(model) {
         });
         return { properties, required };
     });
+
+    if (subtype) {
+        const rootId = json.typeRoot(subtype);
+        if (!rootId) throw new Error(`${subtype} is not chosen by a Type field`);
+        const own = new Set(model.allRows(rootId).map((row) => row.property));
+        const bagged = model.allRows(subtype).filter((row) => json.isBagged(rootId, row.property) || !own.has(row.property));
+        const { properties, required } = rowsToProperties(bagged);
+        const id = model.raw.version.json.schemaVersion;
+        return {
+            $schema: 'https://json-schema.org/draft/2019-09/schema',
+            title: `${model.label(rootId)}: ${model.label(subtype)}`,
+            $comment: `GENERATED on request for one ${json.typeKey(rootId)}; not published. Its $refs are into ${id}.`,
+            allOf: [refsAgainst(id, ref(rootId))],
+            type: 'object',
+            required: [json.typeKey(rootId)],
+            properties: {
+                [json.typeKey(rootId)]: { const: json.typeValue(subtype) },
+                [json.bagKey(rootId)]: refsAgainst(id, {
+                    type: required.length ? 'object' : ['object', 'null'],
+                    properties,
+                    ...(required.length ? { required } : {}),
+                    additionalProperties: false,
+                }),
+            },
+        };
+    }
 
     /** A Type root's `<name>Type` and `<name>Properties`, with whether the Type is required. */
     const typeFields = ((rootId) => {
