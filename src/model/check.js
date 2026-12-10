@@ -162,7 +162,7 @@ export function checkModel(model) {
         if (d.minimum_value !== undefined && d.maximum_value !== undefined && d.minimum_value > d.maximum_value) {
             add('error', `datatype ${id}`, `its least value ${d.minimum_value} is above its most, ${d.maximum_value}`);
         }
-        if (!model.propertiesOfDatatype(id).length) add('warning', `datatype ${id}`, `${model.label(id)} is the type of no property`);
+        if (!model.propertiesOfDatatype(id).length) add('warning', `datatype ${id}`, 'No property currently uses this datatype');
         settled(id, `datatype ${id}`);
     });
 
