@@ -298,11 +298,20 @@ export function openModel(raw) {
         }
         return path;
     });
+    /**
+     * What a client needs of the edge rules without holding them: `reach`, each edge's reach at both
+     * ends by id, as `edgeReach`; `reverseByVerb`, the reverse an edge named by each verb takes when
+     * it states none, as `reverseOf`.
+     */
+    const edgeFacts = (() => ({
+        reach: Object.fromEntries(raw.edges.map((edge) => [edge.id, { domain: edgeReach(edge, 'domain'), range: edgeReach(edge, 'range') }])),
+        reverseByVerb: Object.fromEntries(Object.keys(raw.verbs ?? {}).map((id) => [id, reverseOf({ forward: { verb: id } })])),
+    }));
 
     return {
         raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows,
-        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathReaches, verb, reverseOf, edgeEnds, edgeReach, edgeCover, narrowingOf,
+        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathReaches, verb, reverseOf, edgeEnds, edgeReach, edgeCover, edgeFacts, narrowingOf,
         reachableProperties, holders, valuePath, rowOf, rowsAt, heldAt, lastRows, everyRow, usedProperties, propertyIds,
         rowsOfDatatype, rowsUsing,
     };

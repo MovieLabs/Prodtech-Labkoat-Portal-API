@@ -32,7 +32,7 @@ import {
     BUILD_KINDS, makeBuild, plannedOutputs, publicationRefusals,
 } from '../build/build.js';
 import { checkModel, checkShape } from '../check.js';
-import { withRowListsInStep } from '../format.js';
+import { formatSchema, withRowListsInStep } from '../format.js';
 import { openModel } from '../openModel.js';
 import { serializationNamed } from '../serializations/index.js';
 import { isLocal, termEntry } from '../terms.js';
@@ -43,7 +43,13 @@ import {
 
 export { ConflictError, ValidationError };
 
-const VERSION_ID = /^[A-Za-z0-9][A-Za-z0-9.-]*$/;
+const VERSION_ID = new RegExp(formatSchema().$defs.versionId.pattern);
+/** How many keys a create tries before it gives up on a race. */
+const CREATE_ATTEMPTS = 5;
+/** A new edge's key: `local:e` and a number. */
+const EDGE_KEY = /^local:e(\d+)$/;
+/** Compares Version ids as people read them: `v3.10` after `v3.9`. */
+const byVersionId = new Intl.Collator(undefined, { numeric: true }).compare;
 /** Where a fork's base is kept among its snapshot files. */
 export const BASE_FOLDER = 'base/';
 const findingKey = ((f) => `${f.severity}|${f.where}|${f.message}`);
@@ -210,11 +216,39 @@ export function modelStore({
     });
 
     return {
-        /** Every Version, as `{id, ...settings, modified, modifiedBy}`. */
+        /**
+         * Every Version, as `{id, ...settings, modified, modifiedBy}`, in id order; the one a reader
+         * takes when it names none, the last that is not a fork, carries `default: true`.
+         */
         async listVersions() {
-            const versions = await records().find({ kind: 'version' }).toArray();
-            return versions.map((one) => ({ id: one.key, ...one.body, modified: one.modified, modifiedBy: one.modifiedBy }))
-                .sort((a, b) => (a.id < b.id ? -1 : 1));
+            const versions = (await records().find({ kind: 'version' }).toArray())
+                .map((one) => ({ id: one.key, ...one.body, modified: one.modified, modifiedBy: one.modifiedBy }))
+                .sort((a, b) => byVersionId(a.id, b.id));
+            const chosen = versions.filter((one) => !one.forkedFrom).at(-1);
+            return versions.map((one) => (one === chosen ? { ...one, default: true } : one));
+        },
+
+        /**
+         * Create an edge under one past the highest `local:e` key. A create that loses a race for
+         * that key tries the next, a few times; a body naming its own id is refused, the key being its id.
+         *
+         * @param {string} version
+         * @param {object} body - The edge's body
+         * @param {string} actor
+         * @returns {Promise<object>} As `saveRecord`, with the `key` given
+         */
+        async createEdge(version, body, actor) {
+            if (body && typeof body === 'object' && 'id' in body) throw new ValidationError(['An edge\'s id is its key, which the service gives; send the body without one']);
+            for (let attempt = 1; ; attempt += 1) {
+                const taken = (await needRecords(version)).filter((one) => one.kind === 'edge')
+                    .map((one) => Number(EDGE_KEY.exec(one.key)?.[1] ?? 0));
+                const key = `local:e${Math.max(0, ...taken) + 1}`;
+                try {
+                    return { key, ...(await this.saveRecord(version, 'edge', key, body, actor)) };
+                } catch (err) {
+                    if (!(err instanceof ConflictError) || attempt >= CREATE_ATTEMPTS) throw err;
+                }
+            }
         },
 
         /**

@@ -1007,4 +1007,17 @@ cases.filter((one) => one.instance && one.expect.json === 'valid').forEach((one)
         && viewOf('docs', 'verb', 'local:for').facts[1].value === '1');
 }
 
+{
+    const facts = model.edgeFacts();
+    const [edge] = raw.edges;
+    ok('the edge facts are each edge reach at both ends, and the reverse each verb gives', Object.keys(facts.reach).length === raw.edges.length
+    && facts.reach[edge.id].domain.join() === model.edgeReach(edge, 'domain').join()
+    && facts.reach[edge.id].range.join() === model.edgeReach(edge, 'range').join()
+    && Object.keys(facts.reverseByVerb).length === Object.keys(raw.verbs).length);
+    const withDefaultVerb = ((verb) => checkModel(openModel(changed(raw, (m) => Object.assign(m.version, { defaultVerb: verb }))))
+        .filter((f) => f.message.includes('default verb')));
+    ok('a default verb that is not one of the Version verbs is an error', withDefaultVerb('local:nothing').some((f) => f.severity === 'error'));
+    ok('a default verb among its verbs passes', !withDefaultVerb('local:for').length);
+}
+
 console.log(`model: ${checked} checks pass`);

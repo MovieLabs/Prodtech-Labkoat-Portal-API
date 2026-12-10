@@ -14,5 +14,5 @@ export { openJson } from './openJson.js';
 export { genJsonSchema, genSubclassTable } from './schema.js';
 
 export const json = {
-    name: 'json', label: 'JSON', settingsTitle: 'JSON-Schema Settings', blocks, check: checkJson, names: jsonNames, view: jsonView,
+    name: 'json', label: 'JSON', settingsTitle: 'JSON-Schema Settings', namesEntityTypes: true, blocks, check: checkJson, names: jsonNames, view: jsonView,
 };

@@ -126,7 +126,13 @@ the Version's records.
   the view. A clash with a vocabulary of its own, a settings-only record the view no longer holds, and a
   view that cannot be read come back from `store.check` as model errors.
 - **An edge is keyed by its id**: the Edge Editor record's it was seeded from (`mlv:e-…`), or a
-  `local:e…` id the Version gives it.
+  `local:e…` id the service gives it when it is created (`POST /versions/:v/edges`, one past the
+  highest `local:e` number). A client never picks one.
+- **A Version may name a `defaultVerb`**, the verb a new edge is named by until it is given another;
+  the check gives an error for one that is not among its verbs. `GET /versions/:v/edges/facts` gives a client
+  each edge's reach and the reverse each verb gives, so it need not hold `edgeReach` or `reverseOf`.
+- **`GET /versions` marks one Version `default: true`**: the last, in id order read as numbers
+  (`v3.10` after `v3.9`), that is not a fork. A reader that names no Version takes it.
 - **A save is refused only when it is stale (409), its Version is frozen, or it breaks model.json's
   shape (422)**, and the shape is checked first (`check.checkShape`). A save that breaks a model rule
   is written, and answers with the findings it introduced and resolved: an edit passes through
