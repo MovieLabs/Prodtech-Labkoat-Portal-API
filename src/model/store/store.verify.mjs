@@ -208,6 +208,8 @@ ok('an empty Version with its settings is made, and can be saved to', empty.copi
     ok('a new edge is keyed by the service, each the next local:e number', made.key === 'local:e1' && again.key === 'local:e2' && Boolean(made.record));
     await store.deleteRecord('v3.1', 'edge', 'local:e1', made.record.modified);
     await store.deleteRecord('v3.1', 'edge', 'local:e2', again.record.modified);
+    await refused('a new edge naming its own id is refused, its key being its id',
+        store.createEdge('v3.1', { id: 'local:mine', domain: assetId, range: 'mlv:c-000035', forward: { verb: 'local:for' } }, 'a'), ValidationError, /its key/);
 }
 const forkAsset = await store.getRecord('v3.1', 'class', assetId);
 await store.saveRecord('v3.1', 'class', assetId, asset.body, 'a', forkAsset.modified);

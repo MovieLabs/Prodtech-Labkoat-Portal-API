@@ -61,7 +61,7 @@ router.get('/versions/:version/serializations/:name/:kind/:key', authenticated, 
     }
 });
 
-/** Every Version. */
+/** Every Version, in id order, the one a reader takes when it names none marked `default: true`. */
 router.get('/versions', authenticated, async (req, res, next) => {
     try {
         res.json(await store.listVersions());

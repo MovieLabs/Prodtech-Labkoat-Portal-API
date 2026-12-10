@@ -44,6 +44,8 @@ import {
 export { ConflictError, ValidationError };
 
 const VERSION_ID = new RegExp(formatSchema().$defs.versionId.pattern);
+/** How many keys a create tries before it gives up on a race. */
+const CREATE_ATTEMPTS = 5;
 /** A new edge's key: `local:e` and a number. */
 const EDGE_KEY = /^local:e(\d+)$/;
 /** Compares Version ids as people read them: `v3.10` after `v3.9`. */
@@ -227,7 +229,8 @@ export function modelStore({
         },
 
         /**
-         * Create an edge under the next free `local:e` key, so no client picks one.
+         * Create an edge under one past the highest `local:e` key. A create that loses a race for
+         * that key tries the next, a few times; a body naming its own id is refused, the key being its id.
          *
          * @param {string} version
          * @param {object} body - The edge's body
@@ -235,10 +238,17 @@ export function modelStore({
          * @returns {Promise<object>} As `saveRecord`, with the `key` given
          */
         async createEdge(version, body, actor) {
-            const taken = (await needRecords(version)).filter((one) => one.kind === 'edge')
-                .map((one) => Number(EDGE_KEY.exec(one.key)?.[1] ?? 0));
-            const key = `local:e${Math.max(0, ...taken) + 1}`;
-            return { key, ...(await this.saveRecord(version, 'edge', key, body, actor)) };
+            if (body && typeof body === 'object' && 'id' in body) throw new ValidationError(['An edge\'s id is its key, which the service gives; send the body without one']);
+            for (let attempt = 1; ; attempt += 1) {
+                const taken = (await needRecords(version)).filter((one) => one.kind === 'edge')
+                    .map((one) => Number(EDGE_KEY.exec(one.key)?.[1] ?? 0));
+                const key = `local:e${Math.max(0, ...taken) + 1}`;
+                try {
+                    return { key, ...(await this.saveRecord(version, 'edge', key, body, actor)) };
+                } catch (err) {
+                    if (!(err instanceof ConflictError) || attempt >= CREATE_ATTEMPTS) throw err;
+                }
+            }
         },
 
         /**
