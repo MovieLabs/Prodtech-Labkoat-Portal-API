@@ -142,6 +142,13 @@ ok('the docs name a named datatype in the Type column', SERIALIZATIONS.find((one
 ok('a union of datatypes is allowed', !checkModel(openModel(changed(raw, (m) => rowsNaming(m, 'mlv:c-0003e4').forEach((row) => {
     row.types = ['string', 'datatype:local:levelOfDetailRange'];
 })))).some((one) => one.severity === 'error'));
+{
+    const withBase = checkModel(openModel(changed(raw, (m) => rowsNaming(m, 'mlv:c-0003e4').forEach((row) => {
+        row.types = ['integer', 'datatype:local:levelOfDetailRange'];
+    }))));
+    ok('a named datatype beside its own base is a warning: the restriction does nothing',
+        withBase.some((one) => one.severity === 'warning' && /holds integer and .*restriction does nothing/.test(one.message)));
+}
 
 // ---- the documents' attributes tables ----
 

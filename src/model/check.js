@@ -131,6 +131,10 @@ export function checkModel(model) {
             const classes = model.classTypes(row);
             const datatypes = model.valueTypes(row).map((one) => one.type);
             if (classes.length && datatypes.length) add('error', where, `${name} holds both classes and datatypes (${datatypes.join(', ')})`);
+            // A named datatype beside its own base is a union accepting every value of the base.
+            model.valueTypes(row).filter((one) => one.datatype && row.types.includes(one.base)).forEach((one) => {
+                add('warning', where, `${name} holds ${one.base} and ${model.label(one.datatype)}, which restricts ${one.base}: any ${one.base} passes, so the restriction does nothing`);
+            });
             if (classes.some(model.isEntity) && classes.some((classId) => raw.classes[classId] && !model.isEntity(classId))) {
                 add('error', where, `${name} holds both Entities and Property classes: a relationship to an Entity, or a structured value, not both`);
             }
