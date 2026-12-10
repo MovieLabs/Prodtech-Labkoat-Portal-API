@@ -29,9 +29,9 @@ router.get('/format', authenticated, (req, res) => {
     res.json(formatSchema());
 });
 
-/** The serializations a Version is written in: `[{name, label}]`. */
+/** The serializations a Version is written in: `[{name, label, settingsTitle}]`, the last where one titles its settings otherwise than `<label> Settings`. */
 router.get('/serializations', authenticated, (req, res) => {
-    res.json(SERIALIZATIONS.map(({ name, label }) => ({ name, label })));
+    res.json(SERIALIZATIONS.map(({ name, label, settingsTitle }) => ({ name, label, settingsTitle })));
 });
 
 /** Every name a serialization gives a Version's classes, properties, vocabularies and values. */

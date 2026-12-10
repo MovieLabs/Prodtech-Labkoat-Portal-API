@@ -76,11 +76,11 @@ export function jsonView(model, kind, key) {
             facts.push({ label: json.typeKey(root), value: json.typeValue(key) });
             snippet = text(genJsonSchema(model, { subtype: key }));
         } else {
-            facts.push({ label: 'Definition', value: json.className(key) });
+            // An Entity is named by its entityType; any other class by the definition it is written as.
             if (model.isEntity(key) && !model.cls(key).abstract) facts.push({ label: 'entityType', value: json.className(key) });
+            else facts.push({ label: 'Definition', value: json.className(key) });
             if (root === key) {
-                facts.push({ label: 'Type field', value: json.typeKey(key) });
-                facts.push({ label: 'Type values', value: json.typeValues(key).join(', ') });
+                facts.push({ label: json.typeKey(key), value: json.typeValues(key).join(', ') });
                 facts.push({ label: 'Properties object', value: json.bagKey(key) });
             }
             const def = defOf(key);
