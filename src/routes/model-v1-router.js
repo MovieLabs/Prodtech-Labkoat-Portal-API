@@ -12,7 +12,7 @@
 
 import express from 'express';
 
-import { formatSchema } from '../model/format.js';
+import { editingFormat, formatSchema } from '../model/format.js';
 import { openModel } from '../model/openModel.js';
 import { SERIALIZATIONS } from '../model/serializations/index.js';
 import { mongoModelStore } from '../model/store/collections.js';
@@ -28,6 +28,11 @@ const store = mongoModelStore();
 /** model.json's shape, each serialization's blocks included, so an editor offers the kinds, types and values it allows. */
 router.get('/format', authenticated, (req, res) => {
     res.json(formatSchema());
+});
+
+/** What an editor needs of model.json's shape without knowing its layout: `{blocks: {[serialization]: {[kind]: schema}}, choices}`. */
+router.get('/format/editing', authenticated, (req, res) => {
+    res.json(editingFormat());
 });
 
 /**

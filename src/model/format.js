@@ -51,6 +51,29 @@ export function formatSchema() {
     return schema;
 }
 
+/** The fields of a kind of record in the whole shape, each serialization's block among them. */
+const fieldsOfKind = ((kind) => PLACES[kind].reduce((node, key) => node[key], formatSchema()).properties);
+
+/**
+ * What an editor needs of the shape without knowing how it is laid out: each serialization's block
+ * on each kind of record it describes, and the values offered where a record's field is a choice.
+ *
+ * @returns {{blocks: Object<string, Object<string, object>>, choices: {datatypes: string[], bases: string[], listed: string[]}}}
+ */
+export function editingFormat() {
+    const blocks = Object.fromEntries(SERIALIZATIONS.map((serialization) => [serialization.name,
+        Object.fromEntries(Object.keys(serialization.blocks).map((kind) => [kind, fieldsOfKind(kind)[serialization.name]]))]));
+    const rowTypes = fieldsOfKind('class').properties.items.properties.types.items.anyOf;
+    return {
+        blocks,
+        choices: {
+            datatypes: rowTypes.find((one) => one.enum).enum,
+            bases: fieldsOfKind('datatype').base.enum,
+            listed: fieldsOfKind('vocabulary').listed.enum,
+        },
+    };
+}
+
 /** Each serialization's class-block fields that list the class's own rows, as `[serialization, field]`. */
 let rowFields = null;
 
@@ -63,8 +86,7 @@ let rowFields = null;
  */
 export function withRowListsInStep(body) {
     if (!rowFields) {
-        const blocks = formatSchema().properties.classes.additionalProperties.properties;
-        rowFields = Object.entries(blocks).flatMap(([name, block]) => Object.entries(block.properties ?? {})
+        rowFields = Object.entries(fieldsOfKind('class')).flatMap(([name, block]) => Object.entries(block.properties ?? {})
             .filter(([, field]) => field.type === 'array' && field.items?.$ref === '#/$defs/classRow')
             .map(([field]) => [name, field]));
     }

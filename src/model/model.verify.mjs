@@ -19,7 +19,7 @@ import addFormats from 'ajv-formats';
 import { makeBuild, plannedOutputs, publicationRefusals } from './build/build.js';
 import { genEdgeRows } from './build/edgeRows.js';
 import { checkModel } from './check.js';
-import { formatSchema, withRowListsInStep } from './format.js';
+import { editingFormat, formatSchema, withRowListsInStep } from './format.js';
 import { openModel } from './openModel.js';
 import { applyDocs } from './seed/applyDocs.js';
 import { assemble } from './seed/assemble.js';
@@ -376,6 +376,13 @@ ok('an edge with no inverse is warned of, and one with an inverse is not',
 }
 ok('a class is an Entity beneath the Version\'s root Entity, and otherwise a Property class',
     model.kindOf('mlv:c-000552') === 'entity' && model.kindOf('mlv:c-000043') === 'entity' && model.kindOf('mlv:c-000020') === 'propertyClass');
+
+{
+    const { blocks, choices } = editingFormat();
+    ok('an editor is given each serialization\'s block on every kind it describes, as the shape holds it',
+        SERIALIZATIONS.every((one) => Object.entries(one.blocks).every(([kind, block]) => blocks[one.name][kind] === block.schema)));
+    ok('an editor is given the choices the shape offers', choices.datatypes.includes('any') && !choices.bases.includes('any') && choices.listed.includes('top'));
+}
 
 // ---- and refuses each broken copy ----
 
