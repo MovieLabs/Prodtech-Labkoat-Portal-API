@@ -80,6 +80,30 @@ export function termIdsIn(raw) {
     return ids;
 }
 
+/**
+ * A record's model entry in an assembled model.json (null when it shows none), the model.json
+ * entries of the terms it names, and which of those terms nothing holds.
+ *
+ * @param {{raw: object, missing: string[]}} assembledModel - As `fromRecords` gives it
+ * @param {string} kind
+ * @param {string} key
+ * @returns {{entry: object|null, terms: Object<string, object>, missing: string[]}}
+ */
+export function entryOf({ raw, missing }, kind, key) {
+    let entry;
+    if (kind === 'version') entry = raw.version;
+    else if (kind === 'edge') entry = raw.edges.find((one) => one.id === key) ?? null;
+    else entry = raw[SECTION[kind]]?.[key] ?? null;
+    const named = entry
+        ? [...termIdsIn({ edges: kind === 'edge' ? [entry] : [], named: [SECTION[kind] ? key : null, kind === 'edge' ? null : entry] })]
+        : [];
+    return {
+        entry,
+        terms: Object.fromEntries(named.filter((id) => raw.terms[id]).map((id) => [id, raw.terms[id]])),
+        missing: named.filter((id) => missing.includes(id)),
+    };
+}
+
 const byKey = ((a, b) => Number(a.key > b.key) - Number(a.key < b.key));
 
 /**

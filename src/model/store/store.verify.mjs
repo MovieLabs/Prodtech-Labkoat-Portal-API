@@ -318,10 +318,34 @@ ok('a vocabulary of the Version\'s own that the view holds too is listed, the vi
 const ownGeometry = await store.getRecord('cv', 'vocabulary', 'mlv:c-0003f0');
 await refused('a save giving an imported vocabulary values is refused', store.saveRecord('cv', 'vocabulary', 'mlv:c-0003f0', ownGeometry.body, 'a', ownGeometry.modified), ValidationError, /imported from the view omc-cv/);
 await refused('imported is never stored', store.saveRecord('cv', 'vocabulary', 'mlv:c-0009a0', { strictness: 'closed', imported: true }, 'a'), ValidationError, /never stored/);
-await store.saveRecord('cv', 'vocabulary', 'mlv:c-0003f0', { strictness: 'closed' }, 'a', ownGeometry.modified);
+const settingsSaved = await store.saveRecord('cv', 'vocabulary', 'mlv:c-0003f0', { strictness: 'closed', valueSettings: { 'mlv:c-0009a2': { json: { name: 'tv' } } } }, 'a', ownGeometry.modified);
 imported = (await store.modelJson('cv')).raw.vocabularies;
 ok('an imported vocabulary\'s record holds its settings, and the clash goes', imported['mlv:c-0003f0'].strictness === 'closed' && imported['mlv:c-0003f0'].values.length === 2
 && !(await problemsNow()).length);
+ok('a save answers with the record as stored, and its model entry as model.json shows it: the view\'s values with the record\'s value settings',
+    canonical(settingsSaved.record.body.valueSettings) === canonical({ 'mlv:c-0009a2': { json: { name: 'tv' } } })
+    && canonical(settingsSaved.entry) === canonical(imported['mlv:c-0003f0']) && settingsSaved.entry.values[1].json?.name === 'tv');
+ok('and the model.json entries of the terms it names', Object.keys(settingsSaved.terms).join() === 'mlv:c-0003f0,mlv:c-0009a1,mlv:c-0009a2' && !settingsSaved.missing.length,
+    Object.keys(settingsSaved.terms).join());
+{
+    const staleCv = await refused('a stale save of an imported vocabulary is refused',
+        store.saveRecord('cv', 'vocabulary', 'mlv:c-0003f0', { strictness: 'suggested' }, 'b', ownGeometry.modified), ConflictError, /changed by a/);
+    ok('and carries the record as stored beside its model entry', 'valueSettings' in staleCv.current.body && canonical(staleCv.current.entry) === canonical(imported['mlv:c-0003f0']));
+    const dropped = await store.deleteRecord('cv', 'vocabulary', 'mlv:c-0003f0', settingsSaved.record.modified);
+    const shown = (await store.modelJson('cv')).raw.vocabularies['mlv:c-0003f0'];
+    ok('deleting an imported vocabulary\'s record answers with what model.json still shows: the view\'s values, its settings the defaults',
+        canonical(dropped.entry) === canonical(shown) && dropped.entry.strictness === 'suggested' && dropped.entry.values.length === 2);
+    const spare = await store.saveRecord('cv', 'datatype', datatypeId, datatype.body, 'a');
+    const datatypeGone = await store.deleteRecord('cv', 'datatype', datatypeId, spare.record.modified);
+    ok('deleting a record model.json shows only as stored answers with no entry', spare.entry !== null && datatypeGone.entry === null && !Object.keys(datatypeGone.terms).length);
+    const edge = await store.createEdge('cv', { domain: assetId, range: 'mlv:c-000035', forward: { verb: 'local:for' } }, 'a');
+    ok('an edge\'s entry carries its id, as model.json lists it', edge.entry.id === edge.key && edge.entry.domain === assetId && !(edge.key in edge.terms));
+    const versionNow = await store.getRecord('cv', 'version', 'cv');
+    const versionSaved = await store.saveRecord('cv', 'version', 'cv', versionNow.body, 'a', versionNow.modified);
+    ok('the Version\'s entry carries its id', versionSaved.entry.id === 'cv' && versionSaved.entry.vocabularyView === VIEW);
+    await store.deleteRecord('cv', 'edge', edge.key, edge.record.modified);
+    await store.saveRecord('cv', 'vocabulary', 'mlv:c-0003f0', { strictness: 'closed' }, 'a');
+}
 await store.saveRecord('cv', 'vocabulary', 'mlv:c-0009a4', { strictness: 'closed' }, 'a');
 ok('a record of settings the view does not hold is listed, and given no values', (await problemsNow()).some((one) => /^vocabulary mlv:c-0009a4: holds settings and no values, and the view omc-cv does not hold it/.test(one))
 && (await store.modelJson('cv')).raw.vocabularies['mlv:c-0009a4'].values.length === 0);
