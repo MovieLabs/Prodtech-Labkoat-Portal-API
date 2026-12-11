@@ -24,12 +24,12 @@
  * - **A verb edge**, `features→<br>←featuresIn`, `[…]` after a verb that may reach more than one.
  * - **An intrinsic edge's back edge**, on the class it reaches: `for→`, noted as the inverse of the
  *   attribute. So one edge record is written in both places it is read.
+ * - **An end narrowed** to a Controlled Vocabulary value is written `Asset[Script]`, or
+ *   `Asset<Digital Moving Image>` where the vocabulary's docs block says so.
+ *
  * A Controlled Vocabulary's values table, `Values of Material Type (suggested)`, has a row for each
  * of its terms, each indented beneath its broader term, and a Definition column where any term has a
  * definition. A term the vocabulary does not list as a value is in italics, noted under the table.
- *
- * - **An end narrowed** to a Controlled Vocabulary value is written `Asset[Script]`, or
- *   `Asset<Digital Moving Image>` where the vocabulary's docs block says so.
  *
  * @module model/serializations/docs/openDocs
  */
@@ -269,8 +269,8 @@ export function openDocs(model) {
         const vocabulary = raw.vocabularies[vocabularyId];
         const listed = new Set(model.listedValues(vocabularyId));
         const known = new Set(vocabulary.values.map((one) => one.term));
-        // From the top down, each term followed by those beneath it. A broader term the vocabulary
-        // lacks puts a term at the top; terms in a loop, which the model check reports, follow last.
+        // Top down, each term then those beneath it; a missing broader term puts a term at the top.
+        // Terms in a loop (the model check reports it) and those beneath them follow last, unindented.
         const ordered = [];
         const seen = new Set();
         const walk = ((broader, depth) => vocabulary.values

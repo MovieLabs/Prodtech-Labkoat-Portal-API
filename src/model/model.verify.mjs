@@ -160,6 +160,14 @@ ok('JSON: a segment leaves out the words of the classes above, below the root, u
         blockOf(ontology, 'Mesh').includes('skos:topConceptOf') && !blockOf(ontology, 'Mesh').includes('skos:notation')
         && !/rdf:type skos:Concept,/.test(blockOf(ontology, 'Mesh')) && /rdf:type skos:Concept, omc:/.test(blockOf(ontology, 'Cube'))
         && blockOf(ontology, 'Cube').includes('skos:broader') && ontology.includes('skos:hasTopConcept'));
+    {
+        const { id, model: m } = nested('top');
+        m.raw.vocabularies[id].values[1].broader = 'local:gone';
+        const turtle = genOntology(m);
+        ok('vocabulary: a term whose broader term it lacks is at the top, listed there as the ontology places it',
+            m.listedValues(id).map((one) => one.term).join(' ') === 'local:mesh local:nurbsSurface'
+            && blockOf(turtle, 'NURBS Surface').includes('skos:topConceptOf') && /rdf:type skos:Concept, omc:/.test(blockOf(turtle, 'NURBS Surface')));
+    }
     const inList = genShapes(narrowest.model).match(/sh:in \(([^)]*)\)/)?.[1].trim().split(/\s+/) ?? [];
     ok('RDF: a shape allows only the listed values', inList.length === 1 && inList[0].includes('ube'));
     const docs = openDocs(narrowest.model).valuesTable(narrowest.id);

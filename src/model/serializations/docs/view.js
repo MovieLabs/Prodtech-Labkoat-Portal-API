@@ -1,8 +1,8 @@
 /**
  * What an editor shows of one record as the model documents write it: the attributes table, as
  * markdown, and the reference a document puts it in with. A class's view also gives its attributes
- * and relationships tables apart (`tables`), and a Controlled Vocabulary's its values table, which the
- * Doc Editor draws where a document cites them.
+ * and relationships tables apart (`tables`), and a Controlled Vocabulary's view gives its values table
+ * (`tables.values`), which the Doc Editor draws where a document cites them.
  *
  * @module model/serializations/docs/view
  */
