@@ -201,6 +201,11 @@ _Avoid_: chapter, group
 The values that identify an Entity within a project, such as an Asset's full name.
 _Avoid_: identifier (that is the Entity's own row), unique key
 
+**Finding**:
+Something the model check, or a Serialisation's check, says about a Version: an error, a warning,
+or a term not yet published. It names the records it is about, where it is fixed.
+_Avoid_: issue (a person's note on a term), error (for every finding)
+
 ### How they relate
 
 - Every class is an Entity or a Property class; which one depends on where the class sits, and is

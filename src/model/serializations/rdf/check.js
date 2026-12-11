@@ -4,7 +4,9 @@
  * @module model/serializations/rdf/check
  */
 
-import { findingsList } from '../findings.js';
+import {
+    across, findingsList, named, on,
+} from '../findings.js';
 
 import { openRdf } from './openRdf.js';
 
@@ -12,14 +14,14 @@ const NAME = /^[A-Za-z][A-Za-z0-9]*$/;
 
 /**
  * @param {object} model - From `openModel`
- * @returns {Array<{severity: 'error'|'warning', where: string, message: string}>}
+ * @returns {Array<{severity: 'error'|'warning', where: string, about: Array<object>, message: string}>}
  */
 export function checkRdf(model) {
     const rdf = openRdf(model);
     const { raw } = model;
     const { findings, add, clash } = findingsList();
     const listOverride = ((kind, id, record, what) => {
-        if (record.rdf?.name) add('warning', `${kind} ${id}`, `name override: RDF ${what} ${record.rdf.name}`);
+        if (record.rdf?.name) add('warning', on(kind, id), `name override: RDF ${what} ${record.rdf.name}`);
     });
 
     Object.entries(raw.classes).forEach(([id, c]) => listOverride('class', id, c, 'class'));
@@ -29,14 +31,14 @@ export function checkRdf(model) {
 
     const classes = Object.keys(raw.classes);
     classes.forEach((id) => {
-        if (!NAME.test(rdf.className(id))) add('error', `class ${id}`, `RDF name ${rdf.className(id)} is not letters and digits starting with a letter`);
+        if (!NAME.test(rdf.className(id))) add('error', on('class', id), `RDF name ${rdf.className(id)} is not letters and digits starting with a letter`);
     });
     // Value-set classes and datatypes share the namespace with the classes.
     clash([
-        ...classes.map((id) => [rdf.className(id), id]),
-        ...Object.keys(raw.vocabularies).map((id) => [rdf.vocabularyName(id), `vocabulary ${id}`]),
-        ...Object.keys(raw.datatypes).map((id) => [rdf.datatypeName(id), `datatype ${id}`]),
-    ], 'RDF class names');
-    clash(model.propertyIds().map((id) => [rdf.propertyName(id), id]), 'RDF property names');
+        ...classes.map((id) => [rdf.className(id), named('class', id)]),
+        ...Object.keys(raw.vocabularies).map((id) => [rdf.vocabularyName(id), named('vocabulary', id, `vocabulary ${id}`)]),
+        ...Object.keys(raw.datatypes).map((id) => [rdf.datatypeName(id), named('datatype', id, `datatype ${id}`)]),
+    ], across('RDF class names'));
+    clash(model.propertyIds().map((id) => [rdf.propertyName(id), named('property', id)]), across('RDF property names'));
     return findings;
 }

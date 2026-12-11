@@ -17,6 +17,7 @@
  */
 
 import { classIdOf, classType, datatypeIdOf, datatypeType } from '../openModel.js';
+import { on } from '../serializations/findings.js';
 import { TERM_ID, isLocal, termEntry } from '../terms.js';
 
 export const KINDS = ['version', 'class', 'property', 'vocabulary', 'datatype', 'verb', 'edge', 'term'];
@@ -121,7 +122,7 @@ const byKey = ((a, b) => Number(a.key > b.key) - Number(a.key < b.key));
  * @param {Map<string, object>} vocabTerms - Vocabulary terms by id; may hold more than are used
  * @param {{viewId?: string, vocabularies?: Object<string, Array<object>>, failed?: string}} [imported] - What the
  *   Version's view holds, by vocabulary id, or why it could not be read
- * @returns {{raw: object, missing: string[], problems: Array<{where: string, message: string}>}}
+ * @returns {{raw: object, missing: string[], problems: Array<{where: string, about: Array<object>, message: string}>}}
  */
 export function fromRecords(records, vocabTerms, imported = {}) {
     const versionRecord = records.find((one) => one.kind === 'version');
@@ -143,16 +144,16 @@ export function fromRecords(records, vocabTerms, imported = {}) {
     };
     const problems = [];
     const { viewId, vocabularies: fromView = {}, failed } = imported;
-    if (failed) problems.push({ where: 'version', message: `its vocabulary view ${viewId} could not be read: ${failed}` });
+    if (failed) problems.push({ ...on('version'), message: `its vocabulary view ${viewId} could not be read: ${failed}` });
     Object.entries(fromView).forEach(([id, values]) => {
         const { values: own, valueSettings = {}, ...settings } = raw.vocabularies[id] ?? {};
-        if (own) problems.push({ where: `vocabulary ${id}`, message: `holds values of its own, but the view ${viewId} holds it too, and the view's are used: take them out, or take it out of the view` });
+        if (own) problems.push({ ...on('vocabulary', id), message: `holds values of its own, but the view ${viewId} holds it too, and the view's are used: take them out, or take it out of the view` });
         raw.vocabularies[id] = {
             strictness: 'suggested', ...settings, values: values.map((value) => ({ ...value, ...valueSettings[value.term] })), imported: true,
         };
     });
     Object.entries(raw.vocabularies).filter(([, one]) => !one.values).forEach(([id, one]) => {
-        problems.push({ where: `vocabulary ${id}`, message: `holds settings and no values, and ${viewId ? `the view ${viewId} does not hold it` : 'the Version imports from no view'}` });
+        problems.push({ ...on('vocabulary', id), message: `holds settings and no values, and ${viewId ? `the view ${viewId} does not hold it` : 'the Version imports from no view'}` });
         raw.vocabularies[id] = { ...one, values: [] };
     });
     raw.vocabularies = Object.fromEntries(Object.entries(raw.vocabularies).sort(([a], [b]) => (a < b ? -1 : 1)));
