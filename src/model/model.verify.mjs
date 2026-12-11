@@ -823,6 +823,16 @@ ok('every finding names the records it is about, the slice\'s and each broken co
     ok('a clash of JSON keys is about the class and both properties',
         JSON.stringify(clashAbout) === JSON.stringify([{ kind: 'class', key: 'mlv:c-000034' }, { kind: 'property', key: first.property }, { kind: 'property', key: second.property }]),
         JSON.stringify(clashAbout));
+    const threeNames = structuredClone(raw);
+    const named3 = Object.keys(threeNames.classes).slice(0, 3);
+    named3.forEach((id) => Object.assign(threeNames.classes[id], { rdf: { ...threeNames.classes[id].rdf, name: 'Clashed' } }));
+    const clashes3 = checkModel(openModel(threeNames)).filter((f) => f.message.startsWith('Clashed names'));
+    ok('a name given to three classes is one finding about all three', clashes3.length === 1
+    && named3.every((id) => clashes3[0].about.some((one) => one.kind === 'class' && one.key === id)), JSON.stringify(clashes3));
+    const badTerm = structuredClone(raw);
+    badTerm.terms['mlv:c-000034'].gadget = true;
+    ok('a shape error in a term is about the records keyed by it, not the term',
+        JSON.stringify(checkShape(badTerm)[0]?.about) === JSON.stringify([{ kind: 'class', key: 'mlv:c-000034' }]), JSON.stringify(checkShape(badTerm)));
     const subsetLoop = structuredClone(raw);
     subsetLoop.version.subsets = { ...subsetLoop.version.subsets, LoopA: { rank: 98, parent: 'LoopB' }, LoopB: { rank: 99, parent: 'LoopA' } };
     ok('a finding about a subset is about the Version, whose settings declare it',

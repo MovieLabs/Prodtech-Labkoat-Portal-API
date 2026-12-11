@@ -32,14 +32,24 @@ const shapeValidator = (() => {
 
 /** The kind of record held in each of model.json's keyed sections. */
 const KIND_IN = {
-    classes: 'class', properties: 'property', vocabularies: 'vocabulary', datatypes: 'datatype', verbs: 'verb', terms: 'term',
+    classes: 'class', properties: 'property', vocabularies: 'vocabulary', datatypes: 'datatype', verbs: 'verb',
 };
 
-/** The record a path into model.json falls in: an edge by its place in the list, the Version's settings for anything else. */
+/**
+ * The records a path into model.json falls in: an edge by its place in the list; a term by the
+ * records of this Version keyed by it, or the classes whose rows hold it, since the term itself is
+ * the vocabulary's; the Version's settings for anything else, an edge with no id among them.
+ */
 const recordAtPath = ((raw, path) => {
     const [section, key] = path.split('/').slice(1).map((step) => step.replaceAll('~1', '/').replaceAll('~0', '~'));
     if (section === 'edges' && raw.edges?.[key]?.id) return on('edge', raw.edges[key].id, path).about;
     if (KIND_IN[section] && key !== undefined) return on(KIND_IN[section], key, path).about;
+    if (section === 'terms' && key !== undefined) {
+        const keyed = Object.entries(KIND_IN).filter(([name]) => Object.hasOwn(raw[name] ?? {}, key)).map(([, kind]) => ({ kind, key }));
+        const holding = Object.entries(raw.classes ?? {}).filter(([, c]) => c.properties?.some((row) => row.property === key))
+            .map(([id]) => ({ kind: 'class', key: id }));
+        if (keyed.length || holding.length) return [...keyed, ...holding];
+    }
     return on('version').about;
 });
 
@@ -264,7 +274,9 @@ export function checkModel(model) {
         // A symmetric edge (related, both ways) holds the same verb at both ends: one edge, not two.
         // Edges narrowed differently are different edges.
         const key = `${holder} ${end.verb} ${target} ${JSON.stringify(edge.narrow ?? null)}`;
-        if (held.has(key) && held.get(key) !== edge) add('error', where, `${model.label(end.verb)} to ${model.label(target)} is held by two edges`);
+        if (held.has(key) && held.get(key) !== edge) {
+            add('error', { where: where.where, about: [...where.about, { kind: 'edge', key: held.get(key).id }] }, `${model.label(end.verb)} to ${model.label(target)} is held by two edges`);
+        }
         held.set(key, edge);
     });
 

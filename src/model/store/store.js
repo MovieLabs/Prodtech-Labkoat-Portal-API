@@ -425,7 +425,7 @@ export function modelStore({
          * model.json for a Version, with the terms it names that neither the vocabulary nor a local term holds.
          *
          * @param {string} version
-         * @returns {Promise<{raw: object, missing: string[], problems: Array<{where: string, message: string}>}>}
+         * @returns {Promise<{raw: object, missing: string[], problems: Array<{where: string, about: Array<object>, message: string}>}>}
          */
         async modelJson(version) {
             const [one] = await assembled(await needRecords(version));

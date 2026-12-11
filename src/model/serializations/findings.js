@@ -12,7 +12,7 @@ const recordOf = ((kind, key) => (kind === 'version' ? { kind } : { kind, key })
 /**
  * Where a finding is: about one record, in the words `kind key` unless others are given.
  *
- * @param {string} kind - `version`, `class`, `property`, `vocabulary`, `datatype`, `verb`, `edge` or `term`
+ * @param {string} kind - `version`, `class`, `property`, `vocabulary`, `datatype`, `verb` or `edge`
  * @param {string} [key] - None for the Version
  * @param {string} [words] - What a reader sees, where `kind key` would not say it
  * @returns {{where: string, about: Array<{kind: string, key?: string}>}}
@@ -55,19 +55,22 @@ export const findingsList = ((extra = {}) => {
         severity, where: place.where, about: place.about, message, ...extra,
     }));
     /**
-     * Each name given to two different things, as an error about both and about the place's own
-     * records. `names` is `[name, thing]` pairs, a thing being what the message calls it (`said`)
-     * and, where it is a record, its `kind` and `key` (`named`).
+     * Each name given to two different things or more, as one error about all of them and about the
+     * place's own records. `names` is `[name, thing]` pairs, a thing being what the message calls it
+     * (`said`) and, where it is a record, its `kind` and `key` (`named`).
      */
     const clash = ((names, place) => {
-        const seen = new Map();
+        const given = new Map();
         names.forEach(([name, thing]) => {
-            const first = seen.get(name);
-            if (first && first.said !== thing.said) {
-                const records = [first, thing].filter((one) => one.kind).map((one) => recordOf(one.kind, one.key));
-                add('error', { where: place.where, about: once([...place.about, ...records]) }, `${name} names both ${first.said} and ${thing.said}`);
-            }
-            seen.set(name, thing);
+            const things = given.get(name) ?? [];
+            if (!things.some((one) => one.said === thing.said)) given.set(name, [...things, thing]);
+        });
+        given.forEach((things, name) => {
+            if (things.length < 2) return;
+            const records = things.filter((one) => one.kind).map((one) => recordOf(one.kind, one.key));
+            const said = things.map((one) => one.said);
+            const list = said.length === 2 ? `both ${said[0]} and ${said[1]}` : `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}`;
+            add('error', { where: place.where, about: once([...place.about, ...records]) }, `${name} names ${list}`);
         });
     });
     return { findings, add, clash };
