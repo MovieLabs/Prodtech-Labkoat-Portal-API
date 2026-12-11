@@ -26,6 +26,7 @@
  * @module model/serializations/rdf/ontology
  */
 
+import { broaderOf, topValues } from '../../vocabularyRules.js';
 import { openJson } from '../json/openJson.js';
 
 import { openRdf } from './openRdf.js';
@@ -326,16 +327,14 @@ export function ontologyParts(model, declared = declarations(model)) {
             ['rdfs:subClassOf', omc('VocabularyTerm')],
             ['rdfs:label', lit(model.label(vocabulary.id))],
         ], about));
-        const broaderOf = ((value) => value.broader && vocabulary.values.find((other) => other.term === value.broader));
-        const tops = vocabulary.values.filter((value) => !broaderOf(value));
         out.push(block(vocabulary.scheme, [
             ['rdf:type', 'skos:ConceptScheme'],
             ['rdfs:label', lit(model.label(vocabulary.id))],
             model.term(vocabulary.id).definition && ['skos:definition', lit(model.term(vocabulary.id).definition)],
-            tops.length && ['skos:hasTopConcept', tops.map((value) => value.iri).join(', ')],
+            topValues(vocabulary.values).length && ['skos:hasTopConcept', topValues(vocabulary.values).map((value) => value.iri).join(', ')],
         ], about));
         vocabulary.values.forEach((value) => {
-            const broader = broaderOf(value);
+            const broader = broaderOf(vocabulary.values, value);
             out.push(block(value.iri, [
                 ['rdf:type', value.listed ? `skos:Concept, ${omc(vocabulary.name)}` : 'skos:Concept'],
                 ['skos:inScheme', vocabulary.scheme],

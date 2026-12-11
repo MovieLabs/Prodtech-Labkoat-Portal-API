@@ -10,6 +10,8 @@
  * @module model/openModel
  */
 
+import { listedOf, pathTo } from './vocabularyRules.js';
+
 /** The base datatypes a named datatype may narrow. */
 export const NARROWABLE = ['string', 'integer', 'number', 'boolean'];
 /** The base datatypes a property may hold: those a named datatype narrows, and any. @public */
@@ -286,30 +288,10 @@ export function openModel(raw) {
     /** Every property: those rows use, and those with a record of their own. */
     const propertyIds = (() => [...new Set([...usedProperties(), ...Object.keys(raw.properties)])]);
 
-    /**
-     * The terms of a vocabulary a value may be, as its `listed` says, in order. A term at the top is
-     * one whose broader term is not among the vocabulary's, as the ontology and the docs table place it.
-     */
-    const listedValues = ((vocabularyId) => {
-        const vocabulary = raw.vocabularies[vocabularyId];
-        const values = vocabulary?.values ?? [];
-        if (vocabulary?.listed === 'top') return values.filter((one) => !values.some((other) => other.term === one.broader));
-        if (vocabulary?.listed === 'narrowest') return values.filter((one) => !values.some((other) => other.broader === one.term));
-        return values;
-    });
-
+    /** The terms of a vocabulary a value may be, as its `listed` says, in order. */
+    const listedValues = ((vocabularyId) => listedOf(raw.vocabularies[vocabularyId]?.values ?? [], raw.vocabularies[vocabularyId]?.listed));
     /** A value and the values broader than it, from the top of its vocabulary down to it. */
-    const valuePath = ((vocabularyId, value) => {
-        const values = raw.vocabularies[vocabularyId]?.values ?? [];
-        const path = [value];
-        for (let at = value; at.broader;) {
-            const next = values.find((one) => one.term === at.broader);
-            if (!next || path.includes(next)) break;
-            path.unshift(next);
-            at = next;
-        }
-        return path;
-    });
+    const valuePath = ((vocabularyId, value) => pathTo(raw.vocabularies[vocabularyId]?.values ?? [], value));
     /**
      * What a client needs of the edge rules without holding them: `reach`, each edge's reach at both
      * ends by id, as `edgeReach`; `reverseByVerb`, the reverse an edge named by each verb takes when
