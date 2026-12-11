@@ -391,7 +391,7 @@ ok('a class is an Entity beneath the Version\'s root Entity, and otherwise a Pro
     Object.values(tied.classes).forEach((one) => Reflect.deleteProperty(one, 'rank'));
     const unranked = openModel(tied).subclasses('mlv:c-000035');
     ok('Subclasses of the same rank are ordered by name', unranked.map((id) => tied.terms[id]?.label ?? id).join('|')
-    === [...unranked].map((id) => tied.terms[id]?.label ?? id).sort(new Intl.Collator(undefined, { sensitivity: 'base', numeric: true }).compare).join('|'));
+    === [...unranked].map((id) => tied.terms[id]?.label ?? id).sort(new Intl.Collator('en', { sensitivity: 'base', numeric: true }).compare).join('|'));
 }
 
 // ---- and refuses each broken copy ----

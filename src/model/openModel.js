@@ -33,6 +33,9 @@ const keptPerId = ((answer) => {
     });
 });
 
+/** Orders names as a reader does, in English whatever the host, so a Build is the same everywhere. */
+const byName = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+
 /**
  * Wrap a parsed model.json in the questions asked of the model.
  *
@@ -42,8 +45,6 @@ const keptPerId = ((answer) => {
  * @param {object} raw - A model.json, already parsed
  * @returns {object}
  */
-const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
-
 export function openModel(raw) {
     const term = ((id) => raw.terms[id]);
     const cls = ((id) => raw.classes[id]);
@@ -64,13 +65,12 @@ export function openModel(raw) {
     const valueTypes = ((row) => (row?.types ?? []).filter((type) => !classIdOf(type))
         .map((type) => ({ type, base: baseOf(type), datatype: datatypeIdOf(type) })));
 
-    /** Each class's direct Subclasses, by `rank`; those with none follow in model order. */
+    /** Each class's direct Subclasses, by `rank`, those with none last, then by name. */
     const childrenOf = new Map();
     Object.entries(raw.classes).forEach(([id, c]) => {
         if (c.is_a && c.is_a !== id) childrenOf.set(c.is_a, [...(childrenOf.get(c.is_a) ?? []), id]);
     });
     const rankOf = ((id) => raw.classes[id].rank ?? Infinity);
-    // By rank, those with none last, then by name, as the Portal's tree orders them.
     childrenOf.forEach((ids) => ids.sort((a, b) => rankOf(a) - rankOf(b) || byName.compare(label(a), label(b))));
 
     // Both stop at a cycle or a missing class, which the model check reports, so a broken model can
