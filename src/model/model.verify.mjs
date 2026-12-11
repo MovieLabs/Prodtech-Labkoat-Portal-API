@@ -18,7 +18,7 @@ import addFormats from 'ajv-formats';
 
 import { makeBuild, plannedOutputs, publicationRefusals } from './build/build.js';
 import { genEdgeRows } from './build/edgeRows.js';
-import { checkModel } from './check.js';
+import { checkModel, checkShape } from './check.js';
 import { formatSchema, withRowListsInStep } from './format.js';
 import { openModel } from './openModel.js';
 import { applyDocs } from './seed/applyDocs.js';
@@ -379,6 +379,9 @@ ok('a class is an Entity beneath the Version\'s root Entity, and otherwise a Pro
 
 // ---- and refuses each broken copy ----
 
+/** Every finding a broken copy raised that names no record, which should be none. */
+const unplaced = [];
+
 /**
  * @param {string} what
  * @param {function(object): void} breakIt
@@ -388,7 +391,9 @@ ok('a class is an Entity beneath the Version\'s root Entity, and otherwise a Pro
 function refuses(what, breakIt, pattern, layer) {
     const broken = structuredClone(raw);
     breakIt(broken);
-    const hit = checkModel(openModel(broken)).find((f) => f.severity === 'error' && pattern.test(f.message) && (!layer || f.layer === layer));
+    const found = checkModel(openModel(broken));
+    unplaced.push(...found.filter((f) => !f.about?.length).map((f) => `${what}: ${f.where}: ${f.message}`));
+    const hit = found.find((f) => f.severity === 'error' && pattern.test(f.message) && (!layer || f.layer === layer));
     ok(`refuses ${what}`, Boolean(hit));
 }
 
@@ -807,6 +812,26 @@ refuses('a merge key ending on a structured value', (m) => {
 refuses('a merge key on a value class', (m) => {
     m.classes['mlv:c-000560'].json = { mergeKey: [['mlv:c-000561']] };
 }, /which only an Entity has/, 'json');
+ok('every finding names the records it is about, the slice\'s and each broken copy\'s',
+    !unplaced.length && findings.every((f) => f.about?.length), unplaced.join('\n  '));
+{
+    const aboutOf = ((m, test) => checkModel(openModel(m)).find(test)?.about ?? null);
+    const keyClash = structuredClone(raw);
+    const [first, second] = keyClash.classes['mlv:c-000034'].properties;
+    keyClash.properties[second.property] = { ...keyClash.properties[second.property], json: { name: json.jsonKey(first.property) } };
+    const clashAbout = aboutOf(keyClash, (f) => f.where === 'JSON keys of mlv:c-000034');
+    ok('a clash of JSON keys is about the class and both properties',
+        JSON.stringify(clashAbout) === JSON.stringify([{ kind: 'class', key: 'mlv:c-000034' }, { kind: 'property', key: first.property }, { kind: 'property', key: second.property }]),
+        JSON.stringify(clashAbout));
+    const subsetLoop = structuredClone(raw);
+    subsetLoop.version.subsets = { ...subsetLoop.version.subsets, LoopA: { rank: 98, parent: 'LoopB' }, LoopB: { rank: 99, parent: 'LoopA' } };
+    ok('a finding about a subset is about the Version, whose settings declare it',
+        JSON.stringify(aboutOf(subsetLoop, (f) => f.message === 'sits inside itself')) === JSON.stringify([{ kind: 'version' }]));
+    const badShape = structuredClone(raw);
+    badShape.classes['mlv:c-000034'].gadget = true;
+    ok('a shape error is about the record its path falls in',
+        JSON.stringify(checkShape(badShape)[0]?.about) === JSON.stringify([{ kind: 'class', key: 'mlv:c-000034' }]), JSON.stringify(checkShape(badShape)));
+}
 
 /** The slice with one more edge, checked. */
 const withEdge = ((edge) => {
