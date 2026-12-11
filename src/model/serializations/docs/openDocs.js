@@ -65,6 +65,9 @@ export const table = ((headers, rows) => [
     ...rows.map((row) => `| ${row.map(cell).join(' | ')} |`),
 ].join('\n'));
 
+/** The kind of record each Table is drawn from, by the view a document cites it with (`{{view=id}}`). */
+export const TABLE_VIEWS = { properties: 'class', edges: 'class', values: 'vocabulary' };
+
 /**
  * @param {object} model - From `openModel`
  * @returns {object}
@@ -312,7 +315,25 @@ export function openDocs(model) {
         ].join('\n\n');
     });
 
+    /**
+     * The Table a document's `{{view=id}}` draws: `{caption, markdown}`, or `{refused}` saying why there
+     * is none. A class with no relationships has a table saying so.
+     *
+     * @param {string} view
+     * @param {string} key
+     * @returns {{caption: string, markdown: string}|{refused: string}}
+     */
+    const tableFor = ((view, key) => {
+        if (!Object.hasOwn(TABLE_VIEWS, view)) return { refused: `A document draws no ${view} table; it draws ${Object.keys(TABLE_VIEWS).join(', ')}` };
+        if (TABLE_VIEWS[view] === 'vocabulary') {
+            return raw.vocabularies[key] ? valuesTable(key) : { refused: `${key} is not a Controlled Vocabulary of this Version, so it has no values` };
+        }
+        if (!raw.classes[key]) return { refused: `${key} is not a class in the entity structure, so it has no ${view}` };
+        if (view === 'properties') return attributesTable(key);
+        return relationshipsTable(key) ?? { caption: `Relationships for ${model.label(key)}`, markdown: 'No relationships.' };
+    });
+
     return {
-        datatypeMarkdown, attribute, type, description, rows, relationships, relationshipRows, classMarkdown, attributesTable, relationshipsTable, valuesTable, linked, verbWord,
+        datatypeMarkdown, attribute, type, description, rows, relationships, relationshipRows, classMarkdown, attributesTable, relationshipsTable, valuesTable, tableFor, linked, verbWord,
     };
 }

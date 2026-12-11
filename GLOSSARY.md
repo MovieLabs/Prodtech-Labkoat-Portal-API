@@ -262,6 +262,12 @@ _Avoid_: release repo, dist
 A set of documents under one folder, sharing one navigation.
 _Avoid_: vault, doc set, site
 
+**Table**:
+A table drawn from a Version's Meta-model where a document cites one on a line of its own: a
+class's properties or relationships, or a Controlled Vocabulary's values. The document keeps the
+citation, never the table.
+_Avoid_: doc table, generated table, table view
+
 ## Changing the data
 
 **Write**:

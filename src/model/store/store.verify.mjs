@@ -178,6 +178,9 @@ await refused('a body that breaks model.json\'s shape is refused',
     store.saveRecord(version, 'class', assetId, { ...withNote, kind: 'gadget' }, 'a', saved.record.modified), ValidationError, /shape/);
 await refused('a vocabulary term is not held as a record',
     store.saveRecord(version, 'term', assetId, { label: 'x' }, 'a'), ValidationError, /local term/);
+ok('a Version serves the Table a document cites', (await store.table(version, 'properties', assetId)).caption.startsWith('Attributes for'));
+await refused('and refuses one its term is not the kind of record for, saying why',
+    store.table(version, 'values', assetId), ValidationError, /is not a Controlled Vocabulary of this Version/);
 
 const datatypeId = 'local:levelOfDetailRange';
 const usingDatatype = Object.keys(raw.classes).find((id) => raw.classes[id].properties.some((row) => row.types.includes(`datatype:${datatypeId}`)));
