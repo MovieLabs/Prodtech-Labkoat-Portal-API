@@ -325,8 +325,9 @@ ok('an imported vocabulary\'s record holds its settings, and the clash goes', im
 ok('a save answers with the record as stored, and its model entry as model.json shows it: the view\'s values with the record\'s value settings',
     canonical(settingsSaved.record.body.valueSettings) === canonical({ 'mlv:c-0009a2': { json: { name: 'tv' } } })
     && canonical(settingsSaved.entry) === canonical(imported['mlv:c-0003f0']) && settingsSaved.entry.values[1].json?.name === 'tv');
-ok('and the model.json entries of the terms it names', Object.keys(settingsSaved.terms).join() === 'mlv:c-0003f0,mlv:c-0009a1,mlv:c-0009a2' && !settingsSaved.missing.length,
-    Object.keys(settingsSaved.terms).join());
+ok('and the model.json entries of the terms it names, and every term nothing holds', Object.keys(settingsSaved.terms).join() === 'mlv:c-0003f0,mlv:c-0009a1,mlv:c-0009a2'
+&& canonical(settingsSaved.missing) === canonical((await store.modelJson('cv')).missing),
+Object.keys(settingsSaved.terms).join());
 {
     const staleCv = await refused('a stale save of an imported vocabulary is refused',
         store.saveRecord('cv', 'vocabulary', 'mlv:c-0003f0', { strictness: 'suggested' }, 'b', ownGeometry.modified), ConflictError, /changed by a/);

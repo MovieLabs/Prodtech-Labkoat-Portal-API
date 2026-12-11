@@ -82,7 +82,7 @@ export function termIdsIn(raw) {
 
 /**
  * A record's model entry in an assembled model.json (null when it shows none), the model.json
- * entries of the terms it names, and which of those terms nothing holds.
+ * entries of the terms it names, and every term the model names that nothing holds.
  *
  * @param {{raw: object, missing: string[]}} assembledModel - As `fromRecords` gives it
  * @param {string} kind
@@ -100,7 +100,7 @@ export function entryOf({ raw, missing }, kind, key) {
     return {
         entry,
         terms: Object.fromEntries(named.filter((id) => raw.terms[id]).map((id) => [id, raw.terms[id]])),
-        missing: named.filter((id) => missing.includes(id)),
+        missing,
     };
 }
 

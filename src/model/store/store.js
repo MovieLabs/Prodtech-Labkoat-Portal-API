@@ -8,8 +8,9 @@
  * - **A save is not refused for breaking a model rule.** An edit passes through states the model
  *   check would refuse, as a rearrangement of the vocabulary does; a Build refuses them instead. A
  *   save answers with the findings it introduced and the ones it resolved.
- * - **Every write answers with the record's model entry** as model.json now shows it, and the entries
- *   of the terms it names, so a caller never assembles one itself. A refusal as stale carries them too.
+ * - **A write to one record answers with its model entry** as model.json now shows it, the entries of
+ *   the terms it names and every term nothing holds, so a caller never assembles one itself: a save,
+ *   a new edge, a delete, and a refusal as stale. A write to many records is read back whole.
  *
  * - **A Version imports Controlled Vocabularies** from the view it names (`vocabularyView`), read
  *   each time model.json is assembled while it is edited. An imported vocabulary's record holds only
