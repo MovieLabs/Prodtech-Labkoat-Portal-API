@@ -327,11 +327,12 @@ export function ontologyParts(model, declared = declarations(model)) {
             ['rdfs:subClassOf', omc('VocabularyTerm')],
             ['rdfs:label', lit(model.label(vocabulary.id))],
         ], about));
+        const tops = topValues(vocabulary.values);
         out.push(block(vocabulary.scheme, [
             ['rdf:type', 'skos:ConceptScheme'],
             ['rdfs:label', lit(model.label(vocabulary.id))],
             model.term(vocabulary.id).definition && ['skos:definition', lit(model.term(vocabulary.id).definition)],
-            topValues(vocabulary.values).length && ['skos:hasTopConcept', topValues(vocabulary.values).map((value) => value.iri).join(', ')],
+            tops.length && ['skos:hasTopConcept', tops.map((value) => value.iri).join(', ')],
         ], about));
         vocabulary.values.forEach((value) => {
             const broader = broaderOf(vocabulary.values, value);
