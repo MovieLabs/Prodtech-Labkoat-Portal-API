@@ -44,7 +44,8 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 - **A serialization shows the editor a record as it writes it** (`view.js`: its names, what each
   override replaces, and the generated fragment) and every name it gives a Version (`names`), served at
   `/api/model/v1/versions/:version/serializations/:name[/:kind/:key]`. The Portal draws each block's
-  fields from its shape in `/format`, so it holds no serialization's names or rules.
+  fields from its shape in `/format/editing` (`editingFormat` in `format.js`), so it holds no
+  serialization's names or rules, nor where in model.json's shape a block sits.
 - **A new serialization** is a folder under `serializations/` with its blocks, names, check, view
   and generators, listed in `serializations/index.js`. The model's part of the format does not
   change, and the editor gains its tab with no Portal change.
