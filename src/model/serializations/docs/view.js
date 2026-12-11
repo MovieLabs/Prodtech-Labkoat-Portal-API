@@ -1,7 +1,8 @@
 /**
  * What an editor shows of one record as the model documents write it: the attributes table, as
  * markdown, and the reference a document puts it in with. A class's view also gives its attributes
- * and relationships tables apart (`tables`), which the Doc Editor draws where a document cites them.
+ * and relationships tables apart (`tables`), and a Controlled Vocabulary's view gives its values table
+ * (`tables.values`), which the Doc Editor draws where a document cites them.
  *
  * @module model/serializations/docs/view
  */
@@ -89,15 +90,16 @@ export function docsView(model, kind, key) {
 
     if (kind === 'vocabulary') {
         const vocabulary = raw.vocabularies[key];
-        const cells = vocabulary.values.map((value) => [
-            model.valuePath(key, value).map((one) => model.label(one.term)).join(' › '),
-            model.term(value.term)?.definition ?? '',
-        ]);
+        const values = docs.valuesTable(key);
         const strictness = vocabulary.strictness === 'closed' ? 'enumerated: only these values are allowed' : 'suggested: other values may be used';
         return {
-            facts: [{ label: 'Values', value: `${vocabulary.values.length}, ${strictness}` }],
+            facts: [
+                { label: 'In a document', value: `{{values=${key}}}` },
+                { label: 'Values', value: `${model.listedValues(key).length} of ${vocabulary.values.length} terms, ${strictness}` },
+            ],
             derived: {},
-            snippet: markdown(`*Values of ${model.label(key)} (${strictness})*\n\n${table(['Value', 'Definition'], cells)}`),
+            snippet: markdown(`*${values.caption}*\n\n${values.markdown}`),
+            tables: { values },
         };
     }
 

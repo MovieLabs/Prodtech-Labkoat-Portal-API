@@ -8,8 +8,10 @@
  * - **Classes.** Every class. A Subclass is an `rdfs:subClassOf` its parent, and that is all RDF needs
  *   to say which kind a thing is.
  * - **Vocabularies.** Each is a `skos:ConceptScheme` and a value-set class under
- *   `omc:VocabularyTerm`; its values sit in its own namespace and are typed with both. A value's
- *   `skos:notation` is the string OMC-JSON writes for it.
+ *   `omc:VocabularyTerm`; its terms sit in its own namespace, each a `skos:Concept` of the scheme
+ *   under its broader term, the top ones its top concepts. Only the terms it lists are values: typed
+ *   with the value-set class, in the shapes' `sh:in`, and given as `skos:notation` the string OMC-JSON
+ *   writes for them.
  * - **Edges.** A verb in the edges object is a property per verb (`omc:has`) with the specific ones
  *   beneath it (`omc:hasNarrativeScene`). An intrinsic end is the intrinsic property itself. The two
  *   ends of an edge are each other's `owl:inverseOf`, stated both ways.
@@ -76,12 +78,13 @@ export function declarations(model) {
         const name = rdf.vocabularyName(id);
         const base = `${raw.version.rdf.vocabularyBase}${name}`;
         const used = new Set();
+        const listed = new Set(model.listedValues(id));
         const values = vocabulary.values.map((value) => {
             let local = rdf.valueName(id, value);
             for (let n = 2; used.has(local); n += 1) local = `${rdf.valueName(id, value)}${n}`;
             used.add(local);
             return {
-                ...value, local, notation: json.valueName(id, value), iri: `<${base}/${local}>`,
+                ...value, local, listed: listed.has(value), notation: listed.has(value) ? json.valueName(id, value) : null, iri: `<${base}/${local}>`,
             };
         });
         vocabularies.set(id, { id, name, scheme: `<${base}>`, values, strictness: vocabulary.strictness });
@@ -323,20 +326,23 @@ export function ontologyParts(model, declared = declarations(model)) {
             ['rdfs:subClassOf', omc('VocabularyTerm')],
             ['rdfs:label', lit(model.label(vocabulary.id))],
         ], about));
+        const broaderOf = ((value) => value.broader && vocabulary.values.find((other) => other.term === value.broader));
+        const tops = vocabulary.values.filter((value) => !broaderOf(value));
         out.push(block(vocabulary.scheme, [
             ['rdf:type', 'skos:ConceptScheme'],
             ['rdfs:label', lit(model.label(vocabulary.id))],
             model.term(vocabulary.id).definition && ['skos:definition', lit(model.term(vocabulary.id).definition)],
+            tops.length && ['skos:hasTopConcept', tops.map((value) => value.iri).join(', ')],
         ], about));
         vocabulary.values.forEach((value) => {
-            const broader = value.broader && vocabulary.values.find((other) => other.term === value.broader);
+            const broader = broaderOf(value);
             out.push(block(value.iri, [
-                ['rdf:type', `skos:Concept, ${omc(vocabulary.name)}`],
+                ['rdf:type', value.listed ? `skos:Concept, ${omc(vocabulary.name)}` : 'skos:Concept'],
                 ['skos:inScheme', vocabulary.scheme],
-                ['skos:notation', str(value.notation)],
+                broader ? ['skos:broader', broader.iri] : ['skos:topConceptOf', vocabulary.scheme],
+                value.listed && ['skos:notation', str(value.notation)],
                 ['skos:prefLabel', lit(model.label(value.term))],
                 model.term(value.term)?.definition && ['skos:definition', lit(model.term(value.term).definition)],
-                broader && ['skos:broader', broader.iri],
             ], about));
         });
     });
@@ -396,7 +402,7 @@ export function shapeParts(model, declared = declarations(model)) {
         const shapes = [`[ ${value.map(([k, v]) => `${k} ${v}`).join(' ; ')} ]`];
         if (held.vocabulary) {
             // A closed vocabulary is an error outside it; a suggested one is advice.
-            shapes.push(`[ sh:path ${path} ; sh:in ${list(held.vocabulary.values.map((v) => v.iri))} ; `
+            shapes.push(`[ sh:path ${path} ; sh:in ${list(held.vocabulary.values.filter((v) => v.listed).map((v) => v.iri))} ; `
                 + `sh:severity ${held.vocabulary.strictness === 'closed' ? 'sh:Violation' : 'sh:Info'} ; `
                 + `sh:message ${lit(`Not a value of ${model.label(held.vocabulary.id)}`)} ]`);
         }

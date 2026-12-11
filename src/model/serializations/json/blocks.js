@@ -31,6 +31,11 @@ export const blocks = {
                     title: 'Subtypes by label',
                     description: 'Each Type value is its class\'s model name in camelCase (digitalAudio), not the segments below its root joined with dots (digital.audio). Segment overrides and short segments then do not apply.',
                 },
+                dottedValues: {
+                    type: 'boolean',
+                    title: 'Dotted values',
+                    description: 'Each Controlled Vocabulary value is joined to its broader values with dots (organic.hair), not written alone (hair).',
+                },
                 layout: {
                     title: 'Layout',
                     description: 'Where this Version\'s schema keeps definitions that consumers follow by $ref path. Absent: every class at $defs/<Name>.',

@@ -286,6 +286,18 @@ export function openModel(raw) {
     /** Every property: those rows use, and those with a record of their own. */
     const propertyIds = (() => [...new Set([...usedProperties(), ...Object.keys(raw.properties)])]);
 
+    /**
+     * The terms of a vocabulary a value may be, as its `listed` says, in order. A term at the top is
+     * one whose broader term is not among the vocabulary's, as the ontology and the docs table place it.
+     */
+    const listedValues = ((vocabularyId) => {
+        const vocabulary = raw.vocabularies[vocabularyId];
+        const values = vocabulary?.values ?? [];
+        if (vocabulary?.listed === 'top') return values.filter((one) => !values.some((other) => other.term === one.broader));
+        if (vocabulary?.listed === 'narrowest') return values.filter((one) => !values.some((other) => other.broader === one.term));
+        return values;
+    });
+
     /** A value and the values broader than it, from the top of its vocabulary down to it. */
     const valuePath = ((vocabularyId, value) => {
         const values = raw.vocabularies[vocabularyId]?.values ?? [];
@@ -312,7 +324,7 @@ export function openModel(raw) {
         raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows,
         subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathReaches, verb, reverseOf, edgeEnds, edgeReach, edgeCover, edgeFacts, narrowingOf,
-        reachableProperties, holders, valuePath, rowOf, rowsAt, heldAt, lastRows, everyRow, usedProperties, propertyIds,
+        reachableProperties, holders, listedValues, valuePath, rowOf, rowsAt, heldAt, lastRows, everyRow, usedProperties, propertyIds,
         rowsOfDatatype, rowsUsing,
     };
 }

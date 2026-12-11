@@ -103,7 +103,7 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
         else schema = typeOnly ? { type: alternatives.map((s) => s.type) } : { anyOf: alternatives };
         if (row.vocabulary) {
             const vocabulary = model.raw.vocabularies[row.vocabulary];
-            const names = vocabulary.values.map((value) => json.valueName(row.vocabulary, value));
+            const names = model.listedValues(row.vocabulary).map((value) => json.valueName(row.vocabulary, value));
             schema = vocabulary.strictness === 'closed' ? { ...schema, enum: names } : { ...schema, 'x-controlledValues': names };
         }
         return schema;

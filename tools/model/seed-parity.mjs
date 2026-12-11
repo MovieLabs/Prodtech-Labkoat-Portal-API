@@ -81,7 +81,7 @@ const version = {
     label: 'OMC v3.0',
     forkedFrom: null,
     frozen: false,
-    json: { schemaVersion: 'https://movielabs.com/omc/json/schema/v3.0', layout },
+    json: { schemaVersion: 'https://movielabs.com/omc/json/schema/v3.0', layout, dottedValues: true },
     rdf: {
         namespace: 'https://movielabs.com/omc/rdf/schema#',
         vocabularyBase: 'https://movielabs.com/omc/rdf/vocab/',

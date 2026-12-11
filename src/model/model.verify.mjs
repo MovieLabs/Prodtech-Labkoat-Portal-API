@@ -32,6 +32,7 @@ import { readSchema } from './seed/readSchema.js';
 import {
     camel, lowerFirst, pascal, wordsOf,
 } from './serializations/casing.js';
+import { openDocs } from './serializations/docs/openDocs.js';
 import { SERIALIZATIONS } from './serializations/index.js';
 import {
     genGeneralConfig, genJsonSchema, genSubclassTable, openJson,
@@ -128,6 +129,59 @@ ok('JSON: a segment leaves out the words of the classes above, below the root, u
     byLabel.classes['mlv:c-000043'].abstract = true;
     ok('JSON: an abstract class is no Type value', !openJson(openModel(byLabel)).typeValues('mlv:c-000035').includes('digitalAudio'));
 }
+{
+    // Mesh › NURBS Surface › Cube, one beneath the other.
+    const nested = ((listed, dotted = false) => {
+        const m = structuredClone(raw);
+        const [id] = Object.keys(m.vocabularies);
+        m.vocabularies[id].values = [
+            { term: 'local:mesh', broader: null }, { term: 'local:nurbsSurface', broader: 'local:mesh' }, { term: 'local:cube', broader: 'local:nurbsSurface' }];
+        if (listed) m.vocabularies[id].listed = listed;
+        if (dotted) m.version.json.dottedValues = true;
+        return { id, model: openModel(m) };
+    });
+    const listedOf = ((listed) => {
+        const { id, model: m } = nested(listed);
+        return m.listedValues(id).map((one) => one.term).join(' ');
+    });
+    ok('vocabulary: it lists every term, the narrowest or the top ones',
+        listedOf(undefined) === 'local:mesh local:nurbsSurface local:cube' && listedOf('narrowest') === 'local:cube' && listedOf('top') === 'local:mesh');
+    const plain = nested();
+    const dotted = nested(undefined, true);
+    const cube = plain.model.raw.vocabularies[plain.id].values[2];
+    ok('JSON: a value is its own name, or joined to its broader values with dots where the Version says so',
+        openJson(plain.model).valueName(plain.id, cube) === 'cube' && openJson(dotted.model).valueName(dotted.id, cube) === 'mesh.nurbsSurface.cube');
+    const narrowest = nested('narrowest');
+    const jsonView = SERIALIZATIONS.find((one) => one.name === 'json').view(narrowest.model, 'vocabulary', narrowest.id);
+    ok('JSON: only the listed values are written', JSON.stringify(JSON.parse(jsonView.snippet.text)) === '{"x-controlledValues":["cube"]}');
+    const blockOf = ((turtle, label) => turtle.split('\n\n').find((one) => one.includes(`skos:prefLabel "${label}"`)) ?? '');
+    const ontology = genOntology(narrowest.model);
+    ok('RDF: every term is a concept of the scheme, the top one its top concept, and only a listed one a value',
+        blockOf(ontology, 'Mesh').includes('skos:topConceptOf') && !blockOf(ontology, 'Mesh').includes('skos:notation')
+        && !/rdf:type skos:Concept,/.test(blockOf(ontology, 'Mesh')) && /rdf:type skos:Concept, omc:/.test(blockOf(ontology, 'Cube'))
+        && blockOf(ontology, 'Cube').includes('skos:broader') && ontology.includes('skos:hasTopConcept'));
+    {
+        const { id, model: m } = nested('top');
+        m.raw.vocabularies[id].values[1].broader = 'local:gone';
+        const turtle = genOntology(m);
+        ok('vocabulary: a term whose broader term it lacks is at the top, listed there as the ontology places it',
+            m.listedValues(id).map((one) => one.term).join(' ') === 'local:mesh local:nurbsSurface'
+            && blockOf(turtle, 'NURBS Surface').includes('skos:topConceptOf') && /rdf:type skos:Concept, omc:/.test(blockOf(turtle, 'NURBS Surface')));
+    }
+    const inList = genShapes(narrowest.model).match(/sh:in \(([^)]*)\)/)?.[1].trim().split(/\s+/) ?? [];
+    ok('RDF: a shape allows only the listed values', inList.length === 1 && inList[0].includes('ube'));
+    const docs = openDocs(narrowest.model).valuesTable(narrowest.id);
+    ok('docs: a values table indents each term beneath its broader one, those that are not values in italics and noted',
+        docs.caption === `Values of ${narrowest.model.label(narrowest.id)} (suggested)` && docs.markdown.includes('| *Mesh* |') && docs.markdown.includes('| &emsp;*NURBS Surface* |') && docs.markdown.includes('| &emsp;&emsp;Cube |')
+        && docs.markdown.includes('Terms in italics group'));
+    const undefinedTerms = structuredClone(narrowest.model.raw);
+    ['local:mesh', 'local:nurbsSurface', 'local:cube'].forEach((term) => {
+        undefinedTerms.terms[term].definition = '';
+    });
+    const bare = openDocs(openModel(undefinedTerms)).valuesTable(narrowest.id).markdown;
+    ok('docs: a values table has a Definition column only where a term has a definition',
+        docs.markdown.includes('**Definition**') && !bare.includes('**Definition**'));
+}
 
 // ---- each serialization shows a record as it writes it ----
 
@@ -138,8 +192,8 @@ ok('JSON view: a class a Type chooses is its Entity with a Type value, shown as 
     && JSON.parse(jsonOf('class', 'mlv:c-000043').snippet.text).properties.assetStructureType.const === 'digital.audio');
 ok('JSON view: a class with a definition shows it, and the name its override replaces',
     JSON.parse(jsonOf('class', 'mlv:c-000034').snippet.text).properties.entityType.const === 'Asset' && jsonOf('class', 'mlv:c-000481').derived.name === 'digitalObject');
-ok('JSON view: a vocabulary gives each value its name and the name an override would replace',
-    jsonOf('vocabulary', Object.keys(raw.vocabularies)[0]).values.every((one) => one.name && one.derived.name));
+ok('JSON view: a vocabulary is its list of values, to be read, not edited', !('values' in jsonOf('vocabulary', Object.keys(raw.vocabularies)[0]))
+&& Array.isArray(JSON.parse(jsonOf('vocabulary', Object.keys(raw.vocabularies)[0]).snippet.text)['x-controlledValues']));
 ok('RDF view: a property is its declaration and shapes, as Turtle', rdfOf('property', 'mlv:c-0003AC').snippet.text.startsWith('omc:hasIdentifierScope')
 && rdfOf('property', 'mlv:c-0003AC').snippet.text.includes('omc:hasIdentifierScopeValueShape'));
 ok('names: every class, property and value has one in each serialization', SERIALIZATIONS.every((one) => {

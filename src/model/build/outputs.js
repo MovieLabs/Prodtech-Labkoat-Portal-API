@@ -22,18 +22,21 @@ import { genEdgeRows } from './edgeRows.js';
 const json = ((value) => `${JSON.stringify(value, null, 2)}\n`);
 
 /**
- * What a document cites, for the docs resolver: each term's name and definition, and each class's
- * attributes and relationships tables, by id.
+ * What a document cites, for the docs resolver: each term's name and definition, each class's
+ * attributes and relationships tables, and each Controlled Vocabulary's values table, by id.
  *
  * @param {object} model
- * @returns {{terms: Object<string, {label: string, definition: string}>, tables: Object<string, {properties: object, edges: object|null}>}}
+ * @returns {{terms: Object<string, {label: string, definition: string}>, tables: Object<string, {properties?: object, edges?: object|null, values?: object}>}}
  */
 const docsTables = ((model) => {
     const docs = openDocs(model);
     const { raw } = model;
     return {
         terms: Object.fromEntries(Object.keys(raw.terms).sort().map((id) => [id, { label: model.label(id), definition: raw.terms[id].definition ?? '' }])),
-        tables: Object.fromEntries(Object.keys(raw.classes).sort().map((id) => [id, { properties: docs.attributesTable(id), edges: docs.relationshipsTable(id) }])),
+        tables: Object.fromEntries([
+            ...Object.keys(raw.classes).map((id) => [id, { properties: docs.attributesTable(id), edges: docs.relationshipsTable(id) }]),
+            ...Object.keys(raw.vocabularies).map((id) => [id, { values: docs.valuesTable(id) }]),
+        ].sort(([a], [b]) => (a < b ? -1 : Number(a > b)))),
     };
 });
 

@@ -51,7 +51,7 @@ export function jsonToRdf(model, document) {
 
     const literal = ((row, value) => {
         const vocabulary = row.vocabulary && vocabularies.get(row.vocabulary);
-        const listed = vocabulary?.values.find((one) => one.notation === value);
+        const listed = vocabulary?.values.find((one) => one.listed && one.notation === value);
         if (listed) return listed.iri;
         // A value outside a vocabulary is written as text, so the list's shape reports it.
         // A string value of a property that takes strings among other types is a string.

@@ -72,7 +72,7 @@ export function checkJson(model) {
         vocabulary.values.forEach((value) => {
             if (value.json?.name) add('warning', `vocabulary ${id}`, `name override: JSON value ${value.json.name} for ${model.label(value.term)}`);
         });
-        clash(vocabulary.values.map((value) => [json.valueName(id, value), value.term]), `JSON values of ${id}`);
+        clash(model.listedValues(id).map((value) => [json.valueName(id, value), value.term]), `JSON values of ${id}`);
     });
 
     // Every class JSON writes as a definition of its own is named once.
