@@ -215,6 +215,16 @@ One labelled copy of the whole Meta-model, edited on its own. It is either a rel
 (3.0, 3.1) or an experimental one (3.1-test-something).
 _Avoid_: line, branch, edition, view
 
+**Record**:
+What a Version stores for one class, property, Controlled Vocabulary, datatype, verb, edge or local
+term, or for the Version itself. It reads back exactly as it was saved.
+_Avoid_: model entry, document
+
+**Model entry**:
+A record as the assembled Meta-model shows it. For a Controlled Vocabulary the Version's View
+supplies, that is the View's values beside the record's settings. A model entry is never saved.
+_Avoid_: record (for this)
+
 **Fork**:
 A Version made from another, with that Version's records as its base.
 _Avoid_: branch, copy

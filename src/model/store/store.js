@@ -8,6 +8,9 @@
  * - **A save is not refused for breaking a model rule.** An edit passes through states the model
  *   check would refuse, as a rearrangement of the vocabulary does; a Build refuses them instead. A
  *   save answers with the findings it introduced and the ones it resolved.
+ * - **A write to one record answers with its model entry** as model.json now shows it, the entries of
+ *   the terms it names and every term nothing holds, so a caller never assembles one itself: a save,
+ *   a new edge, a delete, and a refusal as stale. A write to many records is read back whole.
  *
  * - **A Version imports Controlled Vocabularies** from the view it names (`vocabularyView`), read
  *   each time model.json is assembled while it is edited. An imported vocabulary's record holds only
@@ -38,7 +41,7 @@ import { serializationNamed } from '../serializations/index.js';
 import { isLocal, termEntry } from '../terms.js';
 
 import {
-    KINDS, SECTION, assembleFrom, canonical, diffRecords, fromRecords, fromSnapshot, record, recordId, reidentify, termIdsIn, toSnapshot,
+    KINDS, SECTION, assembleFrom, canonical, diffRecords, entryOf, fromRecords, fromSnapshot, record, recordId, reidentify, termIdsIn, toSnapshot,
 } from './records.js';
 
 export { ConflictError, ValidationError };
@@ -95,9 +98,10 @@ export function modelStore({
 
     /**
      * What a change to a Version's records does to its findings; refused if it breaks model.json's
-     * shape. With no `before`, every finding is introduced.
+     * shape. With no `before`, every finding is introduced. Given the record written, the answer also
+     * carries its model entry and terms as now assembled (`entryOf`).
      */
-    const judge = (async (before, after) => {
+    const judge = (async (before, after, written) => {
         const [now, was] = await assembled(after, ...(before ? [before] : []));
         const shape = checkShape(now.raw);
         if (shape.length) throw new ValidationError(shape.map((f) => `${f.where} ${f.message}`));
@@ -108,14 +112,18 @@ export function modelStore({
         return {
             introduced: nowFindings.filter((f) => !wasKeys.has(findingKey(f))),
             resolved: wasFindings.filter((f) => !nowKeys.has(findingKey(f))),
+            ...(written ? entryOf(now, written.kind, written.key) : {}),
         };
     });
 
-    /** Refuse a write that matched nothing: gone, or changed by someone else. */
+    /** Refuse a write that matched nothing: gone, or changed by someone else, whose record comes back with its model entry. */
     const refuseStale = (async (id, what) => {
         const current = await records().findOne({ _id: id });
         if (!current) throw new ValidationError([`No such ${what}`]);
-        throw new ConflictError(`This ${what} was changed by ${current.modifiedBy ?? 'someone else'} while you were editing it.`, current);
+        const [now] = await assembled(await needRecords(current.version));
+        throw new ConflictError(`This ${what} was changed by ${current.modifiedBy ?? 'someone else'} while you were editing it.`, {
+            ...current, ...entryOf(now, current.kind, current.key),
+        });
     });
 
     const describe = ((kind, key) => (kind === 'version' ? `Version ${key}` : `${kind} ${key}`));
@@ -152,7 +160,7 @@ export function modelStore({
         const next = stamp(record(version, 'version', version, frozen), actor);
         const changed = [{ was: versionRecord, now: next }, ...copies, ...terms];
         const replaced = new Set(changed.map(({ now }) => now._id));
-        const verdict = await judge(before, [...before.filter((one) => !replaced.has(one._id)), ...changed.map(({ now }) => now)]);
+        const verdict = await judge(before, [...before.filter((one) => !replaced.has(one._id)), ...changed.map(({ now }) => now)], next);
         await writeChanged(changed);
         return { record: next, ...verdict };
     });
@@ -303,7 +311,9 @@ export function modelStore({
          * @param {object} body
          * @param {string} actor
          * @param {string} [expected] - The `modified` of the copy the caller read; required to replace
-         * @returns {Promise<{record: object, introduced: Array<object>, resolved: Array<object>}>}
+         * @returns {Promise<{record: object, introduced: Array<object>, resolved: Array<object>,
+         *   entry: object|null, terms: Object<string, object>, missing: string[]}>} The record saved, the
+         *   findings it changed, and its model entry with the terms it names, as `entryOf` gives them
          * @throws {ValidationError|ConflictError}
          */
         async saveRecord(version, kind, key, body, actor, expected) {
@@ -330,7 +340,7 @@ export function modelStore({
             if (freezing) return freeze(before, current.raw, body, actor, expected);
 
             const next = stamp(record(version, kind, key, kind === 'class' ? withRowListsInStep(body) : body), actor);
-            const verdict = await judge(before, [...before.filter((one) => one._id !== id), next]);
+            const verdict = await judge(before, [...before.filter((one) => one._id !== id), next], next);
             if (was) {
                 const written = await records().replaceOne({ _id: id, modified: expected }, next);
                 if (!written.matchedCount) await refuseStale(id, describe(kind, key));
@@ -352,7 +362,9 @@ export function modelStore({
          * @param {string} kind
          * @param {string} key
          * @param {string} expected - The `modified` of the copy the caller read
-         * @returns {Promise<{introduced: Array<object>, resolved: Array<object>}>}
+         * @returns {Promise<{introduced: Array<object>, resolved: Array<object>, entry: object|null,
+         *   terms: Object<string, object>, missing: string[]}>} As `saveRecord`, without the record: the entry
+         *   is what model.json still shows, as an imported vocabulary's settings fall back to its defaults
          * @throws {ValidationError|ConflictError}
          */
         async deleteRecord(version, kind, key, expected) {
@@ -362,7 +374,7 @@ export function modelStore({
             const before = await needRecords(version);
             if (versionOf(before).body.frozen) throw new ValidationError([`Version ${version} is frozen`]);
             const id = recordId(version, kind, key);
-            const verdict = await judge(before, before.filter((one) => one._id !== id));
+            const verdict = await judge(before, before.filter((one) => one._id !== id), { kind, key });
             const gone = await records().deleteOne({ _id: id, modified: expected });
             if (!gone.deletedCount) await refuseStale(id, describe(kind, key));
             return verdict;
