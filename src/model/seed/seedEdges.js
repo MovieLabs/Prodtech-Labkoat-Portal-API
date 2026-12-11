@@ -93,12 +93,18 @@ export function seedEdges(records, model) {
         edges.push(edge);
     });
 
-    // An intrinsic property no record covers is an edge with no inverse yet.
-    const covered = new Set(edges.flatMap((edge) => [edge.forward, edge.reverse].filter((end) => end?.placement === 'property')
-        .map((end) => end.path[end.path.length - 1])));
-    Object.entries(raw.classes).filter(([id]) => model.isEntity(id)).forEach(([id]) => model.allRows(id)
-        .filter((row) => !row.inherited && model.isIntrinsic(row) && !covered.has(row.property))
-        .forEach((row) => decide(`${model.label(id)}.${names.jsonKey(row.property)}`, 'an intrinsic property with no edge record, so no inverse')));
+    // An Entity's own row to an Entity that no record covers is an edge with no inverse yet.
+    const covered = new Set(edges.flatMap((edge) => [[edge.domain, edge.forward, edge.range], [edge.range, edge.reverse, edge.domain]])
+        .filter(([, end]) => end?.placement === 'property' && end.path.length === 1)
+        .map(([holder, end, target]) => `${holder} ${end.path[0]} ${target}`));
+    Object.keys(raw.classes).flatMap(model.intrinsicLinks)
+        .filter((link) => !covered.has(`${link.holder} ${link.property} ${link.target}`))
+        .forEach((link, at) => {
+            edges.push({
+                id: `local:e${at + 1}`, domain: link.holder, range: link.target, forward: { placement: 'property', path: [link.property], json: true, rdf: true }, reverse: null,
+            });
+            decide(`${model.label(link.holder)}.${names.jsonKey(link.property)}`, 'an intrinsic property with no edge record: given one, with no inverse yet');
+        });
 
     const made = toModelEdges(edges, { rdfClassName: openRdf(model).className, terms: new Set(Object.keys(raw.terms)) });
     made.notes.forEach((note) => decide('edge', note));

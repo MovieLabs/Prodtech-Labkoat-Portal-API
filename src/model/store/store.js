@@ -100,9 +100,10 @@ export function modelStore({
     /**
      * What a change to a Version's records does to its findings; refused if it breaks model.json's
      * shape. With no `before`, every finding is introduced. Given the `{kind, key}` written, the answer
-     * also carries its model entry and terms as now assembled (`entryOf`).
+     * also carries its model entry and terms as now assembled (`entryOf`), and so does each record in
+     * `also`, under `also`.
      */
-    const judge = (async (before, after, written) => {
+    const judge = (async (before, after, written, also = []) => {
         const [now, was] = await assembled(after, ...(before ? [before] : []));
         const shape = checkShape(now.raw);
         if (shape.length) throw new ValidationError(shape.map((f) => `${f.where} ${f.message}`));
@@ -114,7 +115,31 @@ export function modelStore({
             introduced: nowFindings.filter((f) => !wasKeys.has(findingKey(f))),
             resolved: wasFindings.filter((f) => !nowKeys.has(findingKey(f))),
             ...(written ? entryOf(now, written.kind, written.key) : {}),
+            ...(also.length ? { also: also.map(({ kind, key }) => ({ kind, key, ...entryOf(now, kind, key) })) } : {}),
         };
+    });
+
+    /**
+     * The edge records a class's save brings with it: a new edge for each link its rows gain that no
+     * edge records, and the edges recording a link its rows lose. An edge whose other end is a row
+     * too stays, since that row still holds it.
+     *
+     * @returns {Promise<{added: object[], gone: object[]}>} Edge records to insert, and to delete
+     */
+    const edgesFollowing = (async (before, next, actor) => {
+        const [now, was] = (await assembled([...before.filter((one) => one._id !== next._id), next], before)).map(({ raw }) => openModel(raw));
+        const linkKey = ((link) => `${link.property} ${link.target}`);
+        const had = new Set(was.intrinsicLinks(next.key).map(linkKey));
+        const has = new Set(now.intrinsicLinks(next.key).map(linkKey));
+        const unrecorded = new Set(now.unrecordedLinks().filter((link) => link.holder === next.key).map(linkKey));
+        let last = Math.max(0, ...before.filter((one) => one.kind === 'edge').map((one) => Number(EDGE_KEY.exec(one.key)?.[1] ?? 0)));
+        const added = now.intrinsicLinks(next.key).filter((link) => !had.has(linkKey(link)) && unrecorded.has(linkKey(link))).map((link) => {
+            last += 1;
+            return stamp(record(next.version, 'edge', `local:e${last}`, { domain: link.holder, range: link.target, forward: { path: [link.property] } }), actor);
+        });
+        const goneKeys = new Set(was.intrinsicLinks(next.key).filter((link) => !has.has(linkKey(link))).flatMap(now.linkEdges)
+            .filter((edge) => !(edge.forward.path && now.reverseOf(edge)?.path)).map((edge) => edge.id));
+        return { added, gone: before.filter((one) => one.kind === 'edge' && goneKeys.has(one.key)) };
     });
 
     /** Refuse a write that matched nothing: gone, or changed by someone else, whose record comes back with its model entry. */
@@ -341,7 +366,9 @@ export function modelStore({
             if (freezing) return freeze(before, current.raw, body, actor, expected);
 
             const next = stamp(record(version, kind, key, kind === 'class' ? withRowListsInStep(body) : body), actor);
-            const verdict = await judge(before, [...before.filter((one) => one._id !== id), next], next);
+            const { added, gone } = kind === 'class' ? await edgesFollowing(before, next, actor) : { added: [], gone: [] };
+            const goneIds = new Set(gone.map((one) => one._id));
+            const verdict = await judge(before, [...before.filter((one) => one._id !== id && !goneIds.has(one._id)), next, ...added], next, [...added, ...gone]);
             if (was) {
                 const written = await records().replaceOne({ _id: id, modified: expected }, next);
                 if (!written.matchedCount) await refuseStale(id, describe(kind, key));
@@ -353,7 +380,10 @@ export function modelStore({
                     throw err;
                 }
             }
-            return { record: next, ...verdict };
+            for (const edge of added) await records().insertOne(edge);
+            for (const edge of gone) await records().deleteOne({ _id: edge._id, modified: edge.modified });
+            const written = new Map(added.map((one) => [one.key, one]));
+            return { record: next, ...verdict, ...(verdict.also ? { also: verdict.also.map((one) => ({ ...one, record: written.get(one.key) ?? null })) } : {}) };
         },
 
         /**
@@ -375,7 +405,17 @@ export function modelStore({
             const before = await needRecords(version);
             if (versionOf(before).body.frozen) throw new ValidationError([`Version ${version} is frozen`]);
             const id = recordId(version, kind, key);
-            const verdict = await judge(before, before.filter((one) => one._id !== id), { kind, key });
+            const after = before.filter((one) => one._id !== id);
+            if (kind === 'edge') {
+                // An edge recording an Entity's row goes with the row, not on its own.
+                const [now, was] = (await assembled(after, before)).map(({ raw }) => openModel(raw));
+                const unrecorded = new Set(was.unrecordedLinks().map((link) => `${link.holder} ${link.property} ${link.target}`));
+                const lost = now.unrecordedLinks().filter((link) => !unrecorded.has(`${link.holder} ${link.property} ${link.target}`));
+                if (lost.length) {
+                    throw new ValidationError(lost.map((link) => `${now.label(link.holder)}'s ${now.label(link.property)} row holds ${now.label(link.target)}, and this edge records it: remove the row to remove the edge`));
+                }
+            }
+            const verdict = await judge(before, after, { kind, key });
             const gone = await records().deleteOne({ _id: id, modified: expected });
             if (!gone.deletedCount) await refuseStale(id, describe(kind, key));
             return verdict;

@@ -53,6 +53,19 @@ const recordAtPath = ((raw, path) => {
     return on('version').about;
 });
 
+/** Where a path of rows from a class stops leading to its target, in words. */
+const pathBreak = ((model, holder, path, target) => {
+    const said = path.map(model.label).join(' › ');
+    let at = [holder];
+    for (const [step, propertyId] of path.entries()) {
+        if (!model.rowsAt(at, propertyId).length) {
+            return `${at.map(model.label).join(', ')} ${at.length > 1 ? 'have' : 'has'} no row ${model.label(propertyId)} (step ${step + 1} of the path ${said})`;
+        }
+        at = model.heldAt(at, propertyId);
+    }
+    return `the path ${said} leads from ${model.label(holder)} to ${at.map(model.label).join(', ') || 'nothing'}, not to ${model.label(target)}`;
+});
+
 /**
  * Check a model.json's shape alone: what a store refuses to save.
  *
@@ -235,6 +248,10 @@ export function checkModel(model) {
     });
 
     // Edges: between two Entities, each direction held by its start as an intrinsic property it reaches or a verb.
+    // An Entity's own row to an Entity is an edge, so an edge records it.
+    model.unrecordedLinks().forEach(({ holder, property, target }) => {
+        add('error', on('class', holder), `${model.label(property)} holds ${model.label(target)}, an Entity, and no edge records it`);
+    });
     const edgeIds = new Set();
     raw.edges.forEach((edge) => {
         const where = on('edge', edge.id, `edge ${edge.id} ${model.label(edge.domain)} → ${model.label(edge.range)}`);
@@ -262,7 +279,7 @@ export function checkModel(model) {
         if (end.path) {
             // A path that stopped reaching its target keeps its edge, flagged rather than deleted.
             if (raw.classes[holder] && !model.pathReaches(holder, end.path, target)) {
-                add('error', where, `${end.path.map(model.label).join('.')} does not lead from ${model.label(holder)} to ${model.label(target)}`);
+                add('error', where, pathBreak(model, holder, end.path, target));
             } else if (!model.lastRows(holder, end.path).some(model.isIntrinsic)) {
                 add('error', where, `${model.label(end.path[end.path.length - 1])} is not an intrinsic property`);
             }

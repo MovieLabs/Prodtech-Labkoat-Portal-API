@@ -77,6 +77,11 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   of its own; both directions may be paths. A missing `reverse` is the forward verb's `pair`, and
   `null` is none, which the check warns of. Ask `openModel` for an edge's directions (`edgeEnds`,
   `reverseOf`), never read `reverse` yourself.
+- **An Entity's own row to an Entity is an edge, so an edge always records it** (`intrinsicLinks`,
+  `linkEdges`, `unrecordedLinks`): one whose direction from that class is the row alone. Saving a
+  class makes the edge for a row it gains, with no inverse yet, and deletes the edges of a row it
+  loses, unless the edge's other direction is a row too; the save's answer lists both under `also`.
+  Deleting such an edge on its own is refused, and the check reports a row no edge records.
 - **An edge reaches the Subclasses of its ends**, less `except` and the classes beneath them, and an
   end may be `narrow`ed to one value of a Controlled Vocabulary its class holds. `edgeCover` is the
   one answer to which classes an end is stated over, and both JSON and RDF take it, so the two never

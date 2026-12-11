@@ -29,6 +29,7 @@ import {
     readAttribute, readCaption, readDocs, readRelationship,
 } from './seed/readDocs.js';
 import { readSchema } from './seed/readSchema.js';
+import { seedEdges } from './seed/seedEdges.js';
 import {
     camel, lowerFirst, pascal, wordsOf,
 } from './serializations/casing.js';
@@ -514,7 +515,7 @@ refuses('a row naming a property that does not exist', (m) => {
 }, /shape|not a property/);
 refuses('an edge path that does not lead to its range', (m) => {
     m.edges[0].forward.path = ['mlv:c-000553'];
-}, /does not lead from Asset to Asset Structure/);
+}, /the path .* leads from Asset to .*, not to Asset Structure/);
 refuses('an edge to a class that is not an Entity', (m) => {
     m.edges[0].range = 'mlv:c-00004D';
 }, /is not an Entity/);
@@ -986,7 +987,10 @@ const nodeOf = ((id) => ({
 }));
 const testStructure = { view: { id: 'view:test' }, tree: Object.keys(raw.classes).filter((id) => !raw.classes[id].is_a).map(nodeOf) };
 const { raw: seeded } = assemble(read, matchTerms(read, vocabTerms, testStructure), raw.version, 'mlv:c-000552');
+// As the seed does: an edge for each intrinsic row, since the slice brings no Edge Editor records.
+seeded.edges = seedEdges([], openModel(seeded)).edges;
 const seededModel = openModel(seeded);
+ok('seeding gives an Entity\'s intrinsic row an edge, with no inverse yet', seeded.edges.some((edge) => edge.domain === 'mlv:c-000034' && edge.forward.path?.join() === 'mlv:c-000035' && edge.reverse === null));
 const seededErrors = checkModel(seededModel).filter((f) => f.severity === 'error');
 ok('the seeded model passes the model check', !seededErrors.length, seededErrors.map((f) => `${f.where}: ${f.message}`).join('\n  '));
 const under = ((m, rootId) => Object.keys(m.raw.classes).filter((id) => openJson(m).typeRoot(id) === rootId).sort().join());

@@ -250,6 +250,24 @@ export function openModel(raw) {
         ];
     }));
     /**
+     * An Entity's own rows to Entities, one link for each Entity a row holds: what an edge records.
+     *
+     * @param {string} classId
+     * @returns {Array<{holder: string, property: string, target: string}>}
+     */
+    const intrinsicLinks = ((classId) => (isEntity(classId)
+        ? ownRows(classId).flatMap((row) => classTypes(row).filter(isEntity).map((target) => ({ holder: classId, property: row.property, target })))
+        : []));
+    /** The edges recording a link: those with an end leading from its holder, by its row alone, to its target. */
+    const linkEdges = (({ holder, property, target }) => edgeEnds()
+        .filter((one) => one.holder === holder && one.target === target && one.end.path?.length === 1 && one.end.path[0] === property)
+        .map((one) => one.edge));
+    /** Every Entity's links that no edge records. */
+    const unrecordedLinks = (() => {
+        const recorded = new Set(edgeEnds().filter((one) => one.end.path?.length === 1).map((one) => `${one.holder} ${one.end.path[0]} ${one.target}`));
+        return Object.keys(raw.classes).flatMap(intrinsicLinks).filter((link) => !recorded.has(`${link.holder} ${link.property} ${link.target}`));
+    });
+    /**
      * The fewest classes whose Subclasses together make up what one end of an edge reaches: its
      * class, or where it has exceptions, the classes beneath it that hold none. What JSON and RDF
      * state an end over, so the two agree; an instance of a class above an exception is not
@@ -333,7 +351,7 @@ export function openModel(raw) {
     return {
         raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows,
-        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, reverseOf, edgeEnds, edgeReach, edgeCover, edgeFacts, narrowingOf,
+        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, reverseOf, edgeEnds, intrinsicLinks, linkEdges, unrecordedLinks, edgeReach, edgeCover, edgeFacts, narrowingOf,
         reachableProperties, holders, listedValues, valuePath, rowOf, rowsAt, heldAt, lastRows, everyRow, usedProperties, propertyIds,
         rowsOfDatatype, rowsUsing,
     };

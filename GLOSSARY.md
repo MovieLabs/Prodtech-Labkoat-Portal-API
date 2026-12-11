@@ -183,7 +183,8 @@ A relationship between two Entities, named by a verb in each direction.
 _Avoid_: vocabulary edge, link (that is between terms)
 
 **Intrinsic edge**:
-An edge stored in a row of the Entity at its start, the row's value being the other Entity.
+An edge stored in a row of the Entity at its start, the row's value being the other Entity. The row
+and the edge come and go together.
 _LinkML_: a slot whose range is an identified class, not inlined
 _Avoid_: inherent relationship, structural edge, attached edge
 

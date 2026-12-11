@@ -218,6 +218,23 @@ const forkAsset = await store.getRecord('v3.1', 'class', assetId);
 await store.saveRecord('v3.1', 'class', assetId, asset.body, 'a', forkAsset.modified);
 const changes = (await store.diff(version, 'v3.1')).filter((one) => one.kind !== 'version');
 ok('an edit in the fork is the one change between the Versions', changes.length === 1 && changes[0].key === assetId && changes[0].change === 'changed');
+{
+    // An Entity's row to an Entity and the edge recording it are kept in step.
+    const structureId = 'mlv:c-000035';
+    const structure = await store.getRecord('v3.1', 'class', structureId);
+    const used = new Set(structure.body.properties.map((row) => row.property));
+    const { raw: forkRaw } = await store.modelJson('v3.1');
+    const propertyId = Object.keys(forkRaw.terms).find((id) => !used.has(id) && !forkRaw.classes[id] && !forkRaw.verbs[id] && !forkRaw.vocabularies[id]);
+    const rows = [...structure.body.properties, { property: propertyId, types: [`class:${assetId}`], required: false }];
+    const gained = await store.saveRecord('v3.1', 'class', structureId, { ...structure.body, properties: rows }, 'a', structure.modified);
+    const edge = gained.also?.find((one) => one.kind === 'edge');
+    ok('a row an Entity gains to an Entity brings the edge recording it, with no inverse yet', Boolean(edge?.record)
+    && edge.entry.domain === structureId && edge.entry.range === assetId && edge.entry.forward.path.join() === propertyId && !edge.entry.reverse);
+    await refused('the edge recording a row is not deleted on its own', store.deleteRecord('v3.1', 'edge', edge.key, edge.record.modified), ValidationError, /remove the row/);
+    const lost = await store.saveRecord('v3.1', 'class', structureId, structure.body, 'a', gained.record.modified);
+    ok('removing the row removes the edge recording it', lost.also?.some((one) => one.key === edge.key && one.entry === null)
+    && !(await store.getRecord('v3.1', 'edge', edge.key)));
+}
 
 // A release is frozen from a fork, so the Version the checks below write to stays writable.
 const release = 'r3.0';
