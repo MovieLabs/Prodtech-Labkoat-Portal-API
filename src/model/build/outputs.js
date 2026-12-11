@@ -14,7 +14,7 @@ import { TABLE_VIEWS, openDocs } from '../serializations/docs/openDocs.js';
 import { genGeneralConfig } from '../serializations/json/generalConfig.js';
 import { genJsonSchema, genSubclassTable } from '../serializations/json/schema.js';
 import { genOntology, genShapes } from '../serializations/rdf/ontology.js';
-import { toSnapshot } from '../store/records.js';
+import { SECTION, toSnapshot } from '../store/records.js';
 
 import { genEdgeRows } from './edgeRows.js';
 
@@ -31,9 +31,8 @@ const json = ((value) => `${JSON.stringify(value, null, 2)}\n`);
 const docsTables = ((model) => {
     const docs = openDocs(model);
     const { raw } = model;
-    const kinds = { class: Object.keys(raw.classes), vocabulary: Object.keys(raw.vocabularies) };
     const byTerm = {};
-    Object.entries(TABLE_VIEWS).forEach(([view, kind]) => kinds[kind].forEach((id) => {
+    Object.entries(TABLE_VIEWS).forEach(([view, kind]) => Object.keys(raw[SECTION[kind]]).forEach((id) => {
         byTerm[id] = { ...byTerm[id], [view]: docs.tableFor(view, id) };
     }));
     return {

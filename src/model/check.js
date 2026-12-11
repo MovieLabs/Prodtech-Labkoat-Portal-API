@@ -17,6 +17,7 @@ import { formatSchema } from './format.js';
 import { camel, isWords } from './serializations/casing.js';
 import { findingsList, on } from './serializations/findings.js';
 import { SERIALIZATIONS } from './serializations/index.js';
+import { SECTION } from './store/records.js';
 import { isLocal, isSettled } from './terms.js';
 import { isBeneath } from './vocabularyRules.js';
 
@@ -31,15 +32,13 @@ const shapeValidator = (() => {
     return validateShape;
 });
 
-/** The kind of record held in each of model.json's keyed sections. */
-const KIND_IN = {
-    classes: 'class', properties: 'property', vocabularies: 'vocabulary', datatypes: 'datatype', verbs: 'verb',
-};
+/** The kind of record held in each of model.json's keyed sections, terms aside. */
+const KIND_IN = Object.fromEntries(Object.entries(SECTION).filter(([kind]) => kind !== 'term').map(([kind, section]) => [section, kind]));
 
 /**
  * The records a path into model.json falls in: an edge by its place in the list; a term by the
- * records of this Version keyed by it, or the classes whose rows hold it, since the term itself is
- * the vocabulary's; the Version's settings for anything else, an edge with no id among them.
+ * records of this Version keyed by it, or the classes whose rows hold it; the Version's settings for
+ * anything else, an edge with no id among them.
  */
 const recordAtPath = ((raw, path) => {
     const [section, key] = path.split('/').slice(1).map((step) => step.replaceAll('~1', '/').replaceAll('~0', '~'));

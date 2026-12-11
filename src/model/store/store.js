@@ -99,8 +99,8 @@ export function modelStore({
 
     /**
      * What a change to a Version's records does to its findings; refused if it breaks model.json's
-     * shape. With no `before`, every finding is introduced. Given the record written, the answer also
-     * carries its model entry and terms as now assembled (`entryOf`).
+     * shape. With no `before`, every finding is introduced. Given the `{kind, key}` written, the answer
+     * also carries its model entry and terms as now assembled (`entryOf`).
      */
     const judge = (async (before, after, written) => {
         const [now, was] = await assembled(after, ...(before ? [before] : []));

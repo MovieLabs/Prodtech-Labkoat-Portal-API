@@ -1,7 +1,7 @@
 /**
  * What an editor shows of one record as the model documents write it: the attributes table, as
- * markdown, and the reference a document puts it in with. A Table a document cites is served on its
- * own (`openDocs`'s `tableFor`), not here.
+ * markdown, and the reference a document puts it in with. A Table a document cites comes from
+ * `openDocs`'s `tableFor`.
  *
  * @module model/serializations/docs/view
  */

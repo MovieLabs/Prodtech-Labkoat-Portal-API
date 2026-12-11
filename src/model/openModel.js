@@ -214,12 +214,14 @@ export function openModel(raw) {
         const choices = [];
         let at = [from];
         for (let step = 0; step <= path.length && at.length; step += 1) {
-            const properties = [...new Set(withSubclasses(at).flatMap(allRows).map((row) => row.property))];
-            choices.push(properties.map((property) => ({ property, leadsOn: heldAt(at, property).length > 0 })));
-            if (step === path.length || !properties.includes(path[step])) break;
-            at = heldAt(at, path[step]);
+            // Each property of the rows here, with the classes its rows hold.
+            const held = new Map();
+            withSubclasses(at).flatMap(allRows).forEach((row) => held.set(row.property, [...(held.get(row.property) ?? []), ...classTypes(row)]));
+            choices.push([...held].map(([property, classes]) => ({ property, leadsOn: classes.length > 0 })));
+            if (step === path.length || !held.has(path[step])) break;
+            at = [...new Set(held.get(path[step]))];
         }
-        return { choices, ends: path.length > 0 && missedStep(from, path) === -1 && !at.length };
+        return { choices, ends: path.length > 0 && !at.length && choices.length === path.length };
     });
 
     /** A verb's record, or undefined. */

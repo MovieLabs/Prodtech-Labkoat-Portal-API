@@ -334,6 +334,6 @@ export function openDocs(model) {
     });
 
     return {
-        datatypeMarkdown, attribute, type, description, rows, relationships, relationshipRows, classMarkdown, attributesTable, relationshipsTable, valuesTable, tableFor, linked, verbWord,
+        datatypeMarkdown, attribute, type, description, rows, relationships, relationshipRows, classMarkdown, valuesTable, tableFor, linked, verbWord,
     };
 }
