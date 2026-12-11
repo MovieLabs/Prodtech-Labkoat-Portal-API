@@ -263,6 +263,16 @@ router.get('/versions/:version/edges/facts', authenticated, async (req, res, nex
     }
 });
 
+/** What a row path from a class may take at each step, for `?path=` the property ids taken so far, comma-separated: `{choices, ends}`. */
+router.get('/versions/:version/classes/:key/path-choices', authenticated, async (req, res, next) => {
+    try {
+        const path = String(req.query.path ?? '').split(',').filter(Boolean);
+        res.json(openModel((await store.modelJson(req.params.version)).raw).pathChoices(req.params.key, path));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
 /** Create an edge, the service giving its key: the body is the edge's; the answer is the save's, with `key`. */
 router.post('/versions/:version/edges', authenticated, async (req, res, next) => {
     try {

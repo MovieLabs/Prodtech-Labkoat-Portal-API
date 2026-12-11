@@ -35,6 +35,9 @@ const keptPerId = ((answer) => {
     });
 });
 
+/** Orders names as a reader does, in English whatever the host, so a Build is the same everywhere. */
+const byName = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+
 /**
  * Wrap a parsed model.json in the questions asked of the model.
  *
@@ -64,13 +67,13 @@ export function openModel(raw) {
     const valueTypes = ((row) => (row?.types ?? []).filter((type) => !classIdOf(type))
         .map((type) => ({ type, base: baseOf(type), datatype: datatypeIdOf(type) })));
 
-    /** Each class's direct Subclasses, by `rank`; those with none follow in model order. */
+    /** Each class's direct Subclasses, by `rank`, those with none last, then by name. */
     const childrenOf = new Map();
     Object.entries(raw.classes).forEach(([id, c]) => {
         if (c.is_a && c.is_a !== id) childrenOf.set(c.is_a, [...(childrenOf.get(c.is_a) ?? []), id]);
     });
     const rankOf = ((id) => raw.classes[id].rank ?? Infinity);
-    childrenOf.forEach((ids) => ids.sort((a, b) => rankOf(a) - rankOf(b) || 0));
+    childrenOf.forEach((ids) => ids.sort((a, b) => rankOf(a) - rankOf(b) || byName.compare(label(a), label(b))));
 
     // Both stop at a cycle or a missing class, which the model check reports, so a broken model can
     // still be checked.
@@ -196,6 +199,29 @@ export function openModel(raw) {
         return withSubclasses(at).includes(target) || ancestors(target).some((id) => at.includes(id));
     });
 
+    /**
+     * What a row path from a class may take at each step, for a client building one: the properties of
+     * the rows there (those of the classes the steps before hold, or of a Subclass of one), each with
+     * whether it holds a class and so leads on. Where a step taken is not among its choices, the steps
+     * stop after it.
+     *
+     * @param {string} from - Class id
+     * @param {string[]} path - The property ids taken so far
+     * @returns {{choices: Array<Array<{property: string, leadsOn: boolean}>>, ends: boolean}} `ends`
+     * when every step was a choice and the last holds no class
+     */
+    const pathChoices = ((from, path) => {
+        const choices = [];
+        let at = [from];
+        for (let step = 0; step <= path.length && at.length; step += 1) {
+            const properties = [...new Set(withSubclasses(at).flatMap(allRows).map((row) => row.property))];
+            choices.push(properties.map((property) => ({ property, leadsOn: heldAt(at, property).length > 0 })));
+            if (step === path.length || !properties.includes(path[step])) break;
+            at = heldAt(at, path[step]);
+        }
+        return { choices, ends: path.length > 0 && missedStep(from, path) === -1 && !at.length };
+    });
+
     /** A verb's record, or undefined. */
     const verb = ((verbId) => raw.verbs?.[verbId]);
     /** An edge's reverse direction: its own, else its forward verb's pair, else null. */
@@ -305,7 +331,7 @@ export function openModel(raw) {
     return {
         raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows,
-        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathReaches, verb, reverseOf, edgeEnds, edgeReach, edgeCover, edgeFacts, narrowingOf,
+        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, reverseOf, edgeEnds, edgeReach, edgeCover, edgeFacts, narrowingOf,
         reachableProperties, holders, listedValues, valuePath, rowOf, rowsAt, heldAt, lastRows, everyRow, usedProperties, propertyIds,
         rowsOfDatatype, rowsUsing,
     };

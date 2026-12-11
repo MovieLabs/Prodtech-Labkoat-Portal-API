@@ -386,6 +386,23 @@ ok('an edge with no inverse is warned of, and one with an inverse is not',
 ok('a class is an Entity beneath the Version\'s root Entity, and otherwise a Property class',
     model.kindOf('mlv:c-000552') === 'entity' && model.kindOf('mlv:c-000043') === 'entity' && model.kindOf('mlv:c-000020') === 'propertyClass');
 
+{
+    // Asset's assetStructure holds Asset Structure, whose Subclasses have rows of their own.
+    const { choices } = model.pathChoices('mlv:c-000034', ['mlv:c-000035']);
+    ok('a row path may go on through a row only a Subclass of the held class has',
+        choices.length === 2 && choices[1].some((one) => one.property === 'mlv:c-000443')
+        && choices[0].find((one) => one.property === 'mlv:c-000035')?.leadsOn === true);
+    const toValue = choices[1].find((one) => !one.leadsOn);
+    ok('a row path ends where its last row holds no class, and not where a step is no choice',
+        model.pathChoices('mlv:c-000034', ['mlv:c-000035', toValue.property]).ends
+        && !model.pathChoices('mlv:c-000034', ['mlv:c-000035']).ends && !model.pathChoices('mlv:c-000034', ['local:nothing']).ends);
+    const tied = structuredClone(raw);
+    Object.values(tied.classes).forEach((one) => Reflect.deleteProperty(one, 'rank'));
+    const unranked = openModel(tied).subclasses('mlv:c-000035');
+    ok('Subclasses of the same rank are ordered by name', unranked.map((id) => tied.terms[id]?.label ?? id).join('|')
+    === [...unranked].map((id) => tied.terms[id]?.label ?? id).sort(new Intl.Collator('en', { sensitivity: 'base', numeric: true }).compare).join('|'));
+}
+
 // ---- and refuses each broken copy ----
 
 /** Every finding a broken copy raised that names no record, which should be none. */

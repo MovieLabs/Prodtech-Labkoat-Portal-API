@@ -98,8 +98,9 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   section in a document, and the docs block on a subset (`docs.path`) names the document it is. They
   are for readers and for organising the model, and change nothing a schema or ontology states. They
   are keyed by name, not term, as LinkML's are.
-- **Sibling classes are ordered by `rank`** (LinkML's), lowest first, and those with none follow in id
-  order; `openModel`'s `subclasses` answers in that order.
+- **Sibling classes are ordered by `rank`** (LinkML's), lowest first, those with none last, and
+  then by name (English collation, whatever the host); `openModel`'s `subclasses` answers in that
+  order, and the Portal's tree draws it.
 - **An Entity's `presentation` is how a UI draws it**, today its colour as a swatch name
   (`blue.150`): a hue and an intensity. Which swatches there are, and their fills, are the Portal's
   (`style/entitySwatches.js`); no serialization reads it.
