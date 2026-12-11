@@ -44,7 +44,8 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 - **A serialization shows the editor a record as it writes it** (`view.js`: its names, what each
   override replaces, and the generated fragment) and every name it gives a Version (`names`), served at
   `/api/model/v1/versions/:version/serializations/:name[/:kind/:key]`. The Portal draws each block's
-  fields from its shape in `/format`, so it holds no serialization's names or rules.
+  fields from its shape in `/format/editing` (`editingFormat` in `format.js`), so it holds no
+  serialization's names or rules, nor where in model.json's shape a block sits.
 - **A Doc Editor Table is served whole**: `/api/model/v1/versions/:version/tables/:view/:key`
   answers `{caption, markdown}`, or refuses with 422 and the reason the Version has no such Table,
   both from `openDocs`'s `tableFor`, which also makes the published `tables.json`.

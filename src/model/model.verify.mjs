@@ -19,7 +19,7 @@ import addFormats from 'ajv-formats';
 import { makeBuild, plannedOutputs, publicationRefusals } from './build/build.js';
 import { genEdgeRows } from './build/edgeRows.js';
 import { checkModel, checkShape } from './check.js';
-import { formatSchema, withRowListsInStep } from './format.js';
+import { editingFormat, formatSchema, withRowListsInStep } from './format.js';
 import { openModel } from './openModel.js';
 import { applyDocs } from './seed/applyDocs.js';
 import { assemble } from './seed/assemble.js';
@@ -401,6 +401,12 @@ ok('a class is an Entity beneath the Version\'s root Entity, and otherwise a Pro
     const unranked = openModel(tied).subclasses('mlv:c-000035');
     ok('Subclasses of the same rank are ordered by name', unranked.map((id) => tied.terms[id]?.label ?? id).join('|')
     === [...unranked].map((id) => tied.terms[id]?.label ?? id).sort(new Intl.Collator('en', { sensitivity: 'base', numeric: true }).compare).join('|'));
+}
+{
+    const { blocks, choices } = editingFormat();
+    ok('an editor is given each serialization\'s block on every kind it describes, as the shape holds it',
+        SERIALIZATIONS.every((one) => Object.entries(one.blocks).every(([kind, block]) => blocks[one.name][kind] === block.schema)));
+    ok('an editor is given the choices the shape offers', choices.datatypes.includes('any') && !choices.bases.includes('any') && choices.listed.includes('top'));
 }
 
 // ---- and refuses each broken copy ----
