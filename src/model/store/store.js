@@ -37,6 +37,7 @@ import {
 import { checkModel, checkShape } from '../check.js';
 import { formatSchema, withRowListsInStep } from '../format.js';
 import { openModel } from '../openModel.js';
+import { openDocs } from '../serializations/docs/openDocs.js';
 import { serializationNamed } from '../serializations/index.js';
 import { isLocal, termEntry } from '../terms.js';
 
@@ -450,6 +451,22 @@ export function modelStore({
             const exists = kind === 'edge' ? raw.edges.some((one) => one.id === key) : raw[SECTION[kind]]?.[key];
             if (kind !== 'version' && !exists) throw new ValidationError([`No ${kind} ${key} in Version ${version}`]);
             return serialization.view(model, kind, key);
+        },
+
+        /**
+         * The Table a document's `{{view=key}}` draws from a Version, refused where the Version has none.
+         *
+         * @param {string} version
+         * @param {string} view
+         * @param {string} key
+         * @returns {Promise<{caption: string, markdown: string}>}
+         * @throws {ValidationError} Saying why there is no such table
+         */
+        async table(version, view, key) {
+            const { raw } = await this.modelJson(version);
+            const { refused, ...made } = openDocs(openModel(raw)).tableFor(view, key);
+            if (refused) throw new ValidationError([refused]);
+            return made;
         },
 
         /** A Version's model check. */

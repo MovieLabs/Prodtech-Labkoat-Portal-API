@@ -1,8 +1,7 @@
 /**
  * What an editor shows of one record as the model documents write it: the attributes table, as
- * markdown, and the reference a document puts it in with. A class's view also gives its attributes
- * and relationships tables apart (`tables`), and a Controlled Vocabulary's view gives its values table
- * (`tables.values`), which the Doc Editor draws where a document cites them.
+ * markdown, and the reference a document puts it in with. A Table a document cites is served on its
+ * own (`openDocs`'s `tableFor`), not here.
  *
  * @module model/serializations/docs/view
  */
@@ -59,8 +58,6 @@ export function docsView(model, kind, key) {
             ],
             derived: {},
             snippet: markdown(docs.classMarkdown(key)),
-            // Each on its own, as a document places them: `{{properties=…}}` and `{{edges=…}}`.
-            tables: { properties: docs.attributesTable(key), edges: docs.relationshipsTable(key) },
         };
     }
 
@@ -99,7 +96,6 @@ export function docsView(model, kind, key) {
             ],
             derived: {},
             snippet: markdown(`*${values.caption}*\n\n${values.markdown}`),
-            tables: { values },
         };
     }
 

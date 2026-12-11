@@ -45,6 +45,9 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   override replaces, and the generated fragment) and every name it gives a Version (`names`), served at
   `/api/model/v1/versions/:version/serializations/:name[/:kind/:key]`. The Portal draws each block's
   fields from its shape in `/format`, so it holds no serialization's names or rules.
+- **A Doc Editor Table is served whole**: `/api/model/v1/versions/:version/tables/:view/:key`
+  answers `{caption, markdown}`, or refuses with 422 and the reason the Version has no such Table,
+  both from `openDocs`'s `tableFor`, which also makes the published `tables.json`.
 - **A new serialization** is a folder under `serializations/` with its blocks, names, check, view
   and generators, listed in `serializations/index.js`. The model's part of the format does not
   change, and the editor gains its tab with no Portal change.

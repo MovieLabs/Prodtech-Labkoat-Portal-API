@@ -10,7 +10,7 @@
  * @module model/build/outputs
  */
 
-import { openDocs } from '../serializations/docs/openDocs.js';
+import { TABLE_VIEWS, openDocs } from '../serializations/docs/openDocs.js';
 import { genGeneralConfig } from '../serializations/json/generalConfig.js';
 import { genJsonSchema, genSubclassTable } from '../serializations/json/schema.js';
 import { genOntology, genShapes } from '../serializations/rdf/ontology.js';
@@ -22,21 +22,23 @@ import { genEdgeRows } from './edgeRows.js';
 const json = ((value) => `${JSON.stringify(value, null, 2)}\n`);
 
 /**
- * What a document cites, for the docs resolver: each term's name and definition, each class's
- * attributes and relationships tables, and each Controlled Vocabulary's values table, by id.
+ * What a document cites, for the docs resolver: each term's name and definition, and each Table a
+ * term has, by term id and then view, as the Doc Editor is served them.
  *
  * @param {object} model
- * @returns {{terms: Object<string, {label: string, definition: string}>, tables: Object<string, {properties?: object, edges?: object|null, values?: object}>}}
+ * @returns {{terms: Object<string, {label: string, definition: string}>, tables: Object<string, Object<string, {caption: string, markdown: string}>>}}
  */
 const docsTables = ((model) => {
     const docs = openDocs(model);
     const { raw } = model;
+    const kinds = { class: Object.keys(raw.classes), vocabulary: Object.keys(raw.vocabularies) };
+    const byTerm = {};
+    Object.entries(TABLE_VIEWS).forEach(([view, kind]) => kinds[kind].forEach((id) => {
+        byTerm[id] = { ...byTerm[id], [view]: docs.tableFor(view, id) };
+    }));
     return {
         terms: Object.fromEntries(Object.keys(raw.terms).sort().map((id) => [id, { label: model.label(id), definition: raw.terms[id].definition ?? '' }])),
-        tables: Object.fromEntries([
-            ...Object.keys(raw.classes).map((id) => [id, { properties: docs.attributesTable(id), edges: docs.relationshipsTable(id) }]),
-            ...Object.keys(raw.vocabularies).map((id) => [id, { values: docs.valuesTable(id) }]),
-        ].sort(([a], [b]) => (a < b ? -1 : Number(a > b)))),
+        tables: Object.fromEntries(Object.keys(byTerm).sort().map((id) => [id, byTerm[id]])),
     };
 });
 

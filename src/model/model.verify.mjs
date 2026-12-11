@@ -249,11 +249,18 @@ ok('docs: and is a row of the relationships table of the class it reaches, noted
     });
     const relatedView = SERIALIZATIONS.find((one) => one.name === 'docs').view(openModel(related), 'class', 'mlv:c-000034');
     const relatedDocs = relatedView.snippet.text;
-    ok('docs: a class view gives its attributes and relationships tables apart, as a document cites them',
-        relatedView.tables.properties.caption.startsWith('Attributes for Asset') && !relatedView.tables.properties.markdown.includes('Relationships for')
-        && relatedView.tables.edges.caption === 'Relationships for Asset' && relatedView.tables.edges.markdown.includes('has→<br>←for'));
-    ok('docs: a class with no relationships has no relationships table',
-        SERIALIZATIONS.find((one) => one.name === 'docs').view(model, 'class', 'mlv:c-000034').tables.edges === null);
+    const relatedTables = openDocs(openModel(related));
+    ok('docs: a class\'s properties and relationships are Tables apart, as a document cites them',
+        relatedTables.tableFor('properties', 'mlv:c-000034').caption.startsWith('Attributes for Asset') && !relatedTables.tableFor('properties', 'mlv:c-000034').markdown.includes('Relationships for')
+        && relatedTables.tableFor('edges', 'mlv:c-000034').caption === 'Relationships for Asset' && relatedTables.tableFor('edges', 'mlv:c-000034').markdown.includes('has→<br>←for'));
+    ok('docs: a class with no relationships has a Table saying so, though its own view leaves the section out',
+        JSON.stringify(openDocs(model).tableFor('edges', 'mlv:c-000034')) === JSON.stringify({ caption: 'Relationships for Asset', markdown: 'No relationships.' })
+        && !SERIALIZATIONS.find((one) => one.name === 'docs').view(model, 'class', 'mlv:c-000034').snippet.text.includes('Relationships for'));
+    ok('docs: a Table is refused, saying why, for a term that is not that kind of record, and for a view no document draws',
+        /is not a Controlled Vocabulary of this Version, so it has no values/.test(openDocs(model).tableFor('values', 'mlv:c-000034').refused)
+        && /is not a class in the entity structure, so it has no edges/.test(openDocs(model).tableFor('edges', 'mlv:c-0000zz').refused)
+        && /draws no rows table; it draws properties, edges, values/.test(openDocs(model).tableFor('rows', 'mlv:c-000034').refused)
+        && /draws no toString table/.test(openDocs(model).tableFor('toString', 'mlv:c-000034').refused));
     ok('docs: a verb edge is a row from its domain, its reverse after it, its narrowed end marked, its note last',
         tableRow(relatedDocs, '[*Asset*](mlv:c-000034) | has→<br>←for |') === `| [*Asset*](mlv:c-000034) | has→<br>←for | [*Asset Structure\\[${model.label('local:mesh')}\\]*](mlv:c-000035) | A note. |`);
 }
@@ -288,8 +295,10 @@ ok('docs: and is a row of the relationships table of the class it reaches, noted
         Boolean(named('/version.json') && named('/classes.jsonl') && named('.schema.json') && named('omc-ontology.ttl') && named('omc-edges.json'))
         && /## Why it would not publish/.test(named('REPORT.md').body) && /class x: broken/.test(named('REPORT.md').body));
     const tables = JSON.parse(named('docs/tables.json').body);
-    ok('build: the docs tables hold each class\'s two tables and each term\'s name',
-        tables.tables['mlv:c-000034'].properties.caption.startsWith('Attributes for Asset') && tables.terms['mlv:c-000034'].label === 'Asset' && typeof tables.terms['mlv:c-000034'].definition === 'string');
+    ok('build: the docs tables hold each class\'s two Tables, as the Doc Editor is served them, and each term\'s name',
+        JSON.stringify(tables.tables['mlv:c-000034'].properties) === JSON.stringify(openDocs(model).tableFor('properties', 'mlv:c-000034'))
+        && JSON.stringify(tables.tables['mlv:c-000034'].edges) === JSON.stringify(openDocs(model).tableFor('edges', 'mlv:c-000034'))
+        && tables.terms['mlv:c-000034'].label === 'Asset' && typeof tables.terms['mlv:c-000034'].definition === 'string');
     ok('build: only the outputs asked for', makeBuild({
         version, records: toRecords(raw), raw, findings: [], kind: 'test', only: ['jsonSchema'],
     }).files.length === 1);

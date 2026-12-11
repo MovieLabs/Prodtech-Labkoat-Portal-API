@@ -61,6 +61,15 @@ router.get('/versions/:version/serializations/:name/:kind/:key', authenticated, 
     }
 });
 
+/** The Table a document's `{{view=key}}` draws: `{caption, markdown}`, or a 422 saying why the Version has none. */
+router.get('/versions/:version/tables/:view/:key', authenticated, async (req, res, next) => {
+    try {
+        res.json(await store.table(req.params.version, req.params.view, req.params.key));
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
 /** Every Version, in id order, the one a reader takes when it names none marked `default: true`. */
 router.get('/versions', authenticated, async (req, res, next) => {
     try {
