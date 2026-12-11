@@ -18,6 +18,7 @@ import { camel, isWords } from './serializations/casing.js';
 import { findingsList, on } from './serializations/findings.js';
 import { SERIALIZATIONS } from './serializations/index.js';
 import { isLocal, isSettled } from './terms.js';
+import { isBeneath } from './vocabularyRules.js';
 
 /** The compiled shape of model.json, made on first use. */
 let validateShape = null;
@@ -216,9 +217,7 @@ export function checkModel(model) {
         });
         vocabulary.values.forEach((value) => {
             if (value.broader && !terms.has(value.broader)) add('error', on('vocabulary', id), `${model.label(value.term)}: broader ${value.broader} is not a value here`);
-            const above = new Set();
-            for (let up = value.broader; up && !above.has(up); up = vocabulary.values.find((one) => one.term === up)?.broader) above.add(up);
-            if (above.has(value.term)) add('error', on('vocabulary', id), `${model.label(value.term)} is broader than itself`);
+            if (value.broader && isBeneath(vocabulary.values, value.broader, value.term)) add('error', on('vocabulary', id), `${model.label(value.term)} is broader than itself`);
             settled(value.term, on('vocabulary', id));
         });
         settled(id, on('vocabulary', id));

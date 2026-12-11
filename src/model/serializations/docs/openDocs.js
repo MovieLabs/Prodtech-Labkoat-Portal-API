@@ -35,6 +35,7 @@
  */
 
 import { isLocal } from '../../terms.js';
+import { broaderOf } from '../../vocabularyRules.js';
 import { camel } from '../casing.js';
 
 const DATATYPE = {
@@ -271,13 +272,12 @@ export function openDocs(model) {
     const valuesTable = ((vocabularyId) => {
         const vocabulary = raw.vocabularies[vocabularyId];
         const listed = new Set(model.listedValues(vocabularyId));
-        const known = new Set(vocabulary.values.map((one) => one.term));
         // Top down, each term then those beneath it; a missing broader term puts a term at the top.
         // Terms in a loop (the model check reports it) and those beneath them follow last, unindented.
         const ordered = [];
         const seen = new Set();
         const walk = ((broader, depth) => vocabulary.values
-            .filter((one) => (broader ? one.broader === broader : !known.has(one.broader)) && !seen.has(one.term))
+            .filter((one) => (broader ? one.broader === broader : !broaderOf(vocabulary.values, one)) && !seen.has(one.term))
             .forEach((one) => {
                 seen.add(one.term);
                 ordered.push({ value: one, depth });
