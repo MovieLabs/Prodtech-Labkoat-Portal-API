@@ -297,6 +297,14 @@
         ],
         "additionalProperties": false,
         "properties": {
+          "listed": {
+            "enum": [
+              "every",
+              "narrowest",
+              "top"
+            ],
+            "description": "Which of its terms a value may be: every term (absent means this), only the terms with none narrower, or only the terms at the top. The others still show where the listed ones sit."
+          },
           "strictness": {
             "enum": [
               "suggested",

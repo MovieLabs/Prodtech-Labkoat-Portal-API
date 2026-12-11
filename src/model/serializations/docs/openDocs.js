@@ -24,6 +24,10 @@
  * - **A verb edge**, `features→<br>←featuresIn`, `[…]` after a verb that may reach more than one.
  * - **An intrinsic edge's back edge**, on the class it reaches: `for→`, noted as the inverse of the
  *   attribute. So one edge record is written in both places it is read.
+ * A Controlled Vocabulary's values table, `Values of Material Type (suggested)`, has a row for each
+ * of its terms, each indented beneath its broader term, and a Definition column where any term has a
+ * definition. A term the vocabulary does not list as a value is in italics, noted under the table.
+ *
  * - **An end narrowed** to a Controlled Vocabulary value is written `Asset[Script]`, or
  *   `Asset<Digital Moving Image>` where the vocabulary's docs block says so.
  *
@@ -255,6 +259,46 @@ export function openDocs(model) {
             : null;
     });
 
+    /**
+     * A Controlled Vocabulary's values table, for a document's `{{values=…}}`.
+     *
+     * @param {string} vocabularyId
+     * @returns {{caption: string, markdown: string}}
+     */
+    const valuesTable = ((vocabularyId) => {
+        const vocabulary = raw.vocabularies[vocabularyId];
+        const listed = new Set(model.listedValues(vocabularyId));
+        const known = new Set(vocabulary.values.map((one) => one.term));
+        // From the top down, each term followed by those beneath it. A broader term the vocabulary
+        // lacks puts a term at the top; terms in a loop, which the model check reports, follow last.
+        const ordered = [];
+        const seen = new Set();
+        const walk = ((broader, depth) => vocabulary.values
+            .filter((one) => (broader ? one.broader === broader : !known.has(one.broader)) && !seen.has(one.term))
+            .forEach((one) => {
+                seen.add(one.term);
+                ordered.push({ value: one, depth });
+                walk(one.term, depth + 1);
+            }));
+        walk(null, 0);
+        vocabulary.values.filter((one) => !seen.has(one.term)).forEach((one) => ordered.push({ value: one, depth: 0 }));
+        const defined = ordered.some(({ value }) => model.term(value.term)?.definition);
+        const lines = ordered.map(({ value, depth }) => {
+            const name = listed.has(value) ? model.label(value.term) : `*${model.label(value.term)}*`;
+            const cells = [`${'&emsp;'.repeat(depth)}${name}`];
+            if (defined) cells.push(sentence(model.term(value.term)?.definition));
+            return cells;
+        });
+        const grouping = ordered.length > listed.size;
+        return {
+            caption: `Values of ${model.label(vocabularyId)} (${vocabulary.strictness === 'closed' ? 'enumerated' : 'suggested'})`,
+            markdown: [
+                lines.length ? table(defined ? ['Value', 'Definition'] : ['Value'], lines) : 'No values.',
+                grouping && 'Terms in italics group the values beneath them and are not values themselves.',
+            ].filter(Boolean).join('\n\n'),
+        };
+    });
+
     /** A named datatype's own table: what it narrows, and how. */
     const datatypeMarkdown = ((datatypeId) => {
         const d = model.datatype(datatypeId);
@@ -269,6 +313,6 @@ export function openDocs(model) {
     });
 
     return {
-        datatypeMarkdown, attribute, type, description, rows, relationships, relationshipRows, classMarkdown, attributesTable, relationshipsTable, linked, verbWord,
+        datatypeMarkdown, attribute, type, description, rows, relationships, relationshipRows, classMarkdown, attributesTable, relationshipsTable, valuesTable, linked, verbWord,
     };
 }

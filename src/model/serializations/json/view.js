@@ -30,8 +30,8 @@ export function jsonNames(model) {
         datatypes: {},
         properties: Object.fromEntries(model.propertyIds().map((id) => [id, json.jsonKey(id)])),
         vocabularies: {},
-        values: Object.fromEntries(Object.entries(raw.vocabularies).map(([id, vocabulary]) => [id,
-            Object.fromEntries(vocabulary.values.map((value) => [value.term, json.valueName(id, value)]))])),
+        values: Object.fromEntries(Object.keys(raw.vocabularies).map((id) => [id,
+            Object.fromEntries(model.listedValues(id).map((value) => [value.term, json.valueName(id, value)]))])),
         // A direction is its verb's key under `edges`, or the keys leading to its property.
         ...edgeNames(model, ((one) => (one.end.verb ? json.verbKey(one.end.verb) : json.keysAlong(one.holder, one.end.path).join('.'))), json.verbKey),
     };
@@ -41,7 +41,7 @@ export function jsonNames(model) {
  * @param {object} model - From `openModel`
  * @param {'version'|'class'|'property'|'vocabulary'|'datatype'|'edge'|'verb'} kind
  * @param {string} key
- * @returns {{facts: Array<{label: string, value: string}>, derived: object, values?: Array<object>,
+ * @returns {{facts: Array<{label: string, value: string}>, derived: object,
  *   paths?: Array<{path: string[], text: string}>, snippet: {language: string, text: string}|null}} `paths`
  *   is each row path in a class's block as JSON writes it
  */
@@ -124,12 +124,11 @@ export function jsonView(model, kind, key) {
 
     if (kind === 'vocabulary') {
         const vocabulary = raw.vocabularies[key];
-        const names = vocabulary.values.map((value) => json.valueName(key, value));
+        const names = model.listedValues(key).map((value) => json.valueName(key, value));
         const keys = [...new Set(model.rowsUsing(key).map((row) => json.jsonKey(row.property)))];
         return {
             facts: [{ label: 'Used by', value: keys.join(', ') || 'no property' }],
             derived: {},
-            values: vocabulary.values.map((value) => ({ term: value.term, name: json.valueName(key, value), derived: { name: json.valueName(key, value, { derived: true }) } })),
             snippet: text(vocabulary.strictness === 'closed' ? { enum: names } : { 'x-controlledValues': names }),
         };
     }

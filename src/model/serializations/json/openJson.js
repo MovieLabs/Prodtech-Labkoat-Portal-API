@@ -16,7 +16,8 @@
  *   gives each class its model name in camelCase alone, `digitalImage`, or its name override. Only a
  *   class not abstract is a value, and a document always gives the Type.
  * - **Values.** A value is written as its model name in camelCase, or as written where the name is a
- *   single code rather than words (`ADR`, `he/him`), joined to its broader values with dots.
+ *   single code rather than words (`ADR`, `he/him`). A Version writing dotted values joins it to its
+ *   broader values with dots: `organic.hair`. Only the values its vocabulary lists are written.
  *
  * @module model/serializations/json/openJson
  */
@@ -101,16 +102,16 @@ export function openJson(model) {
 
     const valueSegment = ((value) => (isCode(model.label(value.term)) ? model.label(value.term) : camel(model.label(value.term))));
     /**
-     * A value as JSON writes it: its broader value's name, a dot, and its own segment. Asked for its
-     * derived name, a value's own override is left out, its broader values' kept.
+     * A value as JSON writes it: its own segment, or with dotted values its broader value's name, a
+     * dot, and its own segment. A name override a value already carries replaces what is made up to it.
      */
-    const valueName = ((vocabularyId, value, { derived = false } = {}) => {
+    const valueName = ((vocabularyId, value) => {
         // A broader chain that loops (which the model check reports) is named from where it loops.
-        const path = model.valuePath(vocabularyId, value);
+        const path = raw.version.json?.dottedValues ? model.valuePath(vocabularyId, value) : [value];
         let name = '';
         path.forEach((one) => {
             const made = name ? `${name}.${valueSegment(one)}` : valueSegment(one);
-            name = one.json?.name && !(derived && one === value) ? one.json.name : made;
+            name = one.json?.name ?? made;
         });
         return name;
     });
