@@ -40,7 +40,7 @@ export function docsNames(model) {
  * @param {object} model - From `openModel`
  * @param {'version'|'class'|'property'|'vocabulary'|'datatype'|'edge'|'verb'} kind
  * @param {string} key
- * @returns {{facts: Array<{label: string, value: string}>, derived: object, snippet: {language: string, text: string}|null}}
+ * @returns {{facts: Array<{label: string, value: string, copy?: boolean}>, derived: object, snippet: {language: string, text: string}|null}}
  */
 export function docsView(model, kind, key) {
     const docs = openDocs(model);
@@ -52,7 +52,7 @@ export function docsView(model, kind, key) {
         const made = docs.rows(key);
         return {
             facts: [
-                { label: 'In a document', value: `{{properties=${key}}}` },
+                { label: 'Document template', copy: true, value: `{{properties=${key}}}` },
                 { label: 'Rows', value: `${made.length} of its own` },
                 ...(c.is_a && raw.classes[c.is_a] ? [{ label: 'Inherits', value: model.ancestors(key).map((id) => model.label(id)).join(' ← ') }] : []),
             ],
@@ -91,7 +91,7 @@ export function docsView(model, kind, key) {
         const strictness = vocabulary.strictness === 'closed' ? 'enumerated: only these values are allowed' : 'suggested: other values may be used';
         return {
             facts: [
-                { label: 'In a document', value: `{{values=${key}}}` },
+                { label: 'Document template', copy: true, value: `{{values=${key}}}` },
                 { label: 'Values', value: `${model.listedValues(key).length} of ${vocabulary.values.length} terms, ${strictness}` },
             ],
             derived: {},
