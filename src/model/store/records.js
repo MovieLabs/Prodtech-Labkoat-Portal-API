@@ -299,8 +299,8 @@ export function diffRecords(from, to) {
 
 /**
  * Records with one term id replaced by another everywhere it appears, as a key or a value: for a
- * local term once the vocabulary holds it. The local term's own `term` record goes when the new id
- * is not itself local.
+ * local term once the vocabulary holds it, or a term the Version makes its own local term. The
+ * replaced term's own `term` record goes; a local term replacing it is held already.
  *
  * @param {Array<object>} records - Every record of one Version
  * @param {string} from - e.g. `local:assetGroup`
@@ -320,7 +320,7 @@ export function reidentify(records, from, to) {
     const removed = [];
     const changed = [];
     const after = records.flatMap((one) => {
-        if (one.kind === 'term' && one.key === from && !isLocal(to)) {
+        if (one.kind === 'term' && one.key === from) {
             removed.push(one);
             return [];
         }

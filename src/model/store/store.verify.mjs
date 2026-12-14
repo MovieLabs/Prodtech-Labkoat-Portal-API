@@ -309,6 +309,12 @@ ok('a vocabulary term the Version names wrongly is replaced by the one it means,
     rowsIn(afterSwap).some((row) => row.property === wrongId) && !JSON.stringify(afterSwap).includes(`"${madeId}"`) && afterSwap.terms[wrongId].label === 'The Right Name');
 await refused('a term the Version does not name is not replaced', store.reidentifyTerm(version, 'mlv:c-0009aa', wrongId, 'a'), ValidationError, /names no term/);
 await refused('nor replaced by a local term it does not hold', store.reidentifyTerm(version, wrongId, 'local:nothingHere', 'a'), ValidationError, /not a local term/);
+await store.saveRecord(version, 'term', 'local:theRightName', { label: 'The Right Name, Locally', definition: 'Said by this Version.' }, 'a');
+await store.reidentifyTerm(version, wrongId, 'local:theRightName', 'a');
+const afterLocal = (await store.modelJson(version)).raw;
+ok('a vocabulary term is replaced by a local term the Version holds, which keeps its own name',
+    rowsIn(afterLocal).some((row) => row.property === 'local:theRightName') && !JSON.stringify(afterLocal).includes(`"${wrongId}"`)
+    && afterLocal.terms['local:theRightName'].label === 'The Right Name, Locally');
 
 ok('a local edge is not taken for a term', !termIdsIn({ ...raw, edges: [{ ...raw.edges[0], id: 'local:eNew' }] }).has('local:eNew'));
 

@@ -15,7 +15,8 @@
  *   joined by `or`.
  * - **Notes:** only what a reader must be told: Deprecated, Required (an attribute is otherwise
  *   optional, so that goes unsaid), the Controlled Vocabulary its values come from and whether that
- *   list is enumerated or suggested, then the row's own note.
+ *   list is enumerated or suggested, then the row's own note, or the property's definition where the
+ *   row has none.
  * - **The back edge of an intrinsic edge** follows its attribute: `Production Scene →<br>←for`.
  *
  * A class's relationships table, `Relationships for Narrative Scene`, has the columns Domain,
@@ -150,14 +151,14 @@ export function openDocs(model) {
         return said.join(' ');
     });
 
-    /** The notes cell. */
+    /** The notes cell: what the row says, its note, or the property's definition where it has no note. */
     const description = ((row) => {
         const vocabulary = row.vocabulary && raw.vocabularies[row.vocabulary];
         return [
             model.prop(row.property)?.deprecated && 'Deprecated.',
             requirement(row),
             vocabulary && `Values from ${linked(row.vocabulary)}, ${vocabulary.strictness === 'closed' ? 'enumerated' : 'suggested'}.`,
-            row.note,
+            row.note || raw.terms[row.property]?.definition,
         ].filter(Boolean).join(' ');
     });
 

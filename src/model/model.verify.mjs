@@ -233,8 +233,12 @@ ok('docs: a relationship to an Entity ends in an arrow, the Entity linked in its
 const entityDocs = docsOf('class', 'mlv:c-000552');
 ok('docs: an attribute is linked to its term, in italics where it is the concept it holds, a list is marked, and a required one says so',
     tableRow(entityDocs, '[*Identifier*](mlv:c-000020) […]').includes('Required.'));
-ok('docs: a value property names its datatype, and an optional one says nothing of it', tableRow(entityDocs, 'Label') === '| Label | String |  |');
-ok('docs: the Notes leave the definition to the term', !entityDocs.includes(model.term('mlv:c-000553')?.definition ?? 'no definition'));
+ok('docs: a value property names its datatype, and an optional one says nothing of it', tableRow(entityDocs, 'Label').startsWith('| Label | String |')
+&& !/Required|Optional/.test(tableRow(entityDocs, 'Label')));
+{
+    const defined = model.cls('mlv:c-000552').properties.find((row) => !row.note && model.term(row.property)?.definition);
+    ok('docs: a row with no note takes its property\'s definition as its Notes', Boolean(defined) && entityDocs.includes(model.term(defined.property).definition));
+}
 ok('docs: a class with Subclasses lists them', docsOf('class', 'mlv:c-000035').includes('Subclasses: '));
 const valued = model.everyRow().find((row) => row.vocabulary)?.property;
 ok('docs: a property from a Controlled Vocabulary says which, and how strict it is', valued && /Values from .*, (enumerated|suggested)\./.test(docsOf('property', valued)));
