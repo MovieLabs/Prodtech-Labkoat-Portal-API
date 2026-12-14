@@ -79,7 +79,8 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   `reverseOf`), never read `reverse` yourself.
 - **An Entity's own row to an Entity is an edge, so an edge always records it** (`intrinsicLinks`,
   `linkEdges`, `unrecordedLinks`): one whose direction from that class is the row alone. Saving a
-  class makes the edge for a row it gains, with no inverse yet, and deletes the edges of a row it
+  class makes the edge for a row it gains, taking the verb the row's other edges have as their
+  inverse (none where they have none), and deletes the edges of a row it
   loses, unless the edge's other direction is a row too; the save's answer lists both under `also`.
   Deleting such an edge on its own is refused, and the check reports a row no edge records.
 - **An edge reaches the Subclasses of its ends**, less `except` and the classes beneath them, and an

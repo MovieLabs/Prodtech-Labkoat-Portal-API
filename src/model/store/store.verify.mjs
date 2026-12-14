@@ -231,8 +231,13 @@ ok('an edit in the fork is the one change between the Versions', changes.length 
     ok('a row an Entity gains to an Entity brings the edge recording it, with no inverse yet', Boolean(edge?.record)
     && edge.entry.domain === structureId && edge.entry.range === assetId && edge.entry.forward.path.join() === propertyId && !edge.entry.reverse);
     await refused('the edge recording a row is not deleted on its own', store.deleteRecord('v3.1', 'edge', edge.key, edge.record.modified), ValidationError, /remove the row/);
-    const lost = await store.saveRecord('v3.1', 'class', structureId, structure.body, 'a', gained.record.modified);
-    ok('removing the row removes the edge recording it', lost.also?.some((one) => one.key === edge.key && one.entry === null)
+    await store.saveRecord('v3.1', 'edge', edge.key, { ...edge.record.body, reverse: { verb: 'local:for' } }, 'a', edge.record.modified);
+    const wider = rows.map((row) => (row.property === propertyId ? { ...row, types: [...row.types, `class:${structureId}`] } : row));
+    const widened = await store.saveRecord('v3.1', 'class', structureId, { ...structure.body, properties: wider }, 'a', gained.record.modified);
+    const second = widened.also?.find((one) => one.kind === 'edge' && one.record);
+    ok('an Entity a row gains takes the inverse the row\'s other edges have', second?.entry.range === structureId && second.entry.reverse?.verb === 'local:for');
+    const lost = await store.saveRecord('v3.1', 'class', structureId, structure.body, 'a', widened.record.modified);
+    ok('removing the row removes the edges recording it', [edge.key, second.key].every((key) => lost.also?.some((one) => one.key === key && one.entry === null))
     && !(await store.getRecord('v3.1', 'edge', edge.key)));
 }
 

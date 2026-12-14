@@ -133,9 +133,16 @@ export function modelStore({
         const has = new Set(now.intrinsicLinks(next.key).map(linkKey));
         const unrecorded = new Set(now.unrecordedLinks().filter((link) => link.holder === next.key).map(linkKey));
         let last = Math.max(0, ...before.filter((one) => one.kind === 'edge').map((one) => Number(EDGE_KEY.exec(one.key)?.[1] ?? 0)));
+        /** The verb the row's edges already take for their other side, which a new edge for the row takes too. */
+        const inverseOf = ((link) => now.intrinsicLinks(next.key).filter((one) => one.property === link.property).flatMap(now.linkEdges)
+            .map((edge) => (edge.domain === link.holder && edge.forward?.path?.[0] === link.property ? edge.reverse : edge.forward))
+            .find((end) => end?.verb));
         const added = now.intrinsicLinks(next.key).filter((link) => !had.has(linkKey(link)) && unrecorded.has(linkKey(link))).map((link) => {
             last += 1;
-            return stamp(record(next.version, 'edge', `local:e${last}`, { domain: link.holder, range: link.target, forward: { path: [link.property] } }), actor);
+            const inverse = inverseOf(link);
+            return stamp(record(next.version, 'edge', `local:e${last}`, {
+                domain: link.holder, range: link.target, forward: { path: [link.property] }, ...(inverse ? { reverse: inverse } : {}),
+            }), actor);
         });
         const goneKeys = new Set(was.intrinsicLinks(next.key).filter((link) => !has.has(linkKey(link))).flatMap(now.linkEdges)
             .filter((edge) => !(edge.forward.path && now.reverseOf(edge)?.path)).map((edge) => edge.id));
