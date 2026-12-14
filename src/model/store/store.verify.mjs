@@ -157,6 +157,11 @@ ok('a serialization names every record of a Version, and shows one as it writes 
     && audioInRdf.snippet.text.startsWith('omc:DigitalAudio') && audioInRdf.derived.name === 'DigitalAudio');
 await refused('a serialization that does not exist is refused', store.serialization(version, 'linkml', 'class', 'mlv:c-000043'), ValidationError, /not a serialization/);
 await refused('a record the Version does not hold is refused', store.serialization(version, 'json', 'class', 'mlv:c-0000ZZ'), ValidationError, /No class/);
+{
+    const rowOnly = Object.values(raw.classes).flatMap((c) => c.properties).map((row) => row.property).find((id) => !raw.properties[id]);
+    ok('a property a row uses is shown, though it has no record of its own', Boolean(rowOnly)
+    && (await store.serialization(version, 'rdf', 'property', rowOnly)).facts[0].value.startsWith('omc:'));
+}
 const stampedSnapshot = await store.snapshot(version);
 ok('the store\'s snapshot holds the records loaded, now stamped', !diffRecords(records, fromSnapshot(stampedSnapshot)).length
 && fromSnapshot(stampedSnapshot).every((one) => one.modifiedBy === 'tester'));

@@ -495,7 +495,9 @@ export function modelStore({
             const { raw } = await this.modelJson(version);
             const model = openModel(raw);
             if (!kind) return serialization.names(model);
-            const exists = kind === 'edge' ? raw.edges.some((one) => one.id === key) : raw[SECTION[kind]]?.[key];
+            // A property a row uses is the Version's whether or not it has a record of its own.
+            const exists = (kind === 'edge' && raw.edges.some((one) => one.id === key))
+                || (kind === 'property' && model.holders(key).length > 0) || raw[SECTION[kind]]?.[key];
             if (kind !== 'version' && !exists) throw new ValidationError([`No ${kind} ${key} in Version ${version}`]);
             return serialization.view(model, kind, key);
         },
