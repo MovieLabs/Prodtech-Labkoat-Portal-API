@@ -129,8 +129,10 @@ the Version's records.
   Its forks keep the copies, so a patch builds as its release did; deleting a copy makes the fork read
   that term from the vocabulary again, and a copy is never saved with new wording. Every other term
   comes from the vocabulary when model.json is assembled, so a vocabulary edit reaches every Version
-  that is not frozen. `POST /versions/:version/reidentify` swaps a local term for a vocabulary term,
-  in every record.
+  that is not frozen. `POST /versions/:version/reidentify` puts one term in another's place in
+  every record: a vocabulary term, a local term the Version holds, or a new local term given with
+  `term`, made in the same write. It is refused where both terms are records of one kind, or a class
+  has a row for each, its inherited rows counted.
 - **A Version imports Controlled Vocabularies from the view it names** (`vocabularyView`,
   `store/viewVocabularies.js`): each scheme the view places is one, assembled into model.json with
   `imported: true` and its values read from the vocabulary; its record, if any, holds only settings, and

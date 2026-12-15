@@ -430,26 +430,37 @@ export function modelStore({
 
         /**
          * Replace a term with another in every record of a Version: a local term with the vocabulary
-         * term it becomes, or a term the Version names wrongly with the one it means. A local term's
-         * own record goes once a vocabulary term takes its place.
+         * term it becomes, a term the Version names wrongly with the one it means, or any term with a
+         * new local term, given `term`. The replaced term's own record goes, if it has one. Refused where
+         * the Version holds a record under both terms, or a class has a row for each, its inherited
+         * rows counted.
          *
          * @param {string} version
          * @param {string} from - A term the Version names
-         * @param {string} to - A vocabulary term, or a local term of the Version
+         * @param {string} to - A vocabulary term, or a local term of the Version, or with `term` a new one
          * @param {string} actor
+         * @param {{label: string, definition?: string}} [term] - The new local term `to` names
          * @returns {Promise<{changed: number, introduced: Array<object>, resolved: Array<object>}>}
          */
-        async reidentifyTerm(version, from, to, actor) {
+        async reidentifyTerm(version, from, to, actor, term) {
             if (from === to) throw new ValidationError([`${from} is already the term`]);
             const before = await needRecords(version);
             if (!termIdsIn(fromRecords(before, new Map()).raw).has(from)) throw new ValidationError([`Version ${version} names no term ${from}`]);
-            if (isLocal(to) && !before.some((one) => one.kind === 'term' && one.key === to)) throw new ValidationError([`${to} is not a local term of Version ${version}`]);
+            const holds = before.some((one) => one.kind === 'term' && one.key === to);
+            if (term && (!isLocal(to) || holds)) throw new ValidationError([`${to} is not a new local term`]);
+            if (!term && isLocal(to) && !holds) throw new ValidationError([`${to} is not a local term of Version ${version}`]);
             if (versionOf(before).body.frozen) throw new ValidationError([`Version ${version} is frozen`]);
             if (!isLocal(to) && !(await vocabTerms([to])).has(to)) throw new ValidationError([`${to} is not in the vocabulary`]);
-            const after = reidentify(before, from, to);
+            const [{ raw }] = await assembled(before);
+            const model = openModel(raw);
+            const named = ((id) => `${model.label(id)} (${id})`);
+            const doubled = Object.keys(raw.classes).filter((id) => [from, to].every((one) => model.allRows(id).some((row) => row.property === one)));
+            if (doubled.length) throw new ValidationError(doubled.map((id) => `${model.label(id)} has a row for ${named(from)} and for ${named(to)}: remove one first`));
+            const made = term ? [stamp(record(version, 'term', to, { label: term.label, definition: term.definition ?? '' }), actor)] : [];
+            const after = reidentify([...before, ...made], from, to);
             const taken = after.changed.filter(({ was, now }) => was._id !== now._id && before.some((one) => one._id === now._id));
-            if (taken.length) throw new ValidationError(taken.map(({ now }) => `${describe(now.kind, now.key)} exists already`));
-            const changed = after.changed.map(({ was, now }) => ({ was, now: stamp(now, actor) }));
+            if (taken.length) throw new ValidationError(taken.map(({ now }) => `${named(from)} and ${named(to)} are both a ${now.kind} of this Version: delete one first`));
+            const changed = [...made.map((now) => ({ was: null, now })), ...after.changed.map(({ was, now }) => ({ was, now: stamp(now, actor) }))];
             const verdict = await judge(before, after.records);
             // Each record is changed only as it was read; one changed since is refused as stale.
             const removeAsRead = (async (one) => {
@@ -457,7 +468,9 @@ export function modelStore({
                 if (!gone.deletedCount) await refuseStale(one._id, describe(one.kind, one.key));
             });
             for (const { was, now } of changed) {
-                if (was._id === now._id) {
+                if (!was) {
+                    await records().insertOne(now);
+                } else if (was._id === now._id) {
                     const written = await records().replaceOne({ _id: was._id, modified: was.modified }, now);
                     if (!written.matchedCount) await refuseStale(was._id, describe(was.kind, was.key));
                 } else {
