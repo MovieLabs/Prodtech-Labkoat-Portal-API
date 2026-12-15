@@ -9,8 +9,6 @@
  */
 
 import { classType, openModel } from '../openModel.js';
-import { toModelEdges } from '../seed/edgeRecords.js';
-import { fillFromSeed } from '../seed/fill.js';
 import { camel } from '../serializations/casing.js';
 import { openJson } from '../serializations/json/openJson.js';
 import { localId } from '../terms.js';
@@ -174,63 +172,6 @@ export function verbsCamelCase(records, restamp) {
     return { records: after, changed };
 }
 
-/** A row as a class holds it, without the property it is of: what two copies of one row share. */
-const rowFacts = ((row) => {
-    const { property: _property, ...facts } = row;
-    return canonical(facts);
-});
-
-/**
- * Put each key a fresh seed has on a Type root, written in its properties object, on the Version's root
- * once, taking it off the first-level Subclasses an earlier seed copied it onto. A key moves only
- * where it still sits, the same, on every first-level Subclass and not on the root; any other is left
- * as it is and listed, since someone has placed or changed it.
- *
- * @param {Array<object>} records
- * @param {object} seeded - A model.json the seed made, whose roots list the keys in `json.inPropertiesObject`
- * @param {function(object): object} restamp
- * @returns {Migrated}
- */
-export function bagsToRoot(records, seeded, restamp) {
-    const bodies = new Map(records.filter((one) => one.kind === 'class').map((one) => [one.key, one.body]));
-    const fields = new Map();
-    const note = ((key, field) => fields.set(key, new Set([...(fields.get(key) ?? []), field])));
-    const unmatched = [];
-    Object.entries(seeded.classes).filter(([, c]) => c.json?.inPropertiesObject?.length).forEach(([rootId, c]) => {
-        if (!bodies.has(rootId)) {
-            unmatched.push(`${rootId} is not a class of this Version`);
-            return;
-        }
-        const firstLevel = [...bodies].filter(([, body]) => body.is_a === rootId).map(([key]) => key);
-        c.json.inPropertiesObject.forEach((propertyId) => {
-            const root = bodies.get(rootId);
-            const copies = firstLevel.map((id) => bodies.get(id).properties.find((row) => row.property === propertyId));
-            if (root.properties.some((row) => row.property === propertyId)) {
-                unmatched.push(`${propertyId} is on ${rootId} already`);
-                return;
-            }
-            if (!copies.length || copies.some((row) => !row || rowFacts(row) !== rowFacts(copies[0]))) {
-                unmatched.push(`${propertyId} is not the same on every first-level Subclass of ${rootId}`);
-                return;
-            }
-            firstLevel.forEach((id) => {
-                const body = bodies.get(id);
-                bodies.set(id, { ...body, properties: body.properties.filter((row) => row.property !== propertyId) });
-                note(id, 'properties');
-            });
-            bodies.set(rootId, {
-                ...root,
-                properties: [...root.properties, { ...copies[0] }],
-                json: { ...(root.json ?? {}), inPropertiesObject: [...(root.json?.inPropertiesObject ?? []), propertyId] },
-            });
-            note(rootId, 'properties');
-            note(rootId, 'json.inPropertiesObject');
-        });
-    });
-    const after = records.map((one) => (one.kind === 'class' && fields.has(one.key) ? restamp({ ...one, body: bodies.get(one.key) }) : one));
-    return { records: after, changed: [...fields].map(([key, set]) => ({ kind: 'class', key, fields: [...set] })), unmatched };
-}
-
 /**
  * Make each entity map held as a Property class into a row over Entities, now JSON writes a row as
  * an entity map when its property's block says so. A map class is a Property class whose every row
@@ -337,53 +278,16 @@ function entityMapRows(records, restamp) {
 }
 
 /**
- * Make the Version's edges over into the format in which edges are its own records (`edgeRecords.js`):
- * each direction a path or a verb, the verbs its records, each verb's term a local term. Every RDF
- * name an edge had is kept as an override, since the class names it was made from are not in the
- * records. What the change means for an edge is listed in `unmatched`.
+ * Each migration, by name, and how it runs.
  *
- * @param {Array<object>} records
- * @param {function(object): object} restamp
- * @returns {Migrated}
- */
-export function edgesToModel(records, restamp) {
-    const old = records.filter((one) => one.kind === 'edge');
-    if (old.some((one) => !('status' in one.body))) throw new Error('These edges are in the current format already');
-    const version = records.find((one) => one.kind === 'version').key;
-    const made = toModelEdges(old.map((one) => ({ id: one.key, ...one.body })), {
-        terms: new Set(records.filter((one) => one.kind === 'term').map((one) => one.key)),
-    });
-    const byId = new Map(made.edges.map(({ id, ...body }) => [id, body]));
-    const after = [
-        ...records.map((one) => (one.kind === 'edge' ? restamp({ ...one, body: byId.get(one.key) }) : one)),
-        ...Object.entries(made.verbs).map(([key, body]) => restamp(record(version, 'verb', key, body))),
-        ...Object.entries(made.terms).map(([key, body]) => restamp(record(version, 'term', key, body))),
-    ];
-    return {
-        records: after,
-        changed: [
-            ...old.map((one) => ({ kind: 'edge', key: one.key, fields: ['forward', 'reverse', 'status'] })),
-            ...Object.keys(made.verbs).map((key) => ({ kind: 'verb', key, fields: ['new'] })),
-            ...Object.keys(made.terms).map((key) => ({ kind: 'term', key, fields: ['new'] })),
-        ],
-        unmatched: made.notes,
-    };
-}
-
-/**
- * Each migration, by name: whether it needs a seeded model.json, and how it runs.
- *
- * @type {Object<string, {seed: boolean, run: function(Array<object>, {seeded?: object, restamp: function(object): object}): Migrated}>}
+ * @type {Object<string, {run: function(Array<object>, {restamp: function(object): object}): Migrated}>}
  */
 export const MIGRATIONS = {
-    'fill-from-seed': { seed: true, run: ((records, { seeded, restamp }) => fillFromSeed(records, seeded, restamp)) },
-    'drop-mixins': { seed: false, run: ((records, { restamp }) => dropMixins(records, restamp)) },
-    'bags-to-root': { seed: true, run: ((records, { seeded, restamp }) => bagsToRoot(records, seeded, restamp)) },
-    'draft-to-local': { seed: false, run: ((records, { restamp }) => draftToLocal(records, restamp)) },
-    'edges-to-model': { seed: false, run: ((records, { restamp }) => edgesToModel(records, restamp)) },
-    'verbs-camel-case': { seed: false, run: ((records, { restamp }) => verbsCamelCase(records, restamp)) },
-    'drop-closed': { seed: false, run: ((records, { restamp }) => dropClosed(records, restamp)) },
-    'rows-hold-types': { seed: false, run: ((records, { restamp }) => rowsHoldTypes(records, restamp)) },
-    'type-always-required': { seed: false, run: ((records, { restamp }) => typeAlwaysRequired(records, restamp)) },
-    'entity-map-rows': { seed: false, run: ((records, { restamp }) => entityMapRows(records, restamp)) },
+    'drop-mixins': { run: ((records, { restamp }) => dropMixins(records, restamp)) },
+    'draft-to-local': { run: ((records, { restamp }) => draftToLocal(records, restamp)) },
+    'verbs-camel-case': { run: ((records, { restamp }) => verbsCamelCase(records, restamp)) },
+    'drop-closed': { run: ((records, { restamp }) => dropClosed(records, restamp)) },
+    'rows-hold-types': { run: ((records, { restamp }) => rowsHoldTypes(records, restamp)) },
+    'type-always-required': { run: ((records, { restamp }) => typeAlwaysRequired(records, restamp)) },
+    'entity-map-rows': { run: ((records, { restamp }) => entityMapRows(records, restamp)) },
 };

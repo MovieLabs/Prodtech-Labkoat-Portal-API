@@ -6,7 +6,7 @@ Labkoat-API's `CLAUDE.md` holds the commands, routes and migrations; this file h
 
 `src/model/` is the OMC meta-model: `openModel.js` wraps a model.json, `check.js` is the model
 check, `serializations/` write it as JSON Schema, as RDF and SHACL, and as the model documents'
-attributes tables, and `seed/` makes the v3.0 Version from the published schema. The `*.verify.mjs` beside each check them.
+attributes tables. The `*.verify.mjs` beside each check them.
 
 - **Ask `openModel`, never walk model.json yourself.** It answers the hierarchy (`ancestors`,
   `descendants`, `subclasses`), rows (`allRows`, `ownRows`, `holders`, `domains`), and which
@@ -27,7 +27,7 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 - **Names come from the model name**, the term's preferred label in words. Each serialization's
   names module (`serializations/json/openJson.js`, `serializations/rdf/openRdf.js`) is the only place
   its names are made. Never name anything for JSON or RDF elsewhere, and never read the vocabulary's
-  `omcToken` for a name. Only the seed reads it, to match v3.0's keys to terms.
+  `omcToken` for a name.
 - **What only one serialization needs goes in that serialization's block** on the record (`json`,
   `rdf`): a name override, a class's Type field, the Version's schemaVersion and layout. Model code
   never reads a block, and a serialization reads only its own. Each block's shape lives with its
@@ -52,12 +52,9 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 - **A new serialization** is a folder under `serializations/` with its blocks, names, check, view
   and generators, listed in `serializations/index.js`. The model's part of the format does not
   change, and the editor gains its tab with no Portal change.
-- **A correction to v3.0 is a decision, recorded in `seed/corrections.js`** with its reason, and
-  applied to the read schema before the seed assembles. Never special-case a v3.0 bug in
-  `assemble.js`; the parity report counts what each correction explains.
 - **What a class is follows from where it sits, never from a field**: an Entity at or beneath the
-  root Entity the Version names (`version.entity`), and otherwise a Property class (`propertyClass`). v3.0's Entity
-  Properties (its `allOf` base, which the seed's reader calls `base`) are the root Entity's own rows.
+  root Entity the Version names (`version.entity`), and otherwise a Property class (`propertyClass`).
+  What every Entity has is the root Entity's own rows.
 - **The model has no Mixins.** Adding LinkML's `mixins` means a format change, code in every
   serialization, and a migration.
 - **A row says `required`, and a list says `cardinality: {minItems, maxItems}`**; with none it holds
@@ -71,8 +68,7 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   holds, and the property's `json.entityMap` says JSON writes it so. A row over every Entity a
   document holds takes the Version's entity map (`layout.entityMap`); a narrower one gets its own
   object. The edge table writes each entityType as its own row (`includes.Asset`). Never hold an
-  entity map as a Property class: the seed still reads v3.0's that way, and `entity-map-rows`
-  makes it over.
+  entity map as a Property class: `entity-map-rows` makes one over.
 - **A Specialization is documentation, never a restriction**: a class's `specializations` list a
   narrower range (`range`, optionally `narrow`ed as an edge end is, with a `note`) for a row it has,
   own or inherited, which is not restated. Only the documents write them (`openDocs`: the row once
@@ -105,8 +101,6 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 - **A verb is a record keyed by its term**, naming the verb for the other direction (`pair`, itself
   for a symmetric verb). JSON keys it in camelCase (`featuresIn`), RDF names it so as the
   super-property, and names a verb direction `{verb}{Range}`; each block may override.
-  `seed/edgeRecords.js` makes the earlier format's edges over, for the seed and the
-  `edges-to-model` migration.
 - **omc-util's edge table is built from `build/edgeRows.js`** (`omc-model-edges`): each direction
   written as the rows OMC-JSON stores it in, one path on one entityType, with its predicate (the
   verb's key, or the property's), what it admits, its cap and its reverse's path from the model, and
@@ -153,7 +147,7 @@ the Version's records.
   a save giving it values is refused. Freezing a Version copies the values into its records and drops
   the view. A clash with a vocabulary of its own, a settings-only record the view no longer holds, and a
   view that cannot be read come back from `store.check` as model errors.
-- **An edge is keyed by its id**: the Edge Editor record's it was seeded from (`mlv:e-…`), or a
+- **An edge is keyed by its id**: an `mlv:e-…` id it already has, or a
   `local:e…` id the service gives it when it is created (`POST /versions/:v/edges`, one past the
   highest `local:e` number). A client never picks one.
 - **A Version may list `dictionaries`**, the keys of the vocabulary's Dictionaries a client looks for
@@ -178,15 +172,10 @@ the Version's records.
 - **Snapshots** are one file per kind, one record per line in id order (`records.js`), kept in the
   model repo (OMC-Development) under `snapshot/meta-model/<version>/`, which is where a Version's
   record of truth is committed. `tools/model/version-snapshot.mjs` makes them from a model.json or
-  from the store (`from-db`), and loads them into the store: a dry run unless `--write`. The seed (`tools/model/seed-parity.mjs`) reads the vocabulary from the files
-  `tools/model/dump-vocab.mjs` writes, and each Entity's group, colour and merge key from omc-util
-  (`seed/presentation.js`), comparing the generalConfig facts it generates with omc-util's.
+  from the store (`from-db`), and loads them into the store: a dry run unless `--write`.
 - **A change to the format reaches an existing Version by a migration** (`store/migrations.js`), run
-  on snapshot files or the store by `tools/model/version-migrate.mjs` (a dry run unless `--write`):
-  `fill-from-seed` adds what a fresh seed gives to records that do not hold it, `drop-mixins` takes
-  the Mixin fields off, `bags-to-root` moves each unplaced v3.0 key from the first-level Subclasses
-  onto its root once. A migration refuses or leaves what it cannot change without losing something.
-  Reloading a Version from a fresh seed would replace everything else in it as well.
+  on snapshot files or the store by `tools/model/version-migrate.mjs` (a dry run unless `--write`),
+  which lists them. A migration refuses or leaves what it cannot change without losing something.
 - **Freezing is final** (ADR-0006): a frozen Version refuses every write, its own record included, and
   is corrected by a **Patch**, a fork of it, which keeps the frozen copies of its terms. `termDrift`
   lists the terms the vocabulary now words otherwise, held and new; `takeTerms` takes the chosen ones

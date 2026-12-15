@@ -4,7 +4,7 @@ inference, and prints one JSON object: per document, its results by severity.
 
     python tools/model/validate_rdf.py <folder>
 
-The folder holds omc-ontology.ttl, omc-shapes.ttl and instances/*.ttl, as seed-parity.mjs writes
+The folder holds omc-ontology.ttl, omc-shapes.ttl and instances/*.ttl, as rdf-parity.mjs writes
 them. Needs rdflib and pyshacl (python -m pip install pyshacl). Reads only that folder.
 """
 import json

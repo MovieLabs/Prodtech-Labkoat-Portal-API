@@ -10,7 +10,7 @@ Guidance for Claude Code (claude.ai/code) working in this repository.
 | Before you… | Read |
 |---|---|
 | touch the vocabulary: terms, views, facets, writes, arrangements, Dictionaries, ids, exports, drift | `docs/vocabulary.md` |
-| touch the meta-model: Versions, records, model.json, serializations, the seed | `docs/model.md` |
+| touch the meta-model: Versions, records, model.json, serializations | `docs/model.md` |
 | change how the vocabulary, the edges or a store is shaped | `docs/adr/` (cited as ADR-000N), `GLOSSARY.md` |
 | name or define a Vocabulary or Meta-model word, here or in the Portal | `GLOSSARY.md`, the one glossary for both |
 

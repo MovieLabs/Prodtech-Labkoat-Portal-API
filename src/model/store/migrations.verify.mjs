@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-    MIGRATIONS, bagsToRoot, draftToLocal, dropClosed, dropMixins, edgesToModel, rowsHoldTypes, typeAlwaysRequired, verbsCamelCase,
+    MIGRATIONS, draftToLocal, dropClosed, dropMixins, rowsHoldTypes, typeAlwaysRequired, verbsCamelCase,
 } from './migrations.js';
 import { record } from './records.js';
 
@@ -16,30 +16,6 @@ const keep = ((one) => one);
 const at = ((kind, key, body) => record('v', kind, key, body));
 const row = ((property, more = {}) => ({ property, required: false, ...more }));
 const bodyOf = ((done, kind, key) => done.records.find((one) => one.kind === kind && one.key === key)?.body);
-
-const verbEnd = ((verb, rdfName) => ({
-    placement: 'edges', verb, rdfName, json: true, rdf: true,
-}));
-const OLD_EDGES = [at('version', 'x', {}), at('edge', 'mlv:e-000005', {
-    domain: 'mlv:c-000035', range: 'mlv:c-000034', forward: verbEnd('for', 'forAsset'), reverse: { placement: 'property', path: ['mlv:c-000035'], json: true, rdf: false }, status: 'draft',
-})];
-const edges = edgesToModel(OLD_EDGES, keep);
-
-test('an edge is turned so its intrinsic direction is forward, its verb a local term and a verb record, its status gone', () => {
-    assert.deepStrictEqual(edges.records.slice(1).map(({ kind, key, body }) => [kind, key, body]), [
-        ['edge', 'mlv:e-000005', {
-            domain: 'mlv:c-000034',
-            range: 'mlv:c-000035',
-            forward: { path: ['mlv:c-000035'] },
-            reverse: { verb: 'local:for', cardinality: { minItems: 0, maxItems: null } },
-            rdf: { reverse: { name: 'forAsset' } },
-        }],
-        ['verb', 'local:for', {}],
-        ['term', 'local:for', { label: 'for', definition: '' }],
-    ]);
-});
-
-test('a direction once left out of RDF is reported, now in both', () => assert.match(edges.unmatched.join('\n'), /left out of RDF, and is now in both/));
 
 const VERB_TERMS = [
     at('verb', 'local:featuresIn', {}), at('term', 'local:featuresIn', { label: 'Features In', definition: '' }), at('term', 'local:other', { label: 'Some Thing', definition: '' })];
@@ -110,24 +86,6 @@ test('a property record keeps what is said of the term, and one left saying noth
     assert.deepStrictEqual([bodyOf(held, 'property', 'p'), bodyOf(held, 'property', 'q')], [{ inSubset: ['S'] }, undefined]);
 });
 
-const BAGS = [
-    at('class', 'root', { is_a: null, properties: [], json: { typeField: {} } }),
-    at('class', 'one', { is_a: 'root', properties: [row('p'), row('q'), row('r')] }),
-    at('class', 'two', { is_a: 'root', properties: [row('p'), row('q', { required: true })] }),
-];
-const SEEDED = { classes: { root: { json: { inPropertiesObject: ['p', 'q', 'r'] } } } };
-const bagged = bagsToRoot(BAGS, SEEDED, restamp);
-const rowsOf = ((key) => bodyOf(bagged, 'class', key).properties.map((one) => one.property));
-
-test('a key the same on every first-level Subclass goes onto the root once, written in its properties object', () => {
-    assert.deepStrictEqual([rowsOf('root'), bodyOf(bagged, 'class', 'root').json.inPropertiesObject, rowsOf('one'), rowsOf('two')], [['p'], ['p'], ['q', 'r'], ['q']]);
-});
-
-test('a key that differs, or is missing from one, is left and listed', () => {
-    assert.equal(bagged.unmatched.length, 2);
-    bagged.unmatched.forEach((one) => assert.match(one, /not the same on every first-level Subclass/));
-});
-
 const DRAFTS = [
     at('term', 'draft:frameRate', { label: 'Frame Rate', definition: '', status: 'draft' }),
     at('class', 'draft:frameRate', { is_a: null, properties: [row('draft:playbackFPS')], json: { inPropertiesObject: ['draft:playbackFPS'] } }),
@@ -193,7 +151,6 @@ const mixedMap = (() => MAP_CLASSES.map((one) => {
 const REFUSED = [
     ['a Version with a Mixin, not stripped of it', () => dropMixins([at('class', 'local:assetVersion', { mixin: true, mixins: [], properties: [] })], keep), /local:assetVersion/],
     ['a row whose property has no record, naming it', () => rowsHoldTypes([at('class', 'a', { properties: [row('r')] })], keep), /a\.r/],
-    ['edges in the current format already', () => edgesToModel(edges.records, keep), /in the current format already/],
     ['a row holding an entity map beside another type, naming it', () => MIGRATIONS['entity-map-rows'].run(mixedMap(), { restamp: keep }), /kit\.local:parts/],
 ];
 for (const [name, run, why] of REFUSED) test(`a migration refuses ${name}`, () => assert.throws(run, why));
@@ -201,7 +158,7 @@ for (const [name, run, why] of REFUSED) test(`a migration refuses ${name}`, () =
 /** [migration, records it changes] */
 const AGAIN = [
     ['drop-mixins', MIXINS], ['drop-closed', CLOSED], ['type-always-required', TYPE_FIELDS], ['rows-hold-types', PROPERTY_TYPES],
-    ['bags-to-root', BAGS], ['draft-to-local', DRAFTS], ['verbs-camel-case', VERB_TERMS], ['entity-map-rows', MAP_CLASSES],
+    ['draft-to-local', DRAFTS], ['verbs-camel-case', VERB_TERMS], ['entity-map-rows', MAP_CLASSES],
 ];
-const runOf = ((name, records) => MIGRATIONS[name].run(records, { seeded: SEEDED, restamp }));
+const runOf = ((name, records) => MIGRATIONS[name].run(records, { restamp }));
 for (const [name, records] of AGAIN) test(`${name}, run again, changes nothing`, () => assert.deepStrictEqual(runOf(name, runOf(name, records).records).changed, []));

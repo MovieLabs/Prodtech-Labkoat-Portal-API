@@ -14,7 +14,6 @@ import { slice, sliceVocabulary, vocabTermsOf } from '../fixtures/slice.mjs';
 import { openModel } from '../openModel.js';
 import { SERIALIZATIONS } from '../serializations/index.js';
 import { genJsonSchema } from '../serializations/json/index.js';
-import { parity } from '../serializations/json/parity.js';
 import { isLocal, vocabTermOf } from '../terms.js';
 
 import {
@@ -293,19 +292,19 @@ test('a Patch keeps its release\'s copies, lists the terms the vocabulary now wo
 // ---- a term given another id ----
 
 /** Make `id` a vocabulary term named `label`. */
-const addTerm = ((vocab, id, label) => vocab.set(id, vocabTermOf(id, { label, definition: '', status: 'published' })));
+const addTerm = ((vocab, id, label, definition = '') => vocab.set(id, vocabTermOf(id, { label, definition, status: 'published' })));
 const LOCAL_TERM = Object.keys(raw.terms).find((id) => isLocal(id) && rowsIn(raw).some((row) => row.property === id));
 const VOCABULARY_TERM = rowsIn(raw).map((row) => row.property).find((id) => !isLocal(id) && !raw.classes[id] && !raw.vocabularies[id]);
 
 test('a local term or datatype given a vocabulary term\'s id is rewritten in every record naming it, its local record gone', async () => {
     const { store, vocab } = await fresh();
-    addTerm(vocab, 'mlv:c-0009ff', raw.terms[LOCAL_TERM].label);
-    addTerm(vocab, 'mlv:c-0009fe', raw.terms[DATATYPE].label);
+    addTerm(vocab, 'mlv:c-0009ff', raw.terms[LOCAL_TERM].label, raw.terms[LOCAL_TERM].definition);
+    addTerm(vocab, 'mlv:c-0009fe', raw.terms[DATATYPE].label, raw.terms[DATATYPE].definition);
     const before = (await store.modelJson(version)).raw;
     assert.ok((await store.reidentifyTerm(version, LOCAL_TERM, 'mlv:c-0009ff', 'a')).changed >= 1, 'records were rewritten');
     await store.reidentifyTerm(version, DATATYPE, 'mlv:c-0009fe', 'a');
     const after = (await store.modelJson(version)).raw;
-    assert.deepStrictEqual(parity(genJsonSchema(openModel(before)), genJsonSchema(openModel(after))), [], 'the schema it generates is unchanged');
+    assert.deepStrictEqual(genJsonSchema(openModel(after)), genJsonSchema(openModel(before)), 'the schema it generates is unchanged');
     assert.deepStrictEqual([JSON.stringify(after).includes(`"${LOCAL_TERM}"`), JSON.stringify(after).includes(DATATYPE)], [false, false], 'nothing names either');
     assert.deepStrictEqual(
         [rowsIn(after).some((row) => row.property === 'mlv:c-0009ff'), rowsIn(after).some((row) => row.types.includes('datatype:mlv:c-0009fe')), Boolean(after.datatypes['mlv:c-0009fe'])],

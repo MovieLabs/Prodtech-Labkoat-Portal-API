@@ -1,5 +1,5 @@
 /**
- * Dry run of the RDF side: from a seeded model.json, generate the ontology and the SHACL shapes,
+ * Dry run of the RDF side: from a model.json, generate the ontology and the SHACL shapes,
  * check both, convert every published example to RDF and run the shapes over it, and compare the
  * declarations with build/rdf's. Writes only into the output folder.
  *

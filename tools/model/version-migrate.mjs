@@ -2,27 +2,19 @@
  * Run one of the model's migrations (`src/model/store/migrations.js`) on a Version's records: in a
  * snapshot folder, or in the store.
  *
- *     node tools/model/version-migrate.mjs <migration>[,<migration>…] snapshot <snapshot folder> [--seed <model.json>]
- *     node tools/model/version-migrate.mjs <migration>[,<migration>…] db <version> [--seed <model.json>] [--write]
+ *     node tools/model/version-migrate.mjs <migration>[,<migration>…] snapshot <snapshot folder>
+ *     node tools/model/version-migrate.mjs <migration>[,<migration>…] db <version> [--write]
  *
  * Several migrations, comma-separated, run in that order on the records each leaves, and are written
  * once: a Version several format changes behind passes the shape check only when all are made.
  *
- * - `fill-from-seed` gives records the fields a fresh seed has that they do not hold yet (the
- *   Version's subsets; each class's subsets, colour and merge key), changing nothing they hold. It
- *   needs `--seed`.
  * - `drop-mixins` takes the Mixin fields off every class, refusing a Version that has a Mixin.
  * - `drop-closed` takes the `closed` flag off every class: every class is closed.
  * - `rows-hold-types` copies each property record's types and vocabulary onto every class row using
  *   it, taking them off the record (ADR-0010).
  * - `type-always-required` takes `required` off each Type field, now every Type is required.
- * - `bags-to-root` puts each key a fresh seed has on a Type root, written in its properties object,
- *   on the Version's root once, where it still sits the same on every first-level Subclass. It needs
- *   `--seed`.
  * - `draft-to-local` writes every term and edge the Version holds itself as `local:` where it is
  *   written `draft:`, and takes the `status` off a local term's record.
- * - `edges-to-model` makes the edges over into the format in which they are the Version's own
- *   records, with its verbs (OMC-Development ADR-0008).
  * - `verbs-camel-case` writes each verb's name in camelCase (`Features In` → `featuresIn`).
  * - `entity-map-rows` makes each entity map held as a Property class into a list row over Entities,
  *   its property marked `json.entityMap`, with one edge per Entity it holds in place of the edges
@@ -41,20 +33,17 @@ import { SNAPSHOT_FILES, fromSnapshot, toSnapshot } from '../../src/model/store/
 
 const ACTOR = 'version-migrate';
 const args = process.argv.slice(2);
-const seedFile = args.includes('--seed') ? args[args.indexOf('--seed') + 1] : undefined;
-const [named, mode, target] = args.filter((arg, at) => !arg.startsWith('--') && args[at - 1] !== '--seed');
+const [named, mode, target] = args.filter((arg) => !arg.startsWith('--'));
 const write = args.includes('--write');
 const names = String(named ?? '').split(',').filter(Boolean);
-const needsSeed = names.some((one) => MIGRATIONS[one]?.seed);
 
-if (!names.length || !names.every((one) => MIGRATIONS[one]) || !target || !['snapshot', 'db'].includes(mode) || (needsSeed && !seedFile)) {
-    console.error(`usage: node tools/model/version-migrate.mjs <${Object.keys(MIGRATIONS).join('|')}>[,…] snapshot <folder> [--seed <model.json>]\n`
-        + '       node tools/model/version-migrate.mjs <migration>[,…] db <version> [--seed <model.json>] [--write]');
+if (!names.length || !names.every((one) => MIGRATIONS[one]) || !target || !['snapshot', 'db'].includes(mode)) {
+    console.error(`usage: node tools/model/version-migrate.mjs <${Object.keys(MIGRATIONS).join('|')}>[,…] snapshot <folder>\n`
+        + '       node tools/model/version-migrate.mjs <migration>[,…] db <version> [--write]');
     process.exit(1);
 }
 const options = {
     restamp: ((one) => ({ ...one, modified: new Date().toISOString(), modifiedBy: ACTOR })),
-    ...(needsSeed ? { seeded: JSON.parse(readFileSync(seedFile, 'utf8')) } : {}),
 };
 const tell = ((done) => {
     const byField = done.changed.flatMap((one) => one.fields).reduce((counts, field) => ({ ...counts, [field]: (counts[field] ?? 0) + 1 }), {});

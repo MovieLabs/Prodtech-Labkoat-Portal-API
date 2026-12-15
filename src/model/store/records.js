@@ -27,7 +27,7 @@ export const SECTION = {
     class: 'classes', property: 'properties', vocabulary: 'vocabularies', datatype: 'datatypes', verb: 'verbs', term: 'terms',
 };
 
-export const MODEL_FORMAT = 1;
+const MODEL_FORMAT = 1;
 
 /** A record's `_id`: unique across Versions. */
 export const recordId = ((version, kind, key) => `${version}|${kind}|${key}`);

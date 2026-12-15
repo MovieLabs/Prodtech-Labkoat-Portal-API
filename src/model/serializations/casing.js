@@ -8,7 +8,7 @@
 /** The words of a name: its runs of letters and digits, an apostrophe joining its word (`Person's` is `Persons`). */
 export const words = ((name) => String(name ?? '').replace(/['’]/g, '').split(/[^A-Za-z0-9]+/).filter(Boolean));
 
-export const upperFirst = ((s) => (s ? s[0].toUpperCase() + s.slice(1) : ''));
+const upperFirst = ((s) => (s ? s[0].toUpperCase() + s.slice(1) : ''));
 export const lowerFirst = ((s) => (s ? s[0].toLowerCase() + s.slice(1) : ''));
 
 /** Each word's first letter raised, the rest as written: `LUT UID` → `LUTUID`, `Asset Name` → `AssetName`. */

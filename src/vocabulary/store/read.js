@@ -60,7 +60,7 @@ export const otherLabels = ((term) => (term?.label ?? []).filter((entry) => entr
  * @param {string} name
  * @returns {string}
  */
-export function tokenFromName(name) {
+function tokenFromName(name) {
     const words = String(name ?? '').split(/[^A-Za-z0-9]+/).filter(Boolean);
     return words.map((word, at) => {
         // `VFX` -> `vfx`, not `vFX`. Any word that is already all capitals is an acronym.
