@@ -139,6 +139,8 @@ the Version's records.
 - **An edge is keyed by its id**: the Edge Editor record's it was seeded from (`mlv:e-…`), or a
   `local:e…` id the service gives it when it is created (`POST /versions/:v/edges`, one past the
   highest `local:e` number). A client never picks one.
+- **A Version may list `dictionaries`**, the vocabulary's Dictionaries a client looks for its terms in;
+  the service stores the list and reads nothing from it.
 - **A Version may name a `defaultVerb`**, the verb a new edge is named by until it is given another;
   the check gives an error for one that is not among its verbs. `GET /versions/:v/edges/facts` gives a client
   each edge's reach and the reverse each verb gives, so it need not hold `edgeReach` or `reverseOf`.
