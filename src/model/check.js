@@ -174,10 +174,8 @@ export function checkModel(model) {
                 add('error', where, `${name} holds both Entities and Property classes: a relationship to an Entity, or a structured value, not both`);
             }
         });
-        const seen = new Set();
+        model.heldTwice(id).forEach((property) => add('error', on('class', id), `has ${model.label(property)} twice, counting inherited rows`));
         model.allRows(id).forEach((row) => {
-            if (seen.has(row.property)) add('error', on('class', id), `has ${model.label(row.property)} twice, counting inherited rows`);
-            seen.add(row.property);
             const range = row.cardinality;
             if (range && range.maxItems !== null && range.minItems > range.maxItems) {
                 add('error', on('class', id), `${model.label(row.property)}: its list holds at least ${range.minItems} but at most ${range.maxItems}`);

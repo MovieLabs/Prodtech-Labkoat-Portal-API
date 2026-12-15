@@ -5,7 +5,9 @@
  * @module model/store/mergeTerms
  */
 
-import { canonical, record } from './records.js';
+import { openModel } from '../openModel.js';
+
+import { canonical, fromRecords, record } from './records.js';
 
 /** Record kinds a merged term may not be the key of: a merge joins names of rows, not these. */
 const NOT_A_ROW_NAME = ['class', 'datatype', 'vocabulary', 'verb', 'edge'];
@@ -14,7 +16,8 @@ const NOT_A_ROW_NAME = ['class', 'datatype', 'vocabulary', 'verb', 'edge'];
  * Make each of `from` the term `into`: a value or body key naming one names `into`; the term and
  * property records of `from` go. Refused, changing nothing, where the merge would lose something:
  * a merged term that is also a class, datatype, vocabulary, verb or edge; a property record of
- * `from` that differs from the one kept; a class left with two rows of the one term.
+ * `from` that differs from the one kept; a class left holding the one term on two rows, counting
+ * inherited rows.
  *
  * @param {Array<object>} records - A Version's records
  * @param {string} into - The term kept
@@ -65,10 +68,9 @@ export function mergeTerms(records, into, from, restamp, wording = {}) {
         changed.push({ kind: one.kind, key: one.key, fields: ['body'] });
         return [restamp({ ...one, ...record(one.version, one.kind, one.key, body) })];
     });
-    after.filter((one) => one.kind === 'class').forEach((one) => {
-        const named = (one.body.properties ?? []).filter((row) => row.property === into);
-        if (named.length > 1) refusals.push(`${one.key} would hold ${into} on ${named.length} rows`);
-    });
+    const model = openModel(fromRecords(after, new Map()).raw);
+    Object.keys(model.raw.classes).filter((id) => model.heldTwice(id).includes(into))
+        .forEach((id) => refusals.push(`${id} would hold ${into} on more than one row, counting inherited rows`));
     if (refusals.length) throw new Error(`The merge is refused:\n  ${refusals.join('\n  ')}`);
     return { records: after, changed };
 }

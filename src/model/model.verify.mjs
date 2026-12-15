@@ -285,3 +285,20 @@ const LINKS = [
 ];
 for (const [name, got, wanted] of LINKS) test(name, () => assert.deepStrictEqual(got(), wanted));
 
+// A class holds a term once. Digital Object is an Asset Structure, and inherits its Asset Structure Name.
+const DIGITAL_OBJECT = 'mlv:c-000481';
+const inheritedRow = raw.classes[STRUCTURE].properties[0];
+const HELD_TWICE = [
+    ['a class with one row for each term holds none twice', () => model.heldTwice(DIGITAL_OBJECT), []],
+    [
+        'a row of a class\'s own for a term it inherits holds that term twice',
+        () => openModel(changed((m) => { m.classes[DIGITAL_OBJECT].properties.push({ ...inheritedRow }); })).heldTwice(DIGITAL_OBJECT),
+        [inheritedRow.property],
+    ],
+    [
+        'so do two rows of its own for one term',
+        () => openModel(changed((m) => { m.classes[ASSET].properties.push({ ...m.classes[ASSET].properties[0] }); })).heldTwice(ASSET),
+        [raw.classes[ASSET].properties[0].property],
+    ],
+];
+for (const [name, got, wanted] of HELD_TWICE) test(name, () => assert.deepStrictEqual(got(), wanted));

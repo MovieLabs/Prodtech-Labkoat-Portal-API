@@ -127,6 +127,13 @@ export function openModel(raw) {
     /** Every row a class has: inherited first, from the root down, then its own. */
     const allRows = ((classId) => [...new Set([...ancestors(classId)].reverse().concat(classId))].flatMap(ownRows)
         .map((row) => ({ ...row, inherited: row.from !== classId })));
+    /** The terms a class has on more than one row, counting inherited rows: a class holds a term once. */
+    const heldTwice = ((classId) => {
+        const seen = new Set();
+        const twice = new Set();
+        allRows(classId).forEach((row) => (seen.has(row.property) ? twice.add(row.property) : seen.add(row.property)));
+        return [...twice];
+    });
 
     /** A class's row for a property, inherited or its own, or undefined. */
     const rowOf = ((classId, propertyId) => allRows(classId).find((row) => row.property === propertyId));
@@ -376,7 +383,7 @@ export function openModel(raw) {
 
     return {
         raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
-        ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows,
+        ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows, heldTwice,
         subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, reverseOf, edgeEnds, intrinsicLinks, linkKey, recordedLinks, linkEdges, unrecordedLinks, rowInverses, edgeReach, edgeCover, edgeFacts, narrowingOf,
         reachableProperties, holders, listedValues, valuePath, rowOf, rowsAt, heldAt, lastRows, everyRow, usedProperties, propertyIds,
         rowsOfDatatype, rowsUsing,
