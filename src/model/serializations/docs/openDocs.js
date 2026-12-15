@@ -18,6 +18,9 @@
  *   list is enumerated or suggested, then the row's own note, or the property's definition where the
  *   row has none.
  * - **The back edge of an intrinsic edge** follows its attribute: `Production Scene →<br>←for`.
+ * - **A row the class specializes**, its own or inherited, is written once per Specialization: the
+ *   narrower range in the Type column (`Asset[Material]`), the attribute named on the first line
+ *   only, and Notes saying it is suggested, what the row allows, then its own note.
  *
  * A class's relationships table, `Relationships for Narrative Scene`, has the columns Domain,
  * Relationship, Range and Notes, a row for each edge from it:
@@ -162,13 +165,33 @@ export function openDocs(model) {
         ].filter(Boolean).join(' ');
     });
 
-    /** The rows of a class's attributes table: its own rows, in order. */
+    /** A class's own rows, in order. */
     const rows = ((classId) => (model.cls(classId)?.properties ?? []).map((row) => ({
         kind: kindOf(row),
         property: row.property,
         cells: [attribute(row, { classId }), type(row), description(row)],
         plain: attribute(row, { markdown: false }),
     })));
+
+    /** A Specialization's range, narrowed as an edge's end is: `Asset[Material]`. */
+    const specializedType = ((one) => endCell({ range: one.range, narrow: one.narrow ? { range: one.narrow } : undefined }, 'range'));
+    /** Its notes: that it is practice, what the row allows, and its own note. */
+    const specializedNotes = ((row, one) => [`Suggested; any ${type(row)} is valid.`, one.note].filter(Boolean).join(' '));
+
+    /**
+     * The cells of a class's attributes table: each own row, and each inherited row it specializes,
+     * in the order it has them. A specialized row gives its Specializations as its type, one per line,
+     * the attribute named on the first.
+     */
+    const tableRows = ((classId) => {
+        const specializations = model.cls(classId)?.specializations ?? [];
+        const of = ((propertyId) => specializations.filter((one) => one.property === propertyId));
+        return model.allRows(classId).filter((row) => !row.inherited || of(row.property).length).flatMap((row) => {
+            const mine = of(row.property);
+            if (!mine.length) return [[attribute(row, { classId }), type(row), description(row)]];
+            return mine.map((one, at) => [at ? '' : attribute(row, { classId }), specializedType(one), specializedNotes(row, one)]);
+        });
+    });
 
     /** The notes on an edge's row: its exceptions, then its own note. */
     const edgeNotes = ((edge, inverseOf = '') => [
@@ -240,12 +263,12 @@ export function openDocs(model) {
      * @returns {{caption: string, markdown: string}}
      */
     const attributesTable = ((classId) => {
-        const made = rows(classId);
+        const made = tableRows(classId);
         const subclasses = model.subclasses(classId);
         return {
             caption: caption(classId),
             markdown: [
-                made.length ? table(['Attribute', 'Type', 'Notes'], made.map((row) => row.cells)) : 'No attributes of its own.',
+                made.length ? table(['Attribute', 'Type', 'Notes'], made) : 'No attributes of its own.',
                 subclasses.length && `Subclasses: ${subclasses.map(linked).join(', ')}.`,
             ].filter(Boolean).join('\n\n'),
         };

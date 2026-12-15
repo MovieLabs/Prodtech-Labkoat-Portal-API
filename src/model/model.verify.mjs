@@ -11,7 +11,7 @@ import { test } from 'node:test';
 
 import { checkModel, checkShape } from './check.js';
 import {
-    changed, excepting, nested, presented, rowsNaming, sharedTerm, slice,
+    changed, excepting, nested, presented, rowsNaming, sharedTerm, slice, specializing,
 } from './fixtures/slice.mjs';
 import { editingFormat, formatSchema, withRowListsInStep } from './format.js';
 import { openModel } from './openModel.js';
@@ -184,6 +184,22 @@ test('a Property class no property holds is warned of, and one held through a cl
 });
 
 test('one term used by two classes holding different things passes the check', () => assert.deepStrictEqual(said(sharedTerm(), 'error'), []));
+
+test('entity map rows over Entities, and Specializations of an inherited row, pass the check', () => assert.deepStrictEqual(said(specializing(), 'error'), []));
+
+/** [what a Specialization does wrong, it, the finding's severity, what the finding says] */
+const SPECIALIZED_WRONG = [
+    ['names a row the class does not have', { property: 'mlv:c-000035', range: ASSET }, 'error', /has no Asset Structure row/],
+    ['is to a class the row does not hold', { property: 'local:includes', range: 'mlv:c-00004D' }, 'error', /not a class the row holds/],
+    ['is narrowed to a term its range cannot be', { property: 'local:includes', range: STRUCTURE, narrow: 'local:cg' }, 'error', /neither a value/],
+];
+for (const [name, one, severity, pattern] of SPECIALIZED_WRONG) {
+    test(`a Specialization that ${name} is an ${severity}`, () => holds(said(specializing([one]), severity), pattern));
+}
+test('a Specialization given twice is a warning', () => {
+    const twice = { property: 'local:includes', range: ASSET };
+    holds(said(specializing([twice, twice]), 'warning'), /Includes to Asset twice/);
+});
 
 test('a root\'s rows written in its properties object pass the check', () => {
     assert.deepStrictEqual(said(changed((m) => Object.assign(m.classes[STRUCTURE].json, { inPropertiesObject: ['local:assetStructureName'] })), 'error'), []);

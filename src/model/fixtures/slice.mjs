@@ -90,6 +90,32 @@ export const collecting = (() => changed((m) => {
     );
 }));
 
+export const MATERIAL_SET = 'local:materialSet';
+
+/**
+ * `collecting`, with a Subclass of Collection, Material Set, specializing the Includes it inherits:
+ * Assets whose Asset Function is CG, noted, then Asset Structures.
+ *
+ * @param {Array<object>} [specializations] - In place of those two
+ */
+export const specializing = ((specializations) => {
+    const m = collecting();
+    m.terms[MATERIAL_SET] = { label: 'Material Set', definition: 'Materials used together.' };
+    m.classes[COLLECTION].json = { typeField: {} };
+    m.classes[MATERIAL_SET] = {
+        abstract: false,
+        is_a: COLLECTION,
+        properties: [],
+        specializations: specializations ?? [
+            {
+                property: 'local:includes', range: 'mlv:c-000034', narrow: 'local:cg', note: 'The models it is made of.',
+            },
+            { property: 'local:includes', range: 'mlv:c-000035' },
+        ],
+    };
+    return m;
+});
+
 /** The slice with an edge from Asset Structure to every Entity but Asset Structure: its range the root Entity, less that exception. */
 export const excepting = (() => changed((m) => {
     m.edges.push({

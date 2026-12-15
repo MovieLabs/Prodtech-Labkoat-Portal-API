@@ -188,6 +188,13 @@ and the edge come and go together.
 _LinkML_: a slot whose range is an identified class, not inlined
 _Avoid_: inherent relationship, structural edge, attached edge
 
+**Specialization**:
+A narrower range a class documents for one of its rows, own or inherited, as practice, such as
+Asset[Material] for a Composite Material's Includes. The row still holds its whole range; only the
+documents write it.
+_LinkML_: an annotation on `slot_usage`
+_Avoid_: restriction, narrowing (an edge end's), suggested edge
+
 **Verb**:
 The word an edge is named by in one direction, paired with the word for the other direction.
 _Avoid_: predicate, relationship name
@@ -212,6 +219,7 @@ _Avoid_: issue (a person's note on a term), error (for every finding)
 - Every class is an Entity or a Property class; which one depends on where the class sits, and is
   never chosen.
 - A Subclass belongs only to the subsets it names itself; it does not inherit its parent's.
+- A Specialization restricts nothing, and a Subclass does not inherit its parent's.
 - An edge's forward direction belongs to its start; its reverse belongs to its end.
 
 ## Versions and publishing

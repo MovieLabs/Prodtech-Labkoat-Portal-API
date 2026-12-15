@@ -137,6 +137,27 @@ export function checkModel(model) {
     [['property', raw.properties], ['vocabulary', raw.vocabularies], ['datatype', raw.datatypes]]
         .forEach(([kind, section]) => Object.entries(section).forEach(([id, part]) => filed(part, on(kind, id))));
 
+    /** Each Specialization must be of a row the class has, to a class the row holds, narrowed as an edge's end may be. */
+    const checkSpecializations = ((id, where) => {
+        const seen = new Set();
+        (raw.classes[id].specializations ?? []).forEach((one) => {
+            const said = `specializes ${model.label(one.property)} to ${model.label(one.range)}`;
+            const row = model.allRows(id).find((each) => each.property === one.property);
+            if (!row) {
+                add('error', where, `${said}, but has no ${model.label(one.property)} row, its own or inherited`);
+                return;
+            }
+            if (!model.withSubclasses(model.classTypes(row)).includes(one.range)) {
+                add('error', where, `${said}, which is not a class the row holds or a Subclass of one`);
+            } else if (one.narrow !== undefined && !model.narrowingOf(one.range, one.narrow)) {
+                add('error', where, `${said} narrowed to ${model.label(one.narrow)}, which is neither a value of a Controlled Vocabulary it holds nor a Subclass of a Property class it holds`);
+            }
+            const key = JSON.stringify([one.property, one.range, one.narrow ?? null]);
+            if (seen.has(key)) add('warning', where, `${said}${one.narrow ? ` narrowed to ${model.label(one.narrow)}` : ''} twice`);
+            seen.add(key);
+        });
+    });
+
     Object.entries(raw.classes).forEach(([id, c]) => {
         needTerm(id, on('class', id));
         inWords(id, on('class', id));
@@ -181,6 +202,7 @@ export function checkModel(model) {
                 add('error', on('class', id), `${model.label(row.property)}: its list holds at least ${range.minItems} but at most ${range.maxItems}`);
             }
         });
+        checkSpecializations(id, on('class', id));
         settled(id, on('class', id));
     });
 

@@ -244,6 +244,38 @@
               }
             }
           },
+          "specializations": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Narrower ranges this class documents for its rows, own or inherited, as practice: Asset[Material] for Includes. Documentation only: the row still holds its whole range, and no schema or ontology states them. A Subclass does not inherit them. In the order given.",
+            "items": {
+              "type": "object",
+              "required": [
+                "property",
+                "range"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "property": {
+                  "$ref": "#/$defs/termId",
+                  "description": "The row it is about: one the class has, its own or inherited."
+                },
+                "range": {
+                  "$ref": "#/$defs/termId",
+                  "description": "A class the row holds, or a Subclass of one."
+                },
+                "narrow": {
+                  "$ref": "#/$defs/termId",
+                  "description": "The range narrowed to one term, as an edge's end is: a value of a Controlled Vocabulary it holds, or a Subclass of a Property class it holds, such as an Asset whose Asset Function is Material."
+                },
+                "note": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Markdown: what it is used for."
+                }
+              }
+            }
+          },
           "inSubset": {
             "$ref": "#/$defs/inSubset"
           },

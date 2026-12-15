@@ -10,7 +10,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { changed, nested, slice } from '../../fixtures/slice.mjs';
+import {
+    MATERIAL_SET, changed, nested, slice, specializing,
+} from '../../fixtures/slice.mjs';
 import { openModel } from '../../openModel.js';
 import { toRecords } from '../../store/records.js';
 import { SERIALIZATIONS } from '../index.js';
@@ -55,6 +57,14 @@ test('a class\'s properties and relationships are Tables apart, as a document ci
     assert.doesNotMatch(properties.markdown, /Relationships for/);
     assert.equal(edges.caption, 'Relationships for Asset');
     assert.match(edges.markdown, /has→<br>←for/);
+});
+
+test('a row a class specializes is written once per Specialization, named on the first, said to be suggested', () => {
+    const { markdown } = openDocs(openModel(specializing())).tableFor('properties', MATERIAL_SET);
+    assert.deepStrictEqual(markdown.split('\n').slice(2, 4), [
+        '| Includes → […] | [*Asset\\[CG\\]*](mlv:c-000034) | Suggested; any [*Entity*](mlv:c-000552) is valid. The models it is made of. |',
+        '|  | [*Asset Structure*](mlv:c-000035) | Suggested; any [*Entity*](mlv:c-000552) is valid. |',
+    ]);
 });
 
 test('a class with no relationships has a Table saying so, though its own view leaves the section out', () => {

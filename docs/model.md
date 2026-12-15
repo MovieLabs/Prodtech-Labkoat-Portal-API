@@ -73,6 +73,12 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   object. The edge table writes each entityType as its own row (`includes.Asset`). Never hold an
   entity map as a Property class: the seed still reads v3.0's that way, and `entity-map-rows`
   makes it over.
+- **A Specialization is documentation, never a restriction**: a class's `specializations` list a
+  narrower range (`range`, optionally `narrow`ed as an edge end is, with a `note`) for a row it has,
+  own or inherited, which is not restated. Only the documents write them (`openDocs`: the row once
+  per Specialization, said to be suggested); the schema, ontology and edge table hold the row's
+  whole range. A Subclass does not inherit them. The check refuses one whose row, range or
+  narrowing the class cannot have.
 - **What a JSON reference holds is a JSON setting**, the Version's `json.referenceProperty`: a row every
   Entity has (in OMC, Identifier). Never find it by what JSON names a class.
 - **A serialization's view of one record reads the parts of its whole-Version output, cached per Version
