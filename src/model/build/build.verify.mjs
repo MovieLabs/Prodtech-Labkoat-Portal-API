@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { slice } from '../fixtures/slice.mjs';
+import { collecting, slice } from '../fixtures/slice.mjs';
 import { openModel } from '../openModel.js';
 import { openDocs } from '../serializations/docs/openDocs.js';
 import { toRecords } from '../store/records.js';
@@ -67,3 +67,13 @@ const EDGE_ROWS = [
     ['the inverse map pairs each predicate with its reverse\'s', () => [edgeRows.inverses.for, edgeRows.inverses.AssetStructure], ['AssetStructure', 'for']],
 ];
 for (const [name, got, wanted] of EDGE_ROWS) test(name, () => assert.deepStrictEqual(got(), wanted));
+
+const mapped = genEdgeRows(openModel(collecting()));
+const mappedAt = ((domain, path) => mapped.document.rows.find((one) => one.domain === domain && one.path === path));
+const ENTITY_MAP_ROWS = [
+    ['an entity map reaching every Entity is written with no problem, not as a spread', () => [mapped.problems, Object.keys(mapped.document.spread).includes('includes')], [[], false]],
+    ['it is a row per entityType, at its key under the property, named by it', () => ['Asset', 'AssetStructure', 'Collection', 'Kit'].map((type) => mappedAt('Collection', `includes.${type}`)?.predicate),
+        ['Asset', 'AssetStructure', 'Collection', 'Kit']],
+    ['one holding fewer has a row for each it holds alone', () => mapped.document.rows.filter((one) => one.domain === 'Kit').map((one) => one.path), ['includes.Asset']],
+];
+for (const [name, got, wanted] of ENTITY_MAP_ROWS) test(name, () => assert.deepStrictEqual(got(), wanted));

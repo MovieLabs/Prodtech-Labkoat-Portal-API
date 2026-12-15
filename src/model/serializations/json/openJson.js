@@ -57,11 +57,16 @@ export function openJson(model) {
     const derivedClassName = ((classId) => (isTyped(classId) ? segment(classId) : pascal(model.label(classId))));
     /** A class's JSON name: its definition's name, or, for a class a Type chooses, its segment. */
     const className = ((classId) => classBlock(classId).name ?? derivedClassName(classId));
-    /** Whether some row naming a property holds an Entity, so its key is written as a relationship's. */
+    /** Whether a property's rows are written as an entity map, an object keyed by entityType, rather than an array of references. */
+    const isEntityMap = ((propertyId) => propertyBlock(propertyId).entityMap === true);
+    /**
+     * Whether some row naming a property holds an Entity, so its key is written as a relationship's.
+     * An entity map's key is not: its value is an object, not references.
+     */
     let relationships;
     const isRelationship = ((propertyId) => {
         relationships ??= new Set(model.everyRow().filter(model.isIntrinsic).map((row) => row.property));
-        return relationships.has(propertyId);
+        return relationships.has(propertyId) && !isEntityMap(propertyId);
     });
     /** The key a property's key override replaces. */
     const derivedKey = ((propertyId) => (isRelationship(propertyId) ? pascal : camel)(model.label(propertyId)));
@@ -166,6 +171,23 @@ export function openJson(model) {
         });
     });
 
+    /** The Entities a document holds that an entity map row has a key for: each its classes reach, in `jsonEntities` order. */
+    const entityMapEntities = ((row) => {
+        const reached = new Set(model.withSubclasses(model.classTypes(row).filter(model.isEntity)).map(jsonEntityOf));
+        return jsonEntities().filter((id) => reached.has(id));
+    });
+
+    /**
+     * The JSON keys a document stores one target of a path at: `keysAlong`, then, where the last
+     * property is an entity map, the key of the entityType the target is written as.
+     *
+     * @param {string} from - Class id
+     * @param {string[]} path - Property ids
+     * @param {string} entityType - The target's entityType, as `className` names it
+     * @returns {string[]}
+     */
+    const storedKeys = ((from, path, entityType) => [...keysAlong(from, path), ...(isEntityMap(path[path.length - 1]) ? [entityType] : [])]);
+
     /**
      * The subclass table as JSON reads it: for each class a Type chooses, the value choosing it and
      * the keys allowed on it, inherited ones included.
@@ -181,7 +203,8 @@ export function openJson(model) {
             keys: model.allRows(id).map((row) => ({
                 key: jsonKey(row.property),
                 required: row.required,
-                cardinality: row.cardinality ?? null,
+                // An entity map is one object, whatever the row's cardinality.
+                cardinality: isEntityMap(row.property) ? null : row.cardinality ?? null,
                 inherited: row.inherited,
                 inPropertiesObject: isBagged(rootId, row.property) || !model.allRows(rootId).some((one) => one.property === row.property),
             })),
@@ -191,5 +214,6 @@ export function openJson(model) {
     return {
         typeRoot, isTyped, className, derivedClassName, jsonKey, derivedKey, verbKey, derivedVerbKey, typeValue, typeKey, bagKey, typeValues, typeRoots, valueName,
         isBagged, topRows, bagRows, jsonEntities, jsonPropertyClasses, jsonEntityOf, resolvePath, keysAlong, subclassTable,
+        isEntityMap, entityMapEntities, storedKeys,
     };
 }

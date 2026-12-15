@@ -64,6 +64,32 @@ export const sharedTerm = (() => changed((m) => {
     m.classes['mlv:c-000020'].properties.push({ property: 'local:members', types: ['integer'], required: false });
 }));
 
+/** The class ids `collecting` adds. */
+export const COLLECTION = 'local:collection';
+const KIT = 'local:kit';
+
+/**
+ * The slice with two Entities holding Includes, a property JSON writes as an entity map: a Collection
+ * holding every Entity (the root Entity), and a Kit holding Assets alone; each row recorded by an edge.
+ */
+export const collecting = (() => changed((m) => {
+    const ROOT = m.version.entity;
+    m.version.json.layout.entityMap = '#/$defs/core/properties/entityMap';
+    m.terms[COLLECTION] = { label: 'Collection', definition: 'Entities gathered for a purpose.' };
+    m.terms[KIT] = { label: 'Kit', definition: 'Assets used together.' };
+    m.terms['local:includes'] = { label: 'Includes', definition: 'The Entities it holds.' };
+    const includes = ((...held) => ({
+        property: 'local:includes', types: held.map((id) => `class:${id}`), required: false, cardinality: { minItems: 0, maxItems: null },
+    }));
+    m.classes[COLLECTION] = { abstract: false, is_a: ROOT, properties: [includes(ROOT)] };
+    m.classes[KIT] = { abstract: false, is_a: ROOT, properties: [includes('mlv:c-000034')] };
+    m.properties['local:includes'] = { json: { entityMap: true } };
+    m.edges.push(
+        { id: 'local:e1', domain: COLLECTION, range: ROOT, forward: { path: ['local:includes'] }, reverse: null },
+        { id: 'local:e2', domain: KIT, range: 'mlv:c-000034', forward: { path: ['local:includes'] }, reverse: null },
+    );
+}));
+
 /** The slice with an edge from Asset Structure to every Entity but Asset Structure: its range the root Entity, less that exception. */
 export const excepting = (() => changed((m) => {
     m.edges.push({

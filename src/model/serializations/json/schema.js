@@ -3,7 +3,8 @@
  *
  * The rules: every optional property also accepts null, required ones do not; a property with a
  * cardinality is an array, its minItems and maxItems from it, a required one holding at least one;
- * an intrinsic edge is always an array of references, of at most one where it has no cardinality. A
+ * an intrinsic edge is always an array of references, of at most one where it has no cardinality,
+ * unless its property's block makes it an entity map (an object of such arrays, one per entityType). A
  * class with a Type field (its `json` block says so)
  * gets `<name>Type`, listing itself and its Subclasses, and an open `<name>Properties` holding the
  * properties only some Subclasses have; no if/then. Every class is closed. The
@@ -109,6 +110,23 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
         return schema;
     });
 
+    /** An entity map over these Entities: an object keyed by each one's entityType, holding an array of it or references to it. */
+    const entityMapOf = ((entityIds) => ({
+        type: 'object',
+        properties: Object.fromEntries(entityIds.map((id) => [json.className(id), {
+            title: model.label(id),
+            description: model.term(id).definition,
+            type: ['array', 'null'],
+            items: { anyOf: [REFERENCE, ref(id)] },
+        }])),
+        additionalProperties: false,
+    }));
+    /** A row JSON writes as an entity map: the Version's own where it reaches every Entity, otherwise its own object. */
+    const entityMapRow = ((row) => {
+        const reached = json.entityMapEntities(row);
+        return layout.entityMap && reached.length === json.jsonEntities().length ? { $ref: layout.entityMap } : entityMapOf(reached);
+    });
+
     /** The schema for a property on a class row, cardinality and nullability applied. */
     const rowSchema = ((row) => {
         const describe = { title: model.label(row.property), description: model.term(row.property).definition };
@@ -118,7 +136,9 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
         const least = Math.max(row.required ? 1 : 0, range?.minItems ?? 0);
         const most = range ? range.maxItems : 1;
         let schema;
-        if (model.isIntrinsic(row)) {
+        if (json.isEntityMap(row.property)) {
+            schema = entityMapRow(row);
+        } else if (model.isIntrinsic(row)) {
             const targets = model.classTypes(row).filter(model.isEntity);
             schema = { type: 'array', items: { anyOf: [REFERENCE, ...targets.map(ref)] } };
         } else if (range) {
@@ -288,14 +308,9 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
     // A model holding the entity map as a class has it placed with the classes.
     if (layout.entityMap && !Object.values(layout.classes ?? {}).includes(layout.entityMap)) {
         placements.push([layout.entityMap, {
-            type: ['object'],
             title: 'Entity Map',
-            properties: Object.fromEntries(entities.map((id) => [json.className(id), {
-                type: ['array', 'null'],
-                title: model.label(id),
-                items: { anyOf: [REFERENCE, ref(id)] },
-            }])),
-            additionalProperties: false,
+            description: 'An object keyed by entity type, each property holding an array of entities of that type or references to them. Every instantiable entity type has a slot here.',
+            ...entityMapOf(entities),
         }]);
     }
     if (layout.entityMap) top.unshift({ $ref: layout.entityMap });

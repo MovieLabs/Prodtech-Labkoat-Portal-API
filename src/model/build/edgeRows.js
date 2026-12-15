@@ -59,8 +59,14 @@ export function genEdgeRows(model) {
      */
     const pathOf = ((one, classId, rangeType) => (one.end.verb
         ? `edges.${json.verbKey(one.end.verb)}.${rangeType}`
-        : json.keysAlong(json.jsonEntityOf(classId) ?? classId, one.end.path).join('.')));
-    const predicateOf = ((end) => (end.verb ? json.verbKey(end.verb) : json.jsonKey(end.path[end.path.length - 1])));
+        : json.storedKeys(json.jsonEntityOf(classId) ?? classId, one.end.path, rangeType).join('.')));
+    /** Whether a direction is a path ending in an entity map, so each entityType it reaches is a key of its own. */
+    const mapped = ((end) => Boolean(end.path) && json.isEntityMap(end.path[end.path.length - 1]));
+    /** A direction's predicate: the verb's key, the last property's, or the entityType an entity map keys it by. */
+    const predicateOf = ((end, rangeType) => {
+        if (end.verb) return json.verbKey(end.verb);
+        return mapped(end) ? rangeType : json.jsonKey(end.path[end.path.length - 1]);
+    });
     /** How many a direction may hold: a verb's own cardinality, or the last row's; absent, any number. */
     const maxItemsOf = ((end, classId) => {
         if (end.verb) return end.cardinality ? (end.cardinality.maxItems ?? undefined) : 1;
@@ -83,7 +89,8 @@ export function genEdgeRows(model) {
         } = one;
         const other = ends.find((next) => next.edge === edge && next !== one) ?? null;
         const name = omc(rdf.endName(one));
-        if (isSpread(edge, from) || isSpread(edge, to)) {
+        // An entity map keys every entityType it reaches, so it is written as rows, never spread.
+        if (isSpread(edge, from) || (isSpread(edge, to) && !mapped(end))) {
             if (!end.verb) {
                 problems.push(`${edge.id}: an intrinsic direction reaching every Entity cannot be stored`);
                 return;
@@ -113,7 +120,7 @@ export function genEdgeRows(model) {
                     domain: domainType,
                     path,
                     bucket: end.verb ? 'edges' : 'intrinsic',
-                    predicate: predicateOf(end),
+                    predicate: predicateOf(end, allowed[0]),
                     allowed: [],
                     maxItems: maxItemsOf(end, classId),
                     inverse: null,

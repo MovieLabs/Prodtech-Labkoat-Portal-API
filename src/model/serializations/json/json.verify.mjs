@@ -12,7 +12,7 @@ import Ajv2019 from 'ajv/dist/2019.js';
 import addFormats from 'ajv-formats';
 
 import {
-    ASSET_NAME_FULL, changed, excepting, nested, presented, sharedTerm, slice,
+    ASSET_NAME_FULL, COLLECTION, changed, collecting, excepting, nested, presented, sharedTerm, slice,
 } from '../../fixtures/slice.mjs';
 import { openModel } from '../../openModel.js';
 import { SERIALIZATIONS } from '../index.js';
@@ -147,6 +147,21 @@ const SCHEMA = [
     }, [true, false]],
 ];
 for (const [name, got, wanted] of SCHEMA) test(name, () => assert.deepStrictEqual(got(), wanted));
+
+const collected = openModel(collecting());
+const collectedSchema = genJsonSchema(collected);
+const ENTITY_MAPS = [
+    ['an entity map row holding every Entity is the Version\'s entity map, under a key that is not a relationship\'s', () => collectedSchema.$defs.Collection.properties.includes.anyOf,
+        [{ $ref: '#/$defs/core/properties/entityMap' }, { type: 'null' }]],
+    ['one holding fewer is its own object, keyed by the entityTypes it holds', () => {
+        const kit = collectedSchema.$defs.Kit.properties.includes;
+        return [kit.type, Object.keys(kit.properties), kit.properties.Asset.items.anyOf.length];
+    }, [['object', 'null'], ['Asset'], 2]],
+    ['the Version\'s entity map has a key for every Entity a document holds', () => Object.keys(collectedSchema.$defs.core.properties.entityMap.properties).sort(),
+        ['Asset', 'AssetStructure', 'Collection', 'Kit']],
+    ['a target of an entity map is stored under its entityType\'s key', () => openJson(collected).storedKeys(COLLECTION, ['local:includes'], 'Asset'), ['includes', 'Asset']],
+];
+for (const [name, got, wanted] of ENTITY_MAPS) test(name, () => assert.deepStrictEqual(got(), wanted));
 
 // ---- the schema validates as the published one does ----
 

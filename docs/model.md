@@ -65,6 +65,14 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 - **A record's only status is `deprecated`.** A term's status belongs to the vocabulary, and the
   release cut lists every vocabulary term that is not Published there (or Deprecated). A local
   term is the Version's own and is not listed.
+- **An entity map is JSON's way of writing a list of Entities**: an object keyed by entityType, an
+  array of references under each. The model holds an ordinary list row over Entities (Collection's
+  Includes holds the root Entity, so a new Entity is covered), recorded by one edge per class it
+  holds, and the property's `json.entityMap` says JSON writes it so. A row over every Entity a
+  document holds takes the Version's entity map (`layout.entityMap`); a narrower one gets its own
+  object. The edge table writes each entityType as its own row (`includes.Asset`). Never hold an
+  entity map as a Property class: the seed still reads v3.0's that way, and `entity-map-rows`
+  makes it over.
 - **What a JSON reference holds is a JSON setting**, the Version's `json.referenceProperty`: a row every
   Entity has (in OMC, Identifier). Never find it by what JSON names a class.
 - **A serialization's view of one record reads the parts of its whole-Version output, cached per Version
