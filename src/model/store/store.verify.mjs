@@ -7,9 +7,8 @@
  * vocabulary. Throws on failure; prints a summary on success. Reaches no network service.
  */
 
-import { readFileSync } from 'node:fs';
-
 import { checkModel } from '../check.js';
+import { slice } from '../fixtures/slice.mjs';
 import { openModel } from '../openModel.js';
 import { genJsonSchema } from '../serializations/json/index.js';
 import { parity } from '../serializations/json/parity.js';
@@ -53,7 +52,7 @@ async function refused(what, promise, kind, pattern) {
     throw new Error(`${what}: it was not refused`);
 }
 
-const raw = JSON.parse(readFileSync(new URL('../fixtures/slice.model.json', import.meta.url), 'utf8'));
+const raw = slice();
 
 // The slice's terms in the vocabulary's own shape; its local: terms are the Version's own.
 const vocab = new Map(Object.entries(raw.terms).filter(([id]) => !isLocal(id)).map(([id, term]) => [id, vocabTermOf(id, term)]));

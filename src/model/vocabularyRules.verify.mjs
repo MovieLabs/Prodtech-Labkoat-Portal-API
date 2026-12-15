@@ -1,14 +1,12 @@
 /**
- * Runnable check of the vocabulary hierarchy rules.
- *
- * `node src/model/vocabularyRules.verify.mjs`
+ * The vocabulary hierarchy rules, as rule cases (ADR-0006, type 1).
  *
  * Labkoat-Portal's `src/Components/Vocabulary/services/vocabularyRules.verify.mjs` holds these same
- * cases against its mirror of the rules: change a case in both, or the two sides disagree about
- * what a vocabulary lists.
- *
- * Throws on failure; prints a summary on success.
+ * cases against its copy of the rules: change a case in both.
  */
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
 
 import {
     broaderOf, isBeneath, isHierarchical, listedOf, narrowestValues, pathTo, topValues,
@@ -23,19 +21,26 @@ const terms = ((values) => values.map((one) => one.term).join(''));
 const at = ((values, term) => values.find((one) => one.term === term));
 
 const CASES = [
-    ['a value\'s broader value is one of the vocabulary\'s', `${broaderOf(nested, at(nested, 'b'))?.term} ${broaderOf(nested, at(nested, 'e'))?.term}`, 'a undefined'],
-    ['the top values are those whose broader term is not the vocabulary\'s', terms(topValues(nested)), 'ade'],
-    ['the narrowest values have none beneath them', terms(narrowestValues(nested)), 'cde'],
-    ['a vocabulary lists every value, the top ones, or the narrowest', [undefined, 'top', 'narrowest'].map((listed) => terms(listedOf(nested, listed))).join(' '), 'abcde ade cde'],
-    ['a vocabulary is hierarchical where a broader term is one of its own', [nested, [{ term: 'p', broader: 'gone' }], []].map(isHierarchical).join(), 'true,false,false'],
-    ['a value\'s path runs from the top down to it', [terms(pathTo(nested, at(nested, 'c'))), terms(pathTo(nested, at(nested, 'e')))].join(' '), 'abc e'],
-    ['a loop is walked once', terms(pathTo(loop, at(loop, 'x'))), 'yx'],
-    ['a term is beneath itself and its broader terms, not its narrower ones, nor a missing broader term',
-        [['c', 'a'], ['c', 'c'], ['a', 'c'], ['e', 'gone'], ['z', 'z']].map(([term, other]) => isBeneath(nested, term, other)).join(), 'true,true,false,false,true'],
-    ['in a loop, each term is beneath the other', `${isBeneath(loop, 'y', 'x')} ${terms(topValues(loop))}`, 'true '],
+    ['a value\'s broader value is one of the vocabulary\'s', () => broaderOf(nested, at(nested, 'b'))?.term, 'a'],
+    ['a broader term the vocabulary lacks gives no broader value', () => broaderOf(nested, at(nested, 'e'))?.term, undefined],
+    ['the top values are those whose broader term is not the vocabulary\'s', () => terms(topValues(nested)), 'ade'],
+    ['the narrowest values have none beneath them', () => terms(narrowestValues(nested)), 'cde'],
+    ['a vocabulary lists every value unless it says otherwise', () => terms(listedOf(nested)), 'abcde'],
+    ['a vocabulary listing its top values lists those', () => terms(listedOf(nested, 'top')), 'ade'],
+    ['a vocabulary listing its narrowest values lists those', () => terms(listedOf(nested, 'narrowest')), 'cde'],
+    ['a vocabulary is hierarchical where a broader term is one of its own', () => isHierarchical(nested), true],
+    ['a vocabulary whose broader terms are all missing is not hierarchical', () => isHierarchical([{ term: 'p', broader: 'gone' }]), false],
+    ['an empty vocabulary is not hierarchical', () => isHierarchical([]), false],
+    ['a value\'s path runs from the top down to it', () => terms(pathTo(nested, at(nested, 'c'))), 'abc'],
+    ['a value whose broader term is missing is its own path', () => terms(pathTo(nested, at(nested, 'e'))), 'e'],
+    ['a loop is walked once', () => terms(pathTo(loop, at(loop, 'x'))), 'yx'],
+    ['a term is beneath its broader terms', () => isBeneath(nested, 'c', 'a'), true],
+    ['a term is beneath itself', () => isBeneath(nested, 'c', 'c'), true],
+    ['a term the vocabulary lacks is beneath itself', () => isBeneath(nested, 'z', 'z'), true],
+    ['a term is not beneath its narrower terms', () => isBeneath(nested, 'a', 'c'), false],
+    ['a term is not beneath a broader term the vocabulary lacks', () => isBeneath(nested, 'e', 'gone'), false],
+    ['in a loop, each term is beneath the other', () => isBeneath(loop, 'y', 'x'), true],
+    ['a loop has no top values', () => terms(topValues(loop)), ''],
 ];
 
-CASES.forEach(([what, got, wanted]) => {
-    if (got !== wanted) throw new Error(`${what}\n  got ${JSON.stringify(got)}, wanted ${JSON.stringify(wanted)}`);
-});
-console.log(`vocabularyRules: ${CASES.length} checks pass`);
+for (const [name, got, wanted] of CASES) test(name, () => assert.deepStrictEqual(got(), wanted));

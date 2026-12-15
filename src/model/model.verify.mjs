@@ -19,6 +19,7 @@ import addFormats from 'ajv-formats';
 import { makeBuild, plannedOutputs, publicationRefusals } from './build/build.js';
 import { genEdgeRows } from './build/edgeRows.js';
 import { checkModel, checkShape } from './check.js';
+import { changed, rowsNaming, slice } from './fixtures/slice.mjs';
 import { editingFormat, formatSchema, withRowListsInStep } from './format.js';
 import { openModel } from './openModel.js';
 import { applyDocs } from './seed/applyDocs.js';
@@ -63,15 +64,7 @@ function ok(what, pass, detail = '') {
 }
 
 const readJson = ((name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8')));
-const raw = readJson('./fixtures/slice.model.json');
-/** Every class row naming a property, in a model.json. */
-const rowsNaming = ((m, propertyId) => Object.values(m.classes).flatMap((c) => c.properties.filter((row) => row.property === propertyId)));
-/** A copy of a model.json, changed. */
-const changed = ((m, change) => {
-    const copy = structuredClone(m);
-    change(copy);
-    return copy;
-});
+const raw = slice();
 
 const cases = readJson('./fixtures/slice.cases.json');
 const model = openModel(raw);
@@ -210,11 +203,11 @@ const lodTurtle = SERIALIZATIONS.find((one) => one.name === 'rdf').view(model, '
 ok('RDF declares a named datatype as an OWL 2 restriction of its base', /rdf:type rdfs:Datatype/.test(lodTurtle) && /owl:onDatatype xsd:integer/.test(lodTurtle)
 && /xsd:minInclusive 1/.test(lodTurtle));
 ok('the docs name a named datatype in the Type column', SERIALIZATIONS.find((one) => one.name === 'docs').view(model, 'property', 'mlv:c-0003f5').snippet.text.includes('*Level of Detail Range*'));
-ok('a union of datatypes is allowed', !checkModel(openModel(changed(raw, (m) => rowsNaming(m, 'mlv:c-0003e4').forEach((row) => {
+ok('a union of datatypes is allowed', !checkModel(openModel(changed((m) => rowsNaming(m, 'mlv:c-0003e4').forEach((row) => {
     row.types = ['string', 'datatype:local:levelOfDetailRange'];
 })))).some((one) => one.severity === 'error'));
 {
-    const withBase = checkModel(openModel(changed(raw, (m) => rowsNaming(m, 'mlv:c-0003e4').forEach((row) => {
+    const withBase = checkModel(openModel(changed((m) => rowsNaming(m, 'mlv:c-0003e4').forEach((row) => {
         row.types = ['integer', 'datatype:local:levelOfDetailRange'];
     }))));
     ok('a named datatype beside its own base is a warning: the restriction does nothing',
@@ -415,50 +408,8 @@ ok('a class is an Entity beneath the Version\'s root Entity, and otherwise a Pro
     ok('an editor is given the choices the shape offers', choices.datatypes.includes('any') && !choices.bases.includes('any') && choices.listed.includes('top'));
 }
 
-// ---- and refuses each broken copy ----
+// ---- what the check says of a broken copy ----
 
-/** Every finding a broken copy raised that names no record, which should be none. */
-const unplaced = [];
-
-/**
- * @param {string} what
- * @param {function(object): void} breakIt
- * @param {RegExp} pattern - The error message expected
- * @param {string} [layer] - The layer expected to raise it
- */
-function refuses(what, breakIt, pattern, layer) {
-    const broken = structuredClone(raw);
-    breakIt(broken);
-    const found = checkModel(openModel(broken));
-    unplaced.push(...found.filter((f) => !f.about?.length).map((f) => `${what}: ${f.where}: ${f.message}`));
-    const hit = found.find((f) => f.severity === 'error' && pattern.test(f.message) && (!layer || f.layer === layer));
-    ok(`refuses ${what}`, Boolean(hit));
-}
-
-refuses('a model record carrying a serialization\'s name', (m) => {
-    m.properties['mlv:c-0003AC'] = { alias: 'scope' };
-}, /shape/);
-refuses('a term with no name', (m) => {
-    m.terms['mlv:c-0003e4'].label = '';
-}, /shape/);
-refuses('a class that is its own parent', (m) => {
-    m.classes['mlv:c-000043'].is_a = 'mlv:c-000043';
-}, /own ancestor/, 'model');
-refuses('Subclasses JSON has no Type to choose among', (m) => {
-    delete m.classes['mlv:c-000035'].json;
-}, /nothing in JSON says which/, 'json');
-refuses('a name override on an Entity, whose name is its entityType', (m) => {
-    m.classes['mlv:c-000034'].json = { ...m.classes['mlv:c-000034'].json, name: 'Thing' };
-}, /on an Entity/, 'json');
-refuses('a Type field under another', (m) => {
-    m.classes['mlv:c-000481'].json.typeField = {};
-}, /has one already/, 'json');
-refuses('two Subclasses given one Type value', (m) => {
-    m.classes['mlv:c-00003D'].json.name = 'audio';
-}, /names both/, 'json');
-refuses('a Version that does not say what a reference holds', (m) => {
-    delete m.version.json.referenceProperty;
-}, /what a reference to an Entity holds/, 'json');
 {
     const renamed = structuredClone(raw);
     renamed.classes['mlv:c-000020'].json = { name: 'Id' };
@@ -477,72 +428,6 @@ refuses('a Version that does not say what a reference holds', (m) => {
     const inCycle = checkModel(openModel(looped)).filter((f) => f.message === 'is its own ancestor').map((f) => f.where).sort();
     ok('each class in a cycle is its own ancestor, and one that only leads into it is not', inCycle.join() === 'class mlv:c-00003D,class mlv:c-000043');
 }
-refuses('a row holding both a class and a datatype', (m) => {
-    rowsNaming(m, 'mlv:c-000035')[0].types = ['class:mlv:c-000035', 'string'];
-}, /holds both classes and datatypes/);
-refuses('a row holding both an Entity and a Property class', (m) => {
-    rowsNaming(m, 'mlv:c-000035')[0].types = ['class:mlv:c-000035', 'class:mlv:c-000020'];
-}, /both Entities and Property classes/);
-refuses('a pattern on a datatype narrowing a number', (m) => {
-    m.datatypes['local:levelOfDetailRange'].pattern = '^1';
-}, /a pattern is for a string/);
-refuses('a range on a datatype narrowing a string', (m) => {
-    m.datatypes['local:levelOfDetailRange'] = { base: 'string', maximum_value: 10 };
-}, /needs an integer or a number/);
-refuses('a row naming a datatype the Version does not have', (m) => {
-    rowsNaming(m, 'mlv:c-0003e4')[0].types = ['datatype:local:nowhere'];
-}, /not a datatype of this Version/);
-refuses('a vocabulary on a row whose datatype narrows a number', (m) => {
-    Object.values(m.classes).flatMap((c) => c.properties).find((row) => row.vocabulary).types = ['datatype:local:levelOfDetailRange'];
-}, /a vocabulary value is a string/);
-refuses('a class taking in Mixins, which the model does not have', (m) => {
-    m.classes['mlv:c-000034'].mixins = [];
-}, /shape/);
-refuses('a Version whose root Entity has a parent', (m) => {
-    m.classes['mlv:c-000552'].is_a = 'mlv:c-000034';
-}, /root Entity/);
-refuses('a list that holds more at least than at most', (m) => {
-    m.classes['mlv:c-000552'].properties[0].cardinality = { minItems: 3, maxItems: 2 };
-}, /at least 3 but at most 2/);
-refuses('a JSON key used twice on one class', (m) => {
-    m.properties['local:label'] = { json: { name: 'description' } };
-}, /names both/, 'json');
-refuses('two properties given one RDF name', (m) => {
-    m.properties['local:label'] = { rdf: { name: rdf.propertyName('mlv:c-0003AC') } };
-}, /names both/, 'rdf');
-refuses('a value broader than itself', (m) => {
-    const vocabulary = Object.values(m.vocabularies).find((one) => one.values.length > 1);
-    vocabulary.values[0].broader = vocabulary.values[1].term;
-    vocabulary.values[1].broader = vocabulary.values[0].term;
-}, /broader than itself/, 'model');
-refuses('a row naming a property that does not exist', (m) => {
-    m.classes['mlv:c-000034'].properties.push({ property: 'mlv:c-0000ZZ', required: false });
-}, /shape|not a property/);
-refuses('an edge path that does not lead to its range', (m) => {
-    m.edges[0].forward.path = ['mlv:c-000553'];
-}, /the path .* leads from Asset to .*, not to Asset Structure/);
-refuses('an edge to a class that is not an Entity', (m) => {
-    m.edges[0].range = 'mlv:c-00004D';
-}, /is not an Entity/);
-refuses('two edges holding one verb to one Entity', (m) => {
-    m.edges.push({ ...structuredClone(m.edges[0]), id: 'mlv:e-000002' });
-}, /for to Asset is held by two edges/);
-refuses('an edge naming a verb the Version does not have', (m) => {
-    m.edges[0].reverse.verb = 'local:has';
-    m.terms['local:has'] = { label: 'Has', definition: '' };
-}, /is not a verb/);
-refuses('an edge excepting a class not beneath its end', (m) => {
-    m.edges[0].except = { range: ['mlv:c-000034'] };
-}, /which is not beneath/);
-refuses('an edge narrowed to a value no vocabulary of its class holds', (m) => {
-    m.edges[0].narrow = { domain: 'mlv:c-000034' };
-}, /neither a value of a Controlled Vocabulary it holds/);
-refuses('a verb paired with one that is not a verb', (m) => {
-    m.verbs['local:for'].pair = 'mlv:c-000034';
-}, /is not a verb/);
-refuses('two edges with one id', (m) => {
-    m.edges.push({ ...structuredClone(m.edges[0]), reverse: null });
-}, /id is held by two edges/);
 
 // ---- subsets, an Entity's colour, and its merge key ----
 
@@ -585,15 +470,6 @@ const presented = ((from) => {
     const nestedErrors = checkModel(openModel(nested)).filter((f) => f.severity === 'error');
     ok('a subset inside another, and a property filed in two, pass the check', !nestedErrors.length, nestedErrors.map((f) => f.message).join('; '));
 }
-refuses('a subset inside one the Version does not declare', (m) => {
-    m.version.subsets = { Functions: { parent: 'Asset', rank: 0 } };
-}, /does not declare/, 'model');
-refuses('a subset inside itself', (m) => {
-    m.version.subsets = { A: { parent: 'B', rank: 0 }, B: { parent: 'A', rank: 0 } };
-}, /sits inside itself/, 'model');
-refuses('a vocabulary filed in a subset the Version does not declare', (m) => {
-    Object.values(m.vocabularies)[0].inSubset = ['Nowhere'];
-}, /does not declare/, 'model');
 {
     const parent = Object.keys(raw.classes).find((id) => model.subclasses(id).length > 1);
     const ranked = structuredClone(raw);
@@ -707,7 +583,7 @@ ok('seed: a header colour is the swatch whose light fill it is, and another colo
 }
 {
     // One term, two classes, two things held: Members of an Asset Group and of a Participant Group.
-    const shared = changed(raw, (m) => {
+    const shared = changed((m) => {
         m.terms['local:members'] = { label: 'Members', definition: 'Holds the members of the group.' };
         m.classes['mlv:c-000560'].properties.push({ property: 'local:members', types: ['string'], required: false });
         m.classes['mlv:c-000020'].properties.push({ property: 'local:members', types: ['integer'], required: false });
@@ -750,12 +626,6 @@ ok('seed: a header colour is the swatch whose light fill it is, and another colo
         && structureValues[0].keys.find((one) => one.key === 'identifier').inPropertiesObject === false);
     ok('a root\'s rows in the properties object pass the check', !checkModel(m).some((f) => f.severity === 'error'));
 }
-refuses('rows in a properties object on a class with no Type field', (m) => {
-    m.classes['mlv:c-000034'].json = { inPropertiesObject: ['local:assetName'] };
-}, /shape/);
-refuses('a row in the properties object the class does not have', (m) => {
-    m.classes['mlv:c-000035'].json.inPropertiesObject = ['local:assetName'];
-}, /is not one of its own rows/, 'json');
 {
     const row = ((property, more = {}) => ({ property, required: false, ...more }));
     const at = ((key, body) => ({ kind: 'class', key, body }));
@@ -830,28 +700,6 @@ refuses('a row in the properties object the class does not have', (m) => {
     ok('term merge: refused where a class would hold the term on two rows',
         refused([...stored, at('class', 'both', { properties: [...group('local:m1').properties, ...group('local:m2').properties] })], /on 2 rows/));
 }
-refuses('a class in a subset the Version does not declare', (m) => {
-    m.classes['mlv:c-000034'].inSubset = ['Nowhere'];
-}, /which the Version does not declare/, 'model');
-refuses('a presentation on a value class', (m) => {
-    m.classes['mlv:c-000020'].presentation = { color: 'grey.300' };
-}, /only an Entity has/, 'model');
-refuses('a colour that is not a hue and a step', (m) => {
-    m.classes['mlv:c-000034'].presentation = { color: '#EBDEF0' };
-}, /shape/);
-refuses('a merge key through a row that is not there', (m) => {
-    Object.assign(m, presented(m));
-    m.classes['mlv:c-000034'].json.mergeKey = [['local:assetName', 'mlv:c-0003AC']];
-}, /Identifier Scope is not a row where the key takes it/, 'json');
-refuses('a merge key ending on a structured value', (m) => {
-    Object.assign(m, presented(m));
-    m.classes['mlv:c-000034'].json.mergeKey = [['local:assetName']];
-}, /ends on a structured value/, 'json');
-refuses('a merge key on a value class', (m) => {
-    m.classes['mlv:c-000560'].json = { mergeKey: [['mlv:c-000561']] };
-}, /which only an Entity has/, 'json');
-ok('every finding names the records it is about, the slice\'s and each broken copy\'s',
-    !unplaced.length && findings.every((f) => f.about?.length), unplaced.join('\n  '));
 {
     const aboutOf = ((m, test) => checkModel(openModel(m)).find(test)?.about ?? null);
     const keyClash = structuredClone(raw);
@@ -1144,7 +992,7 @@ cases.filter((one) => one.instance && one.expect.json === 'valid').forEach((one)
     && facts.reach[edge.id].domain.join() === model.edgeReach(edge, 'domain').join()
     && facts.reach[edge.id].range.join() === model.edgeReach(edge, 'range').join()
     && Object.keys(facts.reverseByVerb).length === Object.keys(raw.verbs).length);
-    const withDefaultVerb = ((verb) => checkModel(openModel(changed(raw, (m) => Object.assign(m.version, { defaultVerb: verb }))))
+    const withDefaultVerb = ((verb) => checkModel(openModel(changed((m) => Object.assign(m.version, { defaultVerb: verb }))))
         .filter((f) => f.message.includes('default verb')));
     ok('a default verb that is not one of the Version verbs is an error', withDefaultVerb('local:nothing').some((f) => f.severity === 'error'));
     ok('a default verb among its verbs passes', !withDefaultVerb('local:for').length);
