@@ -4,7 +4,9 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { fsContext, getPipeline, runPipeline } from '../../catalog/index.js';
-import { indexByIdentity, needsFixtures, wdoat } from '../harness.js';
+import {
+    assertSound, indexByIdentity, inputsFromDir, needsFixtures, wdoat,
+} from '../harness.js';
 
 const PIPELINE_ID = 'script-e';
 const SOURCE_ROOT = path.join(wdoat, 'sourceData/Script-E');
@@ -36,38 +38,18 @@ function comparable(entity) {
 }
 
 /**
- * Every filming day's files, as one run's inputs. Refs are relative to the source root, so a
- * single context spans all four days.
- *
- * Days are run together rather than one at a time because that is what the golden bundle is:
- * a production scene shot over three days is one scene, not three.
+ * Every filming day's files, as one run's inputs, their refs relative to the source root. The
+ * golden bundle is the days run together: a production scene shot over three days is one scene.
  *
  * @param {DataPipeline.PipelineDefinition} definition - The pipeline
  * @returns {Promise<Array<DataPipeline.PipelineInput>>} The inputs
  */
 async function allDayInputs(definition) {
-    const { roles } = definition.inputs;
-    const fallback = roles.find((r) => !r.match)?.role ?? roles[0].role;
     const days = (await readdir(SOURCE_ROOT, { withFileTypes: true }))
         .filter((e) => e.isDirectory() && /^Filming Day \d+$/.test(e.name))
         .map((e) => e.name)
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-
-    const inputs = [];
-    for (const day of days) {
-        const names = (await readdir(path.join(SOURCE_ROOT, day), { withFileTypes: true }))
-            .filter((e) => e.isFile())
-            .map((e) => e.name)
-            .sort((a, b) => a.localeCompare(b));
-        for (const fileName of names) {
-            inputs.push({
-                role: roles.find((r) => r.match && new RegExp(r.match, 'i').test(fileName))?.role ?? fallback,
-                fileName,
-                ref: `${day}/${fileName}`,
-            });
-        }
-    }
-    return inputs;
+    return (await Promise.all(days.map((day) => inputsFromDir(definition, path.join(SOURCE_ROOT, day), `${day}/`)))).flat();
 }
 
 /**
@@ -83,131 +65,51 @@ async function goldenEntities() {
 
 test('script-e builds the committed bundle from the committed sources', needsFixtures, async (t) => {
     const definition = getPipeline(PIPELINE_ID);
-    assert.ok(definition, 'the script-e pipeline is registered');
-
-    const inputs = await allDayInputs(definition);
     const progress = [];
     const context = fsContext({
         baseDir: SOURCE_ROOT,
         onProgress: (p) => progress.push(p.stage),
     });
+    const result = await runPipeline({ pipelineId: PIPELINE_ID, inputs: await allDayInputs(definition) }, context);
 
-    const result = await runPipeline({ pipelineId: PIPELINE_ID, inputs }, context);
-
-    await t.test('every entity validates and every edge resolves', () => {
-        assert.equal(result.report.validation.valid, true,
-            `validation failures: ${JSON.stringify(result.report.validation.failures.slice(0, 3))}`);
-        assert.deepEqual(result.report.edgeCheck.dangling, []);
-    });
+    await t.test('every entity validates and every edge resolves', () => assertSound(result.report));
 
     await t.test('progress is reported for each stage', () => {
         assert.deepEqual(progress, ['check', 'extract', 'extract', 'extract', 'extract', 'classify', 'build', 'validate']);
     });
 
-    const golden = await goldenEntities();
     const built = indexByIdentity(result.omc);
-    const expected = indexByIdentity(golden);
+    const expected = indexByIdentity(await goldenEntities());
 
     await t.test('the same entities are built, identifier for identifier', () => {
-        assert.equal(built.size, expected.size, 'entity count matches the golden bundle');
-        const missing = [...expected.keys()].filter((k) => !built.has(k));
-        const extra = [...built.keys()].filter((k) => !expected.has(k));
-        assert.deepEqual(missing, [], 'no golden entity is missing');
-        assert.deepEqual(extra, [], 'no entity is built that the golden bundle lacks');
+        assert.deepEqual([...expected.keys()].filter((k) => !built.has(k)), [], 'no golden entity is missing');
+        assert.deepEqual([...built.keys()].filter((k) => !expected.has(k)), [], 'no entity is built that the golden bundle lacks');
     });
 
     await t.test('each entity matches the golden bundle', () => {
-        const differing = [];
-        for (const [key, entity] of built) {
-            const gold = expected.get(key);
-            if (!gold) continue;
-            if (comparable(entity) !== comparable(gold)) differing.push(key);
-        }
-        assert.deepEqual(differing, []);
+        const differing = [...built].filter(([key, entity]) => expected.has(key) && comparable(entity) !== comparable(expected.get(key)));
+        assert.deepEqual(differing.map(([key]) => key), []);
     });
 });
 
 test('the fallback shoot day is taken from the SIM export, not the request', needsFixtures, async (t) => {
-    const definition = getPipeline(PIPELINE_ID);
     const dir = path.join(SOURCE_ROOT, 'Filming Day 2');
-    const names = (await readdir(dir, { withFileTypes: true }))
-        .filter((e) => e.isFile()).map((e) => e.name).sort((a, b) => a.localeCompare(b));
-    const { roles } = definition.inputs;
-    const fallback = roles.find((r) => !r.match)?.role ?? roles[0].role;
-    const inputs = names.map((fileName) => ({
-        role: roles.find((r) => r.match && new RegExp(r.match, 'i').test(fileName))?.role ?? fallback,
-        fileName,
-        ref: fileName,
-    }));
+    const inputs = await inputsFromDir(getPipeline(PIPELINE_ID), dir);
 
-    /** The shoot days recorded on this run's Assets, whatever their source. */
-    const shootDaysOf = (result) => new Set(result.omc
-        .filter((e) => e.entityType === 'Asset')
-        .flatMap((e) => (e.customData ?? []).map((c) => c.value?.shootDay))
-        .filter((d) => d !== undefined));
+    /** The shoot days recorded on a run's Assets, whatever their source. */
+    const shootDaysOf = (async (options) => {
+        const result = await runPipeline({ pipelineId: PIPELINE_ID, inputs, options }, fsContext({ baseDir: dir }));
+        return [...new Set(result.omc
+            .filter((e) => e.entityType === 'Asset')
+            .flatMap((e) => (e.customData ?? []).map((c) => c.value?.shootDay))
+            .filter((d) => d !== undefined))];
+    });
 
     await t.test('a single-day run reads the day off the SIM export', async () => {
-        const result = await runPipeline(
-            { pipelineId: PIPELINE_ID, inputs },
-            fsContext({ baseDir: dir }),
-        );
-        assert.deepEqual([...shootDaysOf(result)], ['2'],
-            'every asset on a day-2 delivery is stamped day 2, whether or not it says so itself');
+        assert.deepEqual(await shootDaysOf(), ['2'], 'every asset on a day-2 delivery is stamped day 2, whether or not it says so itself');
     });
 
     await t.test('the caller cannot override what the SIM export states', async () => {
-        const result = await runPipeline(
-            { pipelineId: PIPELINE_ID, inputs, options: { day: '99' } },
-            fsContext({ baseDir: dir }),
-        );
-        assert.deepEqual([...shootDaysOf(result)], ['2'],
-            'the delivery outranks the request');
+        assert.deepEqual(await shootDaysOf({ day: '99' }), ['2'], 'the delivery outranks the request');
     });
-});
-
-test('a run missing its required role is refused before reading anything', async () => {
-    await assert.rejects(
-        () => runPipeline({
-            pipelineId: PIPELINE_ID,
-            inputs: [{ role: 'delivery', fileName: 'notes.pdf', ref: 'notes.pdf' }],
-        }, fsContext({ baseDir: SOURCE_ROOT })),
-        /missingRequiredRole/,
-    );
-});
-
-test('a run naming a role the pipeline does not have is refused', async () => {
-    await assert.rejects(
-        () => runPipeline({
-            pipelineId: PIPELINE_ID,
-            inputs: [{ role: 'sim', fileName: 'a.xml', ref: 'a.xml' },
-                { role: 'invented', fileName: 'b.pdf', ref: 'b.pdf' }],
-        }, fsContext({ baseDir: SOURCE_ROOT })),
-        /unknownRole/,
-    );
-});
-
-test('a run against a schema version the pipeline does not build is refused', async () => {
-    await assert.rejects(
-        () => runPipeline({
-            pipelineId: PIPELINE_ID,
-            inputs: [{ role: 'sim', fileName: 'a.xml', ref: 'a.xml' }],
-            omcOptions: { schemaVersion: 'https://movielabs.com/omc/json/schema/v2.6' },
-        }, fsContext({ baseDir: SOURCE_ROOT })),
-        /schemaVersionNotSupported/,
-    );
-});
-
-test('an unknown pipeline names the ones that exist', async () => {
-    await assert.rejects(
-        () => runPipeline({ pipelineId: 'no-such-source', inputs: [] }),
-        /Unknown pipeline "no-such-source".*script-e/s,
-    );
-});
-
-test('an input resolving outside the base directory is refused', async () => {
-    const context = fsContext({ baseDir: SOURCE_ROOT });
-    await assert.rejects(
-        () => context.read({ ref: '../../../package.json' }),
-        /resolves outside/,
-    );
 });

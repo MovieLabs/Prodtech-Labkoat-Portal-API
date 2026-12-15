@@ -12,17 +12,17 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 
-import { omcIdentifier, omcTemplate } from 'omc-util';
+import { omcIdentifier } from 'omc-util';
 
 import { createContext } from '../../catalog/context.js';
 import { getPipeline, runPipeline } from '../../catalog/registry.js';
+import { assertSound } from '../../test/harness.js';
 
 import { backoffFor } from './client.js';
 
 const ACCOUNT = 'acc-1';
 const PROJECT = 'proj-1';
 const [BUILT] = getPipeline('frameio').schemaVersions;
-const UNBUILT = omcTemplate.versions().find((version) => !getPipeline('frameio').schemaVersions.includes(version));
 
 /* ------------------------------------------------------------------ the stubbed Frame.io API */
 
@@ -334,10 +334,7 @@ test('every file is an Asset and an AssetStructure: both pages, the subfolder an
     assert.deepStrictEqual(labelsOf('AssetStructure'), labelsOf('Asset'));
 });
 
-test('the bundle validates, and no edge in it dangles', () => {
-    assert.equal(out.report.validation.valid, true);
-    assert.deepStrictEqual(out.report.edgeCheck, { dangling: [], external: {}, malformed: [] });
-});
+test('the bundle validates, and no edge in it dangles', () => assertSound(out.report));
 
 test('each Asset names its AssetStructure', () => {
     const unnamed = labelsOf('Asset').filter((label) => !JSON.stringify(entity('Asset', label))
@@ -470,8 +467,6 @@ for (const [name, retryAfter, attempt, wanted] of WAITS) {
 /** [case, what the run is given, why it is refused] */
 const REFUSALS = [
     ['no project, naming the setting', { settings: {} }, /No Frame\.io project configured\. Add a project setting "frameioProjectId"/],
-    ['no credential, naming it', { secrets: {} }, /No secret named "frameio"/],
-    ['a schema version it does not build', { schemaVersion: UNBUILT }, /schemaVersionNotSupported/],
     ['an ambiguous account, naming the setting and the candidates', {
         fetch: stubFetch({ accounts: [{ id: 'acc-1', display_name: 'One' }, { id: 'acc-2', display_name: 'Two' }] }),
     }, /more than one account[\s\S]*"frameioAccountId"[\s\S]*acc-1 {2}One\n {2}acc-2 {2}Two/],

@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -22,9 +23,10 @@ export const needsFixtures = fixturesRoot ? {} : { skip: 'PIPELINE_FIXTURES is n
  *
  * @param {DataPipeline.PipelineDefinition} definition - The pipeline
  * @param {string} dir - Directory to read
+ * @param {string} [refPrefix] - Put before each file name to make its ref
  * @returns {Promise<Array<DataPipeline.PipelineInput>>} The inputs, sorted by file name
  */
-export async function inputsFromDir(definition, dir) {
+export async function inputsFromDir(definition, dir, refPrefix = '') {
     const { roles } = definition.inputs;
     const fallback = roles.find((r) => !r.match)?.role ?? roles[0].role;
     const names = (await readdir(dir, { withFileTypes: true }))
@@ -35,7 +37,7 @@ export async function inputsFromDir(definition, dir) {
     return names.map((fileName) => ({
         role: roles.find((r) => r.match && new RegExp(r.match, 'i').test(fileName))?.role ?? fallback,
         fileName,
-        ref: fileName,
+        ref: refPrefix + fileName,
     }));
 }
 
@@ -71,4 +73,16 @@ export async function runFixture({ pipelineId, dir, omcOptions = {} }) {
  */
 export function indexByIdentity(entities) {
     return new Map(entities.map((e) => [`${e.entityType}|${e.identifier[0].identifierValue}`, e]));
+}
+
+/**
+ * Assert that a run's bundle validates and that no edge in it dangles or is malformed.
+ *
+ * @param {DataPipeline.PipelineRunReport} report - The run's report
+ */
+export function assertSound(report) {
+    assert.deepStrictEqual(
+        [report.validation.failures.slice(0, 3), report.edgeCheck.dangling, report.edgeCheck.malformed],
+        [[], [], []],
+    );
 }

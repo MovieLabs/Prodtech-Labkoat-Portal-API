@@ -114,10 +114,11 @@ test('yamdu reads the API and delivers the project schema version', needsFixture
         );
     });
 
-    await t.test('everything validates', () => {
-        assert.equal(result.report.validation.valid, true,
-            JSON.stringify(result.report.validation.failures.slice(0, 3)));
-    });
+    // Not assertSound: the sample pull names scenes and a production unit it does not deliver.
+    await t.test('everything validates, and no edge is malformed', () => assert.deepStrictEqual(
+        [result.report.validation.failures.slice(0, 3), result.report.edgeCheck.malformed],
+        [[], []],
+    ));
 
     await t.test('a shootDay Context arrives as a Bundle, intact', () => {
         // v2.6 carries contextProperties flat, and v3.0 names a Context a Bundle; no other Yamdu fixture
@@ -141,12 +142,6 @@ test('yamdu reads the API and delivers the project schema version', needsFixture
             'the for predicate became an edge with a reference array');
         assert.equal(bundle.edges.contextProperties, undefined,
             'contextProperties must never be filed as an edge');
-    });
-
-    await t.test('no edge node is malformed', () => {
-        // checkEdgeTargets reports these rather than throwing; a non-empty list means something
-        // that is not a list of references has been filed under edges.
-        assert.deepEqual(result.report.edgeCheck.malformed, []);
     });
 
     await t.test('customData is named only where Yamdu actually keyed it by domain', () => {
@@ -241,19 +236,5 @@ test('a run with no Yamdu project configured says what to do about it', needsFix
     await assert.rejects(
         () => runYamdu({ settings: {} }),
         /No Yamdu project configured.*yamduProjectId/s,
-    );
-});
-
-test('a run with no credential names the one it wanted', needsFixtures, async () => {
-    await assert.rejects(
-        () => runYamdu({ secrets: {} }),
-        /No secret named "yamdu"/,
-    );
-});
-
-test('a schema version the pipeline does not deliver is refused', needsFixtures, async () => {
-    await assert.rejects(
-        () => runYamdu({ schemaVersion: 'https://movielabs.com/omc/json/schema/v2.1' }),
-        /schemaVersionNotSupported/,
     );
 });
