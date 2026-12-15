@@ -45,8 +45,6 @@ import {
     KINDS, SECTION, assembleFrom, canonical, diffRecords, entryOf, fromRecords, fromSnapshot, record, recordId, reidentify, termIdsIn, toSnapshot,
 } from './records.js';
 
-export { ConflictError, ValidationError };
-
 const VERSION_ID = new RegExp(formatSchema().$defs.versionId.pattern);
 /** How many keys a create tries before it gives up on a race. */
 const CREATE_ATTEMPTS = 5;

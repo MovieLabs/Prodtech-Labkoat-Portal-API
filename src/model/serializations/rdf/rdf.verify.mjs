@@ -1,0 +1,137 @@
+/**
+ * What the RDF serialization writes of the slice: its names, the ontology and the SHACL shapes,
+ * which must parse with nothing dangling, and each valid test instance in `fixtures/slice.cases.json`
+ * converted with every key known (ADR-0006, types 1 and 6).
+ */
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+import {
+    changed, excepting, nested, sharedTerm, slice,
+} from '../../fixtures/slice.mjs';
+import { openModel } from '../../openModel.js';
+import { SERIALIZATIONS } from '../index.js';
+
+import { checkTurtle } from './checkTurtle.js';
+import { jsonToRdf } from './fromJson.js';
+
+import { genOntology, genShapes, openRdf } from './index.js';
+
+const raw = slice();
+const model = openModel(raw);
+const rdf = openRdf(model);
+const ontology = genOntology(model);
+const shapes = genShapes(model);
+const viewOf = ((kind, key, m = model) => SERIALIZATIONS.find((one) => one.name === 'rdf').view(m, kind, key));
+/** The Turtle block describing the concept labelled `label`. */
+const blockOf = ((turtle, label) => turtle.split('\n\n').find((one) => one.includes(`skos:prefLabel "${label}"`)) ?? '');
+
+const NAMES = [
+    ['a class is PascalCase', () => rdf.className('mlv:c-000043'), 'DigitalAudio'],
+    ['a property has has', () => rdf.propertyName('mlv:c-0003AC'), 'hasIdentifierScope'],
+    ['a property already named Is keeps it', () => openRdf(openModel(changed((m) => { m.terms['mlv:c-0003AC'].label = 'Is Scoped'; }))).propertyName('mlv:c-0003AC'), 'isScoped'],
+];
+for (const [name, got, wanted] of NAMES) test(name, () => assert.deepStrictEqual(got(), wanted));
+
+test('the ontology and shapes parse, and nothing in them dangles', () => {
+    assert.deepStrictEqual(checkTurtle(ontology, shapes, raw.version.rdf.namespace).problems, []);
+});
+
+test('a Subclass is a class, and RDF declares no Type property', () => {
+    assert.match(ontology, /^omc:DigitalAudio$/m);
+    assert.doesNotMatch(ontology, /assetStructureType/i);
+});
+
+test('a Subclass-only property used elsewhere is a warning, not a violation', () => assert.match(shapes, /omc:hasAudioSampleRateUsageShape[^.]*sh:severity sh:Warning/s));
+
+test('an edge verb is a property beneath the generic verb, inverse of the intrinsic end', () => {
+    assert.match(ontology, /omc:forAsset\n[^.]*rdfs:subPropertyOf omc:for[^.]*owl:inverseOf omc:hasAssetStructure/s);
+});
+
+test('an optional list holding at least two when given is, in SHACL, none or at least two', () => {
+    const optional = openModel(changed((m) => Object.assign(m.classes['mlv:c-000034'].properties.find((row) => row.property === 'local:assetName'), {
+        required: false, cardinality: { minItems: 2, maxItems: null },
+    })));
+    const written = genShapes(optional);
+    assert.ok(written.includes('sh:or ( [ sh:property [ sh:path omc:hasAssetName ; sh:maxCount 0 ] ] [ sh:property [ sh:path omc:hasAssetName ; sh:minCount 2 ] ] )'));
+    assert.deepStrictEqual(checkTurtle(genOntology(optional), written, raw.version.rdf.namespace).problems, []);
+});
+
+test('each class\'s shape holds what its own row holds, not a union over both', () => {
+    const shared = openModel(sharedTerm());
+    const at = openRdf(shared);
+    const written = genShapes(shared);
+    for (const [id, datatype] of [['mlv:c-000560', 'string'], ['mlv:c-000020', 'integer']]) {
+        assert.ok(written.includes(`sh:targetClass omc:${at.className(id)} ;\n  sh:property [ sh:path omc:hasMembers ; sh:datatype xsd:${datatype} ]`), at.className(id));
+    }
+});
+
+test('an edge with exceptions is stated over the classes covering what it reaches, not the class above them', () => {
+    const m = openModel(excepting());
+    const at = openRdf(m);
+    const turtle = genOntology(m);
+    const name = `omc:${at.verbName('local:for')}${at.className('mlv:c-000552')}`;
+    const ranges = turtle.slice(turtle.indexOf(`${name}\n`)).split(' .\n')[0].split('\n').find((line) => line.includes('rangeIncludes'));
+    assert.deepStrictEqual(['mlv:c-000034', 'mlv:c-000035', 'mlv:c-000552'].map((id) => new RegExp(`omc:${at.className(id)}\\b`).test(ranges)), [true, false, false]);
+});
+
+// ---- a vocabulary of Mesh › NURBS Surface › Cube, listing only the narrowest ----
+
+const narrowest = nested('narrowest');
+const narrowestModel = openModel(narrowest.raw);
+const vocabulary = genOntology(narrowestModel);
+
+test('every term is a concept of the scheme, and the scheme names its top one', () => {
+    assert.match(blockOf(vocabulary, 'Mesh'), /skos:topConceptOf/);
+    assert.match(blockOf(vocabulary, 'Cube'), /skos:broader/);
+    assert.match(vocabulary, /skos:hasTopConcept/);
+});
+
+test('only a listed term is a value', () => {
+    assert.doesNotMatch(blockOf(vocabulary, 'Mesh'), /skos:notation|rdf:type skos:Concept,/);
+    assert.match(blockOf(vocabulary, 'Cube'), /rdf:type skos:Concept, omc:/);
+});
+
+test('a term whose broader term the vocabulary lacks is a top concept, and a value where the top ones are listed', () => {
+    const top = nested('top');
+    top.raw.vocabularies[top.id].values[1].broader = 'local:gone';
+    const block = blockOf(genOntology(openModel(top.raw)), 'NURBS Surface');
+    assert.match(block, /skos:topConceptOf/);
+    assert.match(block, /rdf:type skos:Concept, omc:/);
+});
+
+test('a shape allows only the listed values', () => {
+    const allowed = genShapes(narrowestModel).match(/sh:in \(([^)]*)\)/)?.[1].trim().split(/\s+/) ?? [];
+    assert.equal(allowed.length, 1);
+    assert.match(allowed[0], /ube/);
+});
+
+// ---- the view of a record ----
+
+test('a named datatype is declared as an OWL 2 restriction of its base', () => {
+    const turtle = viewOf('datatype', 'local:levelOfDetailRange').snippet.text;
+    for (const part of [/rdf:type rdfs:Datatype/, /owl:onDatatype xsd:integer/, /xsd:minInclusive 1/]) assert.match(turtle, part);
+});
+
+test('a property is its declaration and its shapes, as Turtle', () => {
+    const turtle = viewOf('property', 'mlv:c-0003AC').snippet.text;
+    assert.match(turtle, /^omc:hasIdentifierScope/);
+    assert.match(turtle, /omc:hasIdentifierScopeValueShape/);
+});
+
+test('a class is its declaration and its own shapes, picked by the record they are about', () => {
+    const turtle = viewOf('class', 'mlv:c-000034').snippet.text;
+    assert.match(turtle, /^omc:Asset\n/);
+    assert.match(turtle, /^omc:AssetShape$/m);
+});
+
+test('the Version opens with the prefixes', () => assert.match(viewOf('version', raw.version.id).snippet.text, /^@prefix omc:/));
+
+// ---- the test instances convert ----
+
+const cases = JSON.parse(readFileSync(new URL('../../fixtures/slice.cases.json', import.meta.url), 'utf8'));
+for (const one of cases.filter((each) => each.instance && each.expect.json === 'valid')) {
+    test(`${one.name} converts to RDF with every key known`, () => assert.deepStrictEqual(jsonToRdf(model, one.instance).unknown, []));
+}

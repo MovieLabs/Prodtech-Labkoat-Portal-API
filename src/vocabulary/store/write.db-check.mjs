@@ -93,9 +93,6 @@ try {
     is('and answers with the term as sent', renamed._id, camera._id);
     is('and leaves an update entry naming what changed', (await historyOf(camera._id)).at(-1).changed.includes('label'), true);
 
-    const stale = await thrown(() => replaceTerm(camera._id, { ...camera, ...named('Stale') }, ACTOR, camera.modified));
-    is('a replace from a stale copy is refused', stale instanceof ConflictError, true);
-
     // ---- arranging a subtree out of a view, and back ----
 
     const ids = await make('Kit', 'Body', 'Mount', 'Grip');

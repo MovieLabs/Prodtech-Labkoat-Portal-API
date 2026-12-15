@@ -15,7 +15,7 @@
  * @module vocabulary/store/write
  */
 
-import { ConflictError, ValidationError } from '../../concurrency.js';
+import { ValidationError } from '../../concurrency.js';
 import { arrangementOf, withEveryRowList } from '../arrangement.js';
 import { prepareDictionaryValues } from '../dictionaries.js';
 import { PROFILE_KINDS, profileKindOf } from '../exportProfiles.js';
@@ -36,8 +36,6 @@ import {
     validateExportProfile,
 } from './validate.js';
 import { vocabularyWrite } from './vocabularyWrite.js';
-
-export { ConflictError };
 
 /** What one record is as stored once `commit` has answered: as written, or as it already was. */
 const storedAs = (async (work, outcome, kind, id) => outcome.written.find((doc) => doc._id === id)

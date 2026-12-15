@@ -1,0 +1,196 @@
+/**
+ * What the JSON serialization writes of the slice: its names and Type values, a vocabulary's values,
+ * its view of a record, and the JSON Schema, which must give each test instance in
+ * `fixtures/slice.cases.json` the verdict the published v3.0 schema gives (ADR-0006, types 1 and 6).
+ */
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+import Ajv2019 from 'ajv/dist/2019.js';
+import addFormats from 'ajv-formats';
+
+import {
+    ASSET_NAME_FULL, changed, excepting, nested, presented, sharedTerm, slice,
+} from '../../fixtures/slice.mjs';
+import { openModel } from '../../openModel.js';
+import { SERIALIZATIONS } from '../index.js';
+
+import {
+    genGeneralConfig, genJsonSchema, genSubclassTable, openJson,
+} from './index.js';
+
+const ASSET = 'mlv:c-000034';
+const STRUCTURE = 'mlv:c-000035';
+const AUDIO = 'mlv:c-000043';
+const raw = slice();
+const model = openModel(raw);
+const json = openJson(model);
+const schema = genJsonSchema(model);
+const structureDef = schema.$defs.Asset.properties.AssetStructure;
+const viewOf = ((kind, key, m = model) => SERIALIZATIONS.find((one) => one.name === 'json').view(m, kind, key));
+const jsonOf = ((m) => openJson(openModel(m)));
+/** Every definition the schema gives `key` as a property, wherever it is. */
+const definitionsOf = ((node, key, found = []) => {
+    if (node && typeof node === 'object') {
+        if (node.properties?.[key]) found.push(node.properties[key]);
+        Object.values(node).forEach((inner) => definitionsOf(inner, key, found));
+    }
+    return found;
+});
+
+const shortened = changed((m) => Reflect.deleteProperty(m.classes[AUDIO], 'json'));
+const unshortened = changed((m) => {
+    delete m.classes[AUDIO].json;
+    m.classes[STRUCTURE].json.typeField.shortSegments = false;
+});
+/** The slice with subtypes named by label, and the Digital Audio class changed. */
+const byLabel = ((change = (() => {})) => jsonOf(changed((m) => {
+    m.version.json.labelSubtypes = true;
+    delete m.classes[AUDIO].json;
+    change(m.classes[AUDIO]);
+})));
+const values = nested();
+const cube = values.raw.vocabularies[values.id].values[2];
+const bagged = openModel(changed((m) => Object.assign(m.classes[STRUCTURE].json, { inPropertiesObject: ['local:assetStructureName'] })));
+const sampleRate = model.propertyIds().find((id) => json.jsonKey(id) === 'audioSampleRate');
+
+const NAMES = [
+    ['a class is named in PascalCase', () => json.className(STRUCTURE), 'AssetStructure'],
+    ['a value\'s key is camelCase, an edge\'s its class\'s name', () => [json.jsonKey('mlv:c-0003AC'), json.jsonKey(STRUCTURE)], ['identifierScope', 'AssetStructure']],
+    ['a Type value is the segments below its root, the root\'s own its name', () => [json.typeValue(AUDIO), json.typeValue(STRUCTURE)], ['digital.audio', 'assetStructure']],
+    ['a Type root names its Type field and its properties object', () => [json.typeKey(STRUCTURE), json.bagKey(STRUCTURE)], ['assetStructureType', 'assetStructureProperties']],
+    ['a segment leaves out the words of the classes above it, below the root', () => [jsonOf(shortened).typeValue(AUDIO), jsonOf(shortened).derivedClassName(AUDIO)], ['digital.audio', 'audio']],
+    ['unless short segments are off', () => jsonOf(unshortened).derivedClassName(AUDIO), 'digitalAudio'],
+    ['subtypes named by label are each class\'s name in camelCase; the root keeps its own', () => [byLabel().typeValue(AUDIO), byLabel().typeValue(STRUCTURE)], ['digitalAudio', 'assetStructure']],
+    ['by label, a subtype\'s name override is its whole value', () => byLabel((one) => { one.json = { name: 'sound' }; }).typeValue(AUDIO), 'sound'],
+    ['an abstract class is no Type value', () => byLabel((one) => { one.abstract = true; }).typeValues(STRUCTURE).includes('digitalAudio'), false],
+    ['a value is its own name', () => jsonOf(values.raw).valueName(values.id, cube), 'cube'],
+    ['or is joined to its broader values with dots, where the Version says so', () => jsonOf(nested(undefined, true).raw).valueName(values.id, cube), 'mesh.nurbsSurface.cube'],
+    ['a path through a row only Subclasses have goes through the properties object', () => json.keysAlong(STRUCTURE, [sampleRate]).join('.'), 'assetStructureProperties.audioSampleRate'],
+    ['and resolves back', () => json.resolvePath(STRUCTURE, ['assetStructureProperties', 'audioSampleRate']), [sampleRate]],
+    ['a root\'s row listed in its properties object is reached through it, and only so', () => {
+        const at = openJson(bagged);
+        return [at.keysAlong(STRUCTURE, ['local:assetStructureName']).join('.'), at.resolvePath(STRUCTURE, ['assetStructureProperties', 'assetStructureName']), at.resolvePath(STRUCTURE, ['assetStructureName'])];
+    }, ['assetStructureProperties.assetStructureName', ['local:assetStructureName'], null]],
+];
+for (const [name, got, wanted] of NAMES) test(name, () => assert.deepStrictEqual(got(), wanted));
+
+const presentedModel = openModel(presented());
+const VIEWS = [
+    ['a class a Type chooses is shown as its subtype schema, its Type value fixed', () => JSON.parse(viewOf('class', AUDIO).snippet.text).properties.assetStructureType.const, 'digital.audio'],
+    ['and its Type value is among its facts', () => viewOf('class', AUDIO).facts.find((one) => one.label === 'assetStructureType')?.value, 'digital.audio'],
+    ['an Entity is shown with its entityType', () => JSON.parse(viewOf('class', ASSET).snippet.text).properties.entityType.const, 'Asset'],
+    ['a class shows the name its override replaces', () => viewOf('class', 'mlv:c-000481').derived.name, 'digitalObject'],
+    ['a vocabulary is its list of values, to be read, not edited', () => {
+        const shown = viewOf('vocabulary', Object.keys(raw.vocabularies)[0]);
+        return ['values' in shown, Array.isArray(JSON.parse(shown.snippet.text)['x-controlledValues'])];
+    }, [false, true]],
+    ['only the listed values are written', () => {
+        const { id, raw: listed } = nested('narrowest');
+        return JSON.parse(viewOf('vocabulary', id, openModel(listed)).snippet.text);
+    }, { 'x-controlledValues': ['cube'] }],
+    ['each part of a merge key is given as JSON writes it, and not again among the facts', () => {
+        const shown = viewOf('class', ASSET, presentedModel);
+        return [shown.paths, shown.facts.some((one) => one.label === 'Merge key')];
+    }, [[{ path: ASSET_NAME_FULL, text: 'assetName.fullName' }], false]],
+    ['an Entity offers no name override, and no class offers short segments', () => [viewOf('class', ASSET).hidden, viewOf('class', AUDIO).hidden], [['name', 'typeField.shortSegments'], ['typeField.shortSegments']]],
+    ['generalConfig gives an Entity\'s group as its subset\'s title or name, its colour as a swatch name, its merge key as dotted JSON keys', () => {
+        const config = genGeneralConfig(presentedModel);
+        return [config.Asset, config.AssetStructure];
+    }, [{ group: 'Asset', color: 'purple.100', mergeKey: ['assetName.fullName'] }, { mergeKey: [] }]],
+];
+for (const [name, got, wanted] of VIEWS) test(name, () => assert.deepStrictEqual(got(), wanted));
+
+const sharedSchema = genJsonSchema(openModel(sharedTerm()));
+const edgesSchema = genJsonSchema(openModel(changed((m) => Object.assign(m.version.json, { layout: { ...m.version.json.layout, edges: '#/$defs/core/properties/edges' } }))));
+const SCHEMA = [
+    ['a named datatype is written where it is used: its base, narrowed', () => definitionsOf(schema, 'levelOfDetail').map(({ type, minimum, maximum }) => ({ type, minimum, maximum })),
+        [{ type: ['integer', 'null'], minimum: 1, maximum: 100 }]],
+    ['each class\'s definition of one term holds what its own row holds', () => definitionsOf(sharedSchema, 'members').map((one) => one.type[0]).sort(), ['integer', 'string']],
+    ['an edge written in the edges object is under its verb, on the Entity holding it', () => Boolean(structureDef.properties.edges.properties.for?.properties.Asset), true],
+    ['with the layout naming one, every Entity shares one edges object', () => [
+        edgesSchema.$defs.Asset.properties.Asset.properties.edges.$ref, Boolean(edgesSchema.$defs.core.properties.edges.properties.for.properties.Asset),
+    ], ['#/$defs/core/properties/edges', true]],
+    ['a Type root gets its Type field, listing itself first and every Subclass, and its open properties object', () => {
+        const subtypes = structureDef.properties.assetStructureType['x-controlledSubtypes'];
+        return [subtypes[0], subtypes.includes('digital.audio'), structureDef.properties.assetStructureProperties.additionalProperties];
+    }, ['assetStructure', true, true]],
+    ['a Type is always required, and never null', () => [structureDef.required.includes('assetStructureType'), structureDef.properties.assetStructureType.type], [true, 'string']],
+    ['an abstract Type root is still written, and is no value of its Type', () => {
+        const def = genJsonSchema(openModel(changed((m) => Object.assign(m.classes[STRUCTURE], { abstract: true })))).$defs.Asset.properties.AssetStructure;
+        return [Boolean(def), def.properties.assetStructureType['x-controlledSubtypes'].includes('assetStructure')];
+    }, [true, false]],
+    ['a root\'s row listed in its properties object is written there, not at the top level', () => {
+        const def = genJsonSchema(bagged).$defs.Asset.properties.AssetStructure;
+        return ['assetStructureName' in def.properties, 'assetStructureName' in def.properties.assetStructureProperties.properties];
+    }, [false, true]],
+    ['a reference holds the property the Version names, whatever JSON calls the class it holds', () => {
+        const renamed = genJsonSchema(openModel(changed((m) => Object.assign(m.classes['mlv:c-000020'], { json: { name: 'Id' } }))));
+        return Boolean((renamed.$defs.core?.properties?.reference ?? renamed.$defs.reference)?.properties?.identifier);
+    }, true],
+    ['the subclass table gives each Type value the keys allowed on it, inherited ones included', () => {
+        const table = genSubclassTable(model).roots.find((one) => one.class === STRUCTURE);
+        return [table.typeKey, table.values.find((one) => one.value === 'digital.audio').keys.some((one) => one.key === 'identifier')];
+    }, ['assetStructureType', true]],
+    ['and says which keys go in the properties object', () => {
+        const table = openJson(bagged).subclassTable().find((one) => one.class === STRUCTURE).values;
+        return [
+            table.find((one) => one.class === 'mlv:c-000481').keys.find((one) => one.key === 'assetStructureName').inPropertiesObject,
+            table[0].keys.find((one) => one.key === 'identifier').inPropertiesObject,
+        ];
+    }, [true, false]],
+    ['an edge with exceptions is written at the ends it reaches', () => {
+        const ends = genJsonSchema(openModel(excepting())).$defs.Asset.properties.AssetStructure.properties.edges.properties.for.properties;
+        return ['Asset' in ends, 'AssetStructure' in ends];
+    }, [true, false]],
+];
+for (const [name, got, wanted] of SCHEMA) test(name, () => assert.deepStrictEqual(got(), wanted));
+
+// ---- the schema validates as the published one does ----
+
+const ajv = new Ajv2019({ allErrors: true, strict: true, allowUnionTypes: true });
+addFormats(ajv);
+ajv.addKeyword({ keyword: 'x-controlledValues', schemaType: 'array' });
+ajv.addKeyword({ keyword: 'x-controlledSubtypes', schemaType: 'array' });
+const compiled = new Map();
+/** A validator for a schema, compiled once. A subtype schema's $ref reaches the slice's, so that is compiled first. */
+const validatorOf = ((one) => {
+    if (!compiled.has(schema)) compiled.set(schema, ajv.compile(schema));
+    if (!compiled.has(one)) compiled.set(one, ajv.compile(one));
+    return compiled.get(one);
+});
+
+test('the generated schema compiles in strict mode', () => assert.doesNotThrow(() => validatorOf(schema)));
+
+const cases = JSON.parse(readFileSync(new URL('../../fixtures/slice.cases.json', import.meta.url), 'utf8'));
+for (const one of cases.filter((each) => each.expect.json)) {
+    test(`${one.name} is ${one.expect.json}`, () => {
+        const validate = validatorOf(schema);
+        assert.equal(validate(one.instance), one.expect.json === 'valid', JSON.stringify(validate.errors));
+    });
+}
+
+const audio = genJsonSchema(model, { subtype: AUDIO });
+
+test('a subtype schema refers to its root\'s published definition and fixes the Type value', () => {
+    assert.deepStrictEqual(
+        [audio.allOf[0].$ref, audio.properties.assetStructureType.const, '$id' in audio],
+        [`${raw.version.json.schemaVersion}#/$defs/Asset/properties/AssetStructure`, 'digital.audio', false],
+    );
+});
+
+test('a subtype schema accepts its own value and keys, and refuses another value or a key it does not allow', () => {
+    const allowed = audio.properties.assetStructureProperties.properties;
+    const other = Object.keys(structureDef.properties.assetStructureProperties.properties).find((key) => !(key in allowed));
+    assert.ok(other, 'the root allows a key the subtype does not');
+    const validate = validatorOf(audio);
+    const refusedAt = ((instance, path) => {
+        validate(instance);
+        return (validate.errors ?? []).filter((one) => one.instancePath.startsWith(path)).map((one) => one.keyword);
+    });
+    assert.deepStrictEqual(refusedAt({ assetStructureType: 'digital.audio', assetStructureProperties: {} }, '/assetStructure'), []);
+    assert.ok(refusedAt({ assetStructureType: 'digital.image' }, '/assetStructureType').includes('const'), 'another Type value');
+    assert.ok(refusedAt({ assetStructureType: 'digital.audio', assetStructureProperties: { [other]: null } }, '/assetStructureProperties').includes('additionalProperties'), 'a key not allowed');
+});

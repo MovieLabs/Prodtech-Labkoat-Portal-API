@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { changed, slice } from '../../fixtures/slice.mjs';
+import { changed, nested, slice } from '../../fixtures/slice.mjs';
 import { openModel } from '../../openModel.js';
 import { toRecords } from '../../store/records.js';
 import { SERIALIZATIONS } from '../index.js';
@@ -60,6 +60,20 @@ test('a class\'s properties and relationships are Tables apart, as a document ci
 test('a class with no relationships has a Table saying so, though its own view leaves the section out', () => {
     assert.deepStrictEqual(openDocs(model).tableFor('edges', 'mlv:c-000034'), { caption: 'Relationships for Asset', markdown: 'No relationships.' });
     assert.doesNotMatch(viewOf(model, 'class', 'mlv:c-000034'), /Relationships for/);
+});
+
+test('a values table indents each term beneath its broader one, those that are not values in italics and noted', () => {
+    const { id, raw: listed } = nested('narrowest');
+    const m = openModel(listed);
+    const { caption, markdown } = openDocs(m).valuesTable(id);
+    assert.equal(caption, `Values of ${m.label(id)} (suggested)`);
+    for (const line of ['| *Mesh* |', '| &emsp;*NURBS Surface* |', '| &emsp;&emsp;Cube |', 'Terms in italics group', '**Definition**']) assert.ok(markdown.includes(line), line);
+});
+
+test('a values table has no Definition column where no term has a definition', () => {
+    const { id, raw: listed } = nested('narrowest');
+    ['local:mesh', 'local:nurbsSurface', 'local:cube'].forEach((term) => Object.assign(listed.terms[term], { definition: '' }));
+    assert.doesNotMatch(openDocs(openModel(listed)).valuesTable(id).markdown, /\*\*Definition\*\*/);
 });
 
 /** [case, the Table asked for, the record, why it is refused] */

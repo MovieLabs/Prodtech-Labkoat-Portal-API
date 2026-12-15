@@ -33,6 +33,9 @@ const REFUSALS = [
     ['a class taking in Mixins, which the model does not have', (m) => { m.classes['mlv:c-000034'].mixins = []; }, /shape/],
     ['a Version whose root Entity has a parent', (m) => { m.classes['mlv:c-000552'].is_a = 'mlv:c-000034'; }, /root Entity/],
     ['a list that holds more at least than at most', (m) => { m.classes['mlv:c-000552'].properties[0].cardinality = { minItems: 3, maxItems: 2 }; }, /at least 3 but at most 2/],
+    ['a class holding a term on its own row and an inherited one', (m) => { m.classes['mlv:c-000481'].properties.push({ ...m.classes['mlv:c-000035'].properties[0] }); },
+        /twice, counting inherited rows/, 'model'],
+    ['a Version listing no Dictionaries', (m) => { m.version.dictionaries = []; }, /shape/],
     ['a JSON key used twice on one class', (m) => { m.properties['local:label'] = { json: { name: 'description' } }; }, /names both/, 'json'],
     ['two properties given one RDF name', (m) => { m.properties['local:label'] = { rdf: { name: rdfName } }; }, /names both/, 'rdf'],
     ['a value broader than itself', (m) => {

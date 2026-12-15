@@ -20,3 +20,45 @@ export const changed = ((change) => {
 
 /** Every class row naming a property, in a model.json. */
 export const rowsNaming = ((m, propertyId) => Object.values(m.classes).flatMap((c) => c.properties.filter((row) => row.property === propertyId)));
+
+/**
+ * The slice with its first vocabulary holding Mesh › NURBS Surface › Cube, one beneath the other.
+ *
+ * @param {string} [listed] - What the vocabulary lists: every value unless `top` or `narrowest`
+ * @param {boolean} [dotted] - Whether the Version joins a value to its broader values with dots
+ * @returns {{id: string, raw: object}} The vocabulary's id, and the changed slice
+ */
+export const nested = ((listed, dotted = false) => {
+    const raw = slice();
+    const [id] = Object.keys(raw.vocabularies);
+    raw.vocabularies[id].values = [
+        { term: 'local:mesh', broader: null }, { term: 'local:nurbsSurface', broader: 'local:mesh' }, { term: 'local:cube', broader: 'local:nurbsSurface' }];
+    if (listed) raw.vocabularies[id].listed = listed;
+    if (dotted) raw.version.json.dottedValues = true;
+    return { id, raw };
+});
+
+/** The row path the presented slice's merge key names: Asset Name's Full Name. */
+export const ASSET_NAME_FULL = ['local:assetName', 'mlv:c-000561'];
+
+/** The slice with two subsets, Asset filed in one, coloured and given a merge key. */
+export const presented = (() => changed((m) => {
+    m.version.subsets = { Asset: { rank: 0 }, MediaCreationContext: { title: 'Media Creation Context', rank: 1 } };
+    m.classes['mlv:c-000034'].inSubset = ['Asset'];
+    m.classes['mlv:c-000034'].presentation = { color: 'purple.100' };
+    m.classes['mlv:c-000034'].json = { ...m.classes['mlv:c-000034'].json, mergeKey: [ASSET_NAME_FULL] };
+}));
+
+/** The slice with one term on two classes, holding something different on each: Members of an Asset Group and of a Participant Group. */
+export const sharedTerm = (() => changed((m) => {
+    m.terms['local:members'] = { label: 'Members', definition: 'Holds the members of the group.' };
+    m.classes['mlv:c-000560'].properties.push({ property: 'local:members', types: ['string'], required: false });
+    m.classes['mlv:c-000020'].properties.push({ property: 'local:members', types: ['integer'], required: false });
+}));
+
+/** The slice with an edge from Asset Structure to every Entity but Asset Structure: its range the root Entity, less that exception. */
+export const excepting = (() => changed((m) => {
+    m.edges.push({
+        id: 'mlv:e-000003', domain: 'mlv:c-000035', range: 'mlv:c-000552', forward: { verb: 'local:for' }, reverse: null, except: { range: ['mlv:c-000035'] },
+    });
+}));
