@@ -67,7 +67,7 @@ test('a values table indents each term beneath its broader one, those that are n
     const m = openModel(listed);
     const { caption, markdown } = openDocs(m).valuesTable(id);
     assert.equal(caption, `Values of ${m.label(id)} (suggested)`);
-    for (const line of ['| *Mesh* |', '| &emsp;*NURBS Surface* |', '| &emsp;&emsp;Cube |', 'Terms in italics group', '**Definition**']) assert.ok(markdown.includes(line), line);
+    assert.deepStrictEqual(['| *Mesh* |', '| &emsp;*NURBS Surface* |', '| &emsp;&emsp;Cube |', 'Terms in italics group', '**Definition**'].filter((line) => !markdown.includes(line)), []);
 });
 
 test('a values table has no Definition column where no term has a definition', () => {

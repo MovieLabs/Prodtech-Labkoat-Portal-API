@@ -13,17 +13,17 @@
 import { labelOfType, prefLabel, tokenFromName } from '../../vocabulary/store/read.js';
 import { lowerFirst, upperFirst } from '../serializations/casing.js';
 
-/** The tags that make a placement in the Entity Structure a class, as the RDF build reads them. */
+/** The tags that make a placement in the Entity Structure a class, as OMC-Development's `RDF-Testing/generate.js` reads them. */
 const CLASS_TAGS = ['RDF-Entity', 'RDF-Abstract'];
 
 /**
- * A class's RDF local name from its label, as the RDF build derives it:
+ * A class's RDF local name from its label, as `RDF-Testing/generate.js` derives it:
  * "Narrative Set Dressing" → `NarrativeSetDressing`, "Digital Audio-Visual" → `DigitalAudioVisual`.
  *
  * @param {string} label
  * @returns {string}
  */
-const className = ((label) => String(label ?? '')
+export const className = ((label) => String(label ?? '')
     .replace(/[^A-Za-z0-9 _]/g, '')
     .trim()
     .split(/\s+/)

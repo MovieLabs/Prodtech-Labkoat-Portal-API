@@ -2,7 +2,7 @@
  * Terms as model.json carries them. A term is the vocabulary's, read from it each time a Version's
  * model.json is assembled, or one the Version holds as a record: a local term (`local:…`), complete
  * as it is, which the vocabulary may take in later, or a copy of a vocabulary term made when the
- * Version was frozen. An edge is the Edge Editor's, or a local edge, the same way.
+ * Version was frozen. An edge is a record the Version holds, its id `mlv:e-…` or local.
  *
  * @module model/terms
  */
@@ -21,10 +21,10 @@ const LOCAL = 'local:';
 /** The id a Version gives a local term, from a token. */
 export const localId = ((token) => `${LOCAL}${token}`);
 
-/** Whether a term or an edge is local: the Version holds it, and the vocabulary or the Edge Editor does not. */
+/** Whether a term or an edge is local: its id is the Version's own, not the vocabulary's or an `mlv:e-…` edge id. */
 export const isLocal = ((id) => id.startsWith(LOCAL));
 
-/** Whether a status, as the vocabulary or the Edge Editor names it, is one a release may carry. */
+/** Whether a status, as the vocabulary names it, is one a release may carry. */
 export const isSettled = ((status) => status === 'published' || status === 'deprecated');
 
 /**

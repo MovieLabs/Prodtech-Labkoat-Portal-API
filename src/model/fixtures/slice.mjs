@@ -6,10 +6,18 @@
 
 import { readFileSync } from 'node:fs';
 
+import { isLocal, vocabTermOf } from '../terms.js';
+
 const text = readFileSync(new URL('./slice.model.json', import.meta.url), 'utf8');
 
 /** A fresh copy of the slice. */
 export const slice = (() => JSON.parse(text));
+
+/** The slice's terms as the vocabulary holds them, by id; its local terms are the Version's own. */
+export const sliceVocabulary = (() => new Map(Object.entries(slice().terms).filter(([id]) => !isLocal(id)).map(([id, term]) => [id, vocabTermOf(id, term)])));
+
+/** A model store's `vocabTerms`, answering from `vocabulary`. */
+export const vocabTermsOf = ((vocabulary) => (async (ids) => new Map(ids.filter((id) => vocabulary.has(id)).map((id) => [id, vocabulary.get(id)]))));
 
 /** A fresh copy of the slice, changed by `change`. */
 export const changed = ((change) => {

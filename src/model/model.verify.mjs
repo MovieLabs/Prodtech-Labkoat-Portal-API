@@ -15,6 +15,7 @@ import {
 } from './fixtures/slice.mjs';
 import { editingFormat, formatSchema, withRowListsInStep } from './format.js';
 import { openModel } from './openModel.js';
+import { SERIALIZATIONS } from './serializations/index.js';
 import { openJson } from './serializations/json/index.js';
 import { termEntry } from './terms.js';
 
@@ -58,6 +59,21 @@ test('the docs block names the document a subset is, and the model\'s own format
 test('an editor is offered the choices the shape gives', () => {
     const { choices } = editingFormat();
     assert.deepStrictEqual([choices.datatypes.includes('any'), choices.bases.includes('any'), choices.listed.includes('top')], [true, false, true]);
+});
+
+test('an editor is given each serialization\'s block on every kind it describes, as the serialization holds it', () => {
+    const { blocks } = editingFormat();
+    assert.deepStrictEqual(SERIALIZATIONS.flatMap((one) => Object.entries(one.blocks)
+        .filter(([kind, block]) => blocks[one.name]?.[kind] !== block.schema)
+        .map(([kind]) => `${one.name} ${kind}`)), []);
+});
+
+test('the edge facts a client is given are each edge\'s reach at both ends, and a reverse for each verb', () => {
+    const facts = model.edgeFacts();
+    assert.deepStrictEqual(
+        [facts.reach, Object.keys(facts.reverseByVerb)],
+        [Object.fromEntries(raw.edges.map((edge) => [edge.id, { domain: model.edgeReach(edge, 'domain'), range: model.edgeReach(edge, 'range') }])), Object.keys(raw.verbs)],
+    );
 });
 
 const rowOf = ((property) => ({ property, required: false }));

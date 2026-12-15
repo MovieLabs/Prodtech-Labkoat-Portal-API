@@ -1,5 +1,5 @@
 /**
- * A seeded model's edges, from the Edge Editor's records.
+ * A seeded model's edges, from edge records in the shape of the `vocab_edges` collections.
  *
  * Each record joins a domain and a range class and names how each direction is written: as an
  * intrinsic property the holder reaches by a path (`versionInfo.Revision`), or as a verb in its
@@ -21,7 +21,7 @@ import { toModelEdges } from './edgeRecords.js';
 const named = ((name) => name?.override ?? name?.value ?? null);
 
 /**
- * @param {Array<object>} records - The Edge Editor's edge records
+ * @param {Array<object>} records - Edge records in that shape
  * @param {object} model - The seeded model, from `openModel`
  * @returns {{edges: Array<object>, verbs: Object<string, object>, terms: Object<string, object>,
  *   decisions: Array<{kind: string, where: string, message: string}>}}
@@ -83,7 +83,7 @@ export function seedEdges(records, model) {
             ? { id: record._id, domain, range, forward, reverse }
             : { id: record._id, domain: range, range: domain, forward: reverse, reverse: null };
         if (record.spread) edge.spread = true;
-        // A qualifier the Edge Editor narrows an end by: Asset narrowed to Production Set.
+        // A qualifier an edge record narrows an end by: Asset narrowed to Production Set.
         const qualifiers = forward
             ? { domain: record.domain.qualifier, range: record.range.qualifier }
             : { domain: record.range.qualifier, range: record.domain.qualifier };

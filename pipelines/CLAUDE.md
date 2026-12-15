@@ -65,8 +65,8 @@ PIPELINE_FIXTURES=.. npm test
 PIPELINE_FIXTURES=.. npm run pipeline -- omc --day 1,2,3,4
 ```
 
-- **Without it**, the eight tests that read fixtures are *skipped*, saying why, and the seven that do
-  not still run. CI never sets it, so CI runs only those seven. **A green CI run says nothing about
+- **Without it**, the seven tests that read fixtures are *skipped*, saying why, and the two that do
+  not still run. CI never sets it, so CI runs only those two. **A green CI run says nothing about
   the golden comparison**: run with fixtures locally before changing a pipeline's output.
 - **`lib/paths.js` exports `fixturesRoot`** (null when unset). `dayPaths` and `omcPath`, which the
   `extract`/`validate`/`omc` commands use, throw a message naming the variable rather than guessing.

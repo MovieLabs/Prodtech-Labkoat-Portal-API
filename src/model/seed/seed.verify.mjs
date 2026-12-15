@@ -15,7 +15,7 @@ import { parity } from '../serializations/json/parity.js';
 
 import { applyDocs } from './applyDocs.js';
 import { assemble } from './assemble.js';
-import { matchTerms } from './matchTerms.js';
+import { className, matchTerms } from './matchTerms.js';
 import { swatchOf } from './presentation.js';
 import {
     readAttribute, readCaption, readDocs, readRelationship,
@@ -84,7 +84,7 @@ const nodeOf = ((id) => ({
 }));
 const structure = { view: { id: 'view:test' }, tree: Object.keys(raw.classes).filter((id) => !raw.classes[id].is_a).map(nodeOf) };
 const { raw: seeded } = assemble(read, matchTerms(read, vocabTerms, structure), raw.version, 'mlv:c-000552');
-// As the seed does: an edge for each intrinsic row, since the slice brings no Edge Editor records.
+// As the seed does given no edge records: an edge for each intrinsic row.
 seeded.edges = seedEdges([], openModel(seeded)).edges;
 const seededModel = openModel(seeded);
 const typedBelow = ((m) => Object.keys(m.raw.classes).filter((id) => openJson(m).typeRoot(id) === STRUCTURE).sort());
@@ -99,6 +99,13 @@ const SEEDED = [
 for (const [name, got, wanted] of SEEDED) test(name, () => assert.deepStrictEqual(got(), wanted));
 
 // ---- the model documents, read ----
+
+const CLASS_NAMES = [
+    ['a label\'s words are joined, each capitalised', 'Narrative Set Dressing', 'NarrativeSetDressing'],
+    ['punctuation is dropped', 'Digital Audio-Visual', 'DigitalAudioVisual'],
+    ['a camelCase label keeps its inner capitals', 'fileName', 'FileName'],
+];
+for (const [name, label, wanted] of CLASS_NAMES) test(`a class's RDF name: ${name}`, () => assert.equal(className(label), wanted));
 
 const READER = [
     ['a relationship\'s verbs and its […], a reverse written after its arrow', () => readRelationship('*for→ \\[…\\]*<br>*←has*'),

@@ -7,11 +7,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { mergeTerms } from './mergeTerms.js';
+import { record } from './records.js';
 
 const keep = ((one) => one);
-const at = ((kind, key, body) => ({
-    _id: `v|${kind}|${key}`, version: 'v', kind, key, body,
-}));
+const at = ((kind, key, body) => record('v', kind, key, body));
 const group = ((member, more = {}) => ({ is_a: null, properties: [{ property: member, types: [`class:${member}Held`], required: false }], ...more }));
 /** Asset Group Members and Task Group Member, each a row of its own group, to be merged as Members. */
 const STORED = [
@@ -44,9 +43,12 @@ test('the merged term and property records go, and the kept term takes the wordi
 /** [what refuses the merge, the records, why] */
 const REFUSED = [
     ['property records that differ', STORED.map((one) => (one.kind === 'property' && one.key === 'local:m2' ? at('property', 'local:m2', { json: { name: 'Task' } }) : one)), /differs/],
-    ['a class left holding the term on two rows of its own', [...STORED, at('class', 'both', { is_a: null, properties: [...group('local:m1').properties, ...group('local:m2').properties] })],
-        /both would hold local:m1 on more than one row/],
     ['a class left holding the term on its own row and an inherited one', [...STORED, at('class', 'below', group('local:m2', { is_a: 'a' }))],
         /below would hold local:m1 on more than one row/],
 ];
 for (const [name, records, why] of REFUSED) test(`a merge is refused for ${name}`, () => assert.throws(() => mergeTerms(records, 'local:m1', ['local:m2'], keep), why));
+
+test('a class holding the kept term twice before the merge does not refuse it', () => {
+    const twice = at('class', 'twice', { is_a: null, properties: [...group('local:m1').properties, ...group('local:m1').properties] });
+    assert.deepStrictEqual(mergeTerms([...STORED, twice], 'local:m1', ['local:m2'], keep).records.find((one) => one.key === 'twice'), twice);
+});

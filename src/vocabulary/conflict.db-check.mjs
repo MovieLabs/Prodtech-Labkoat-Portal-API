@@ -9,11 +9,10 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 
 import { checkDatabase } from '../../tools/db/checkDatabase.mjs';
-import { slice } from '../model/fixtures/slice.mjs';
+import { slice, sliceVocabulary, vocabTermsOf } from '../model/fixtures/slice.mjs';
 import { modelRecords } from '../model/store/collections.js';
 import { recordId, toRecords, toSnapshot } from '../model/store/records.js';
 import { modelStore } from '../model/store/store.js';
-import { isLocal, vocabTermOf } from '../model/terms.js';
 
 import { VOCAB_FACETS, VOCAB_TERMS, VOCAB_VIEWS, vocabCollection } from './store/collections.js';
 import { listFacets } from './store/read.js';
@@ -40,11 +39,10 @@ const editedTerm = (async () => {
 // The slice, in a model store whose records are in Mongo; its view holds Geometry Type.
 const raw = slice();
 const version = raw.version.id;
-const vocabulary = new Map(Object.entries(raw.terms).filter(([id]) => !isLocal(id)).map(([id, term]) => [id, vocabTermOf(id, term)]));
 const models = modelStore({
     records: modelRecords,
     bases: (() => { throw new Error('No fork is written here'); }),
-    vocabTerms: (async (ids) => new Map(ids.filter((id) => vocabulary.has(id)).map((id) => [id, vocabulary.get(id)]))),
+    vocabTerms: vocabTermsOf(sliceVocabulary()),
     viewVocabularies: (async () => ({ 'mlv:c-0003f0': [{ term: 'mlv:c-0009a1', broader: null }] })),
 });
 await models.loadSnapshot(toSnapshot(toRecords(raw)), {}, ACTOR);
@@ -107,7 +105,7 @@ test('a write quoting the current stamp lands, and moves the stamp on', async ()
     assert.deepStrictEqual([now.definition.en, now.modified !== first.modified], ['First edit.', true]);
 });
 
-test('a write quoting no stamp lands, as every client\'s did before stamps', async () => {
+test('a write quoting no stamp lands', async () => {
     const first = await editedTerm();
     await replaceTerm(first._id, termBody('Unconditional.'), ACTOR);
     assert.equal((await docsOf(VOCAB_TERMS, first._id))[0].definition.en, 'Unconditional.');

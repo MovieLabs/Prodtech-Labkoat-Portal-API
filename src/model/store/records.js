@@ -56,7 +56,7 @@ export function toRecords(raw) {
 
 /**
  * Every term id a model refers to, in its keys and its values, a property type's included. An
- * edge's own id is the Edge Editor's, not a term's.
+ * edge's own id is not a term's.
  *
  * @param {object} raw - A model.json, its `terms` ignored
  * @returns {Set<string>}

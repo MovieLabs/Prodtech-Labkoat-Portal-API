@@ -22,7 +22,7 @@ const REFUSALS = [
     ['Subclasses JSON has no Type to choose among', (m) => { delete m.classes['mlv:c-000035'].json; }, /nothing in JSON says which/, 'json'],
     ['a name override on an Entity, whose name is its entityType', (m) => { m.classes['mlv:c-000034'].json = { ...m.classes['mlv:c-000034'].json, name: 'Thing' }; }, /on an Entity/, 'json'],
     ['a Type field under another', (m) => { m.classes['mlv:c-000481'].json.typeField = {}; }, /has one already/, 'json'],
-    ['two Subclasses given one Type value', (m) => { m.classes['mlv:c-00003D'].json.name = 'audio'; }, /names both/, 'json'],
+    ['two Subclasses given one Type value', (m) => { m.classes['mlv:c-00003D'].json.name = 'audio'; }, /digital\.audio names both mlv:c-000043 and mlv:c-00003D/, 'json'],
     ['a Version that does not say what a reference holds', (m) => { delete m.version.json.referenceProperty; }, /what a reference to an Entity holds/, 'json'],
     ['a row holding both a class and a datatype', (m) => { rowsNaming(m, 'mlv:c-000035')[0].types = ['class:mlv:c-000035', 'string']; }, /holds both classes and datatypes/],
     ['a row holding both an Entity and a Property class', (m) => { rowsNaming(m, 'mlv:c-000035')[0].types = ['class:mlv:c-000035', 'class:mlv:c-000020']; }, /both Entities and Property classes/],

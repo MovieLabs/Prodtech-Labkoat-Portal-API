@@ -36,7 +36,7 @@ import {
 } from '../build/build.js';
 import { checkModel, checkShape } from '../check.js';
 import { formatSchema, withRowListsInStep } from '../format.js';
-import { openModel } from '../openModel.js';
+import { doubledBy, openModel } from '../openModel.js';
 import { openDocs } from '../serializations/docs/openDocs.js';
 import { serializationNamed } from '../serializations/index.js';
 import { isLocal, termEntry } from '../terms.js';
@@ -455,7 +455,7 @@ export function modelStore({
             const made = term ? [stamp(record(version, 'term', to, { label: term.label, definition: term.definition ?? '' }), actor)] : [];
             const after = reidentify([...before, ...made], from, to);
             const rewritten = openModel(fromRecords(after.records, new Map()).raw);
-            const doubled = Object.keys(rewritten.raw.classes).filter((id) => rewritten.heldTwice(id).includes(to) && !model.heldTwice(id).includes(to));
+            const doubled = doubledBy(model, rewritten, to);
             if (doubled.length) throw new ValidationError(doubled.map((id) => `${model.label(id)} has a row for ${named(from)} and for ${named(to)}: remove one first`));
             const taken = after.changed.filter(({ was, now }) => was._id !== now._id && before.some((one) => one._id === now._id));
             if (taken.length) throw new ValidationError(taken.map(({ now }) => `${named(from)} and ${named(to)} are both a ${now.kind} of this Version: delete one first`));

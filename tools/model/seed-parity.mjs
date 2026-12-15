@@ -11,8 +11,9 @@
  * (`seed/applyDocs.js`); what they changed and what could not be placed is written to DOCS.md.
  *
  * The OMC-JSON folder holds `OMC-JSON-v3.0.schema.json` and `Examples/`. The vocabulary comes from
- * the files `tools/model/dump-vocab.mjs` writes. The edges come from the old Edge Editor's records,
- * `vocab-edges.json` in the same folder, which no tool writes; a folder without it seeds no edges. Defaults: `.scratchpad/`, and
+ * the files `tools/model/dump-vocab.mjs` writes. The edges come from edge records in the shape of the
+ * `vocab_edges` collections, `vocab-edges.json` in the same folder; no tool writes it, and a folder
+ * without it seeds no edges. Defaults: `.scratchpad/`, and
  * `.scratchpad/seed-v3.0/` for the output (model.json, the generated schema, the subclass table, the generalConfig facts, and REPORT.md).
  */
 
@@ -320,7 +321,7 @@ if (generated) {
     say();
     say('### The edges object');
     say();
-    say(`${raw.edges.length} edges seeded from ${edgeRecords.length} Edge Editor records. The generated edges object has ${verbCount} verbs; ${edgeDifferences.length} verbs differ from v3.0 in the Entity types they reach.`);
+    say(`${raw.edges.length} edges seeded from ${edgeRecords.length} edge records. The generated edges object has ${verbCount} verbs; ${edgeDifferences.length} verbs differ from v3.0 in the Entity types they reach.`);
     if (edgeDifferences.length) {
         say();
         say('| Verb | In v3.0 | Generated | Types only in v3.0 | Types only generated |');

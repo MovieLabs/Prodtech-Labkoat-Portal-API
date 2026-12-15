@@ -26,6 +26,10 @@ export const classIdOf = ((type) => (type.startsWith('class:') ? type.slice('cla
 /** The named datatype a property type names, or null. */
 export const datatypeIdOf = ((type) => (type.startsWith('datatype:') ? type.slice('datatype:'.length) : null));
 
+/** The classes a change leaves holding `term` on more than one row, inherited rows counted, that held it once before. */
+export const doubledBy = ((before, after, term) => Object.keys(after.raw.classes)
+    .filter((id) => after.heldTwice(id).includes(term) && !before.heldTwice(id).includes(term)));
+
 /** A function of one id, its answers kept: for questions whose answer a model does not change. */
 const keptPerId = ((answer) => {
     const kept = new Map();

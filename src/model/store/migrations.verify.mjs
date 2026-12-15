@@ -9,12 +9,11 @@ import { test } from 'node:test';
 import {
     MIGRATIONS, bagsToRoot, draftToLocal, dropClosed, dropMixins, edgesToModel, rowsHoldTypes, typeAlwaysRequired, verbsCamelCase,
 } from './migrations.js';
+import { record } from './records.js';
 
 const restamp = ((one) => ({ ...one, modified: 'now' }));
 const keep = ((one) => one);
-const at = ((kind, key, body) => ({
-    _id: `v|${kind}|${key}`, version: 'v', kind, key, body,
-}));
+const at = ((kind, key, body) => record('v', kind, key, body));
 const row = ((property, more = {}) => ({ property, required: false, ...more }));
 const bodyOf = ((done, kind, key) => done.records.find((one) => one.kind === kind && one.key === key)?.body);
 
@@ -125,7 +124,8 @@ test('a key the same on every first-level Subclass goes onto the root once, writ
 });
 
 test('a key that differs, or is missing from one, is left and listed', () => {
-    assert.deepStrictEqual(bagged.unmatched.map((one) => /not the same on every first-level Subclass/.test(one)), [true, true]);
+    assert.equal(bagged.unmatched.length, 2);
+    bagged.unmatched.forEach((one) => assert.match(one, /not the same on every first-level Subclass/));
 });
 
 const DRAFTS = [

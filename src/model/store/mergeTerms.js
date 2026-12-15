@@ -5,7 +5,7 @@
  * @module model/store/mergeTerms
  */
 
-import { openModel } from '../openModel.js';
+import { doubledBy, openModel } from '../openModel.js';
 
 import { canonical, fromRecords, record } from './records.js';
 
@@ -68,8 +68,8 @@ export function mergeTerms(records, into, from, restamp, wording = {}) {
         changed.push({ kind: one.kind, key: one.key, fields: ['body'] });
         return [restamp({ ...one, ...record(one.version, one.kind, one.key, body) })];
     });
-    const model = openModel(fromRecords(after, new Map()).raw);
-    Object.keys(model.raw.classes).filter((id) => model.heldTwice(id).includes(into))
+    const opened = ((list) => openModel(fromRecords(list, new Map()).raw));
+    doubledBy(opened(records), opened(after), into)
         .forEach((id) => refusals.push(`${id} would hold ${into} on more than one row, counting inherited rows`));
     if (refusals.length) throw new Error(`The merge is refused:\n  ${refusals.join('\n  ')}`);
     return { records: after, changed };

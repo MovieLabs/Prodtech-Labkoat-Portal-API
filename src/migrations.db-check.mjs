@@ -36,7 +36,7 @@ for (const set of MIGRATION_SETS) {
             [set.migrations.map((one) => [one.id, `migration:${one.id}`]), [], []],
         );
     });
-    test(`${set.store}: a migration applied already is not applied again`, () => assert.rejects(set.applyMigration(set.migrations[0]), { code: 11000 }));
+    test(`${set.store}: a migration already in the ledger is refused a second entry`, () => assert.rejects(set.applyMigration(set.migrations[0]), { code: 11000 }));
     test(`${set.store}: a ledger naming a migration this code does not know is reported, and refuses to move on`, async () => {
         await LEDGERS[set.store].insertOne({ _id: '9990-ahead' });
         try {
@@ -54,7 +54,10 @@ const INDEXES = [
     ['the app\'s settings, by user, project and key', app, USER_SETTINGS, 'user+project+key'],
 ];
 for (const [name, db, collection, key] of INDEXES) {
-    test(`a new database has its indexes: ${name}`, async () => assert.ok((await db.collection(collection).indexes()).some((index) => Object.keys(index.key).join('+') === key)));
+    test(`a new database has its indexes: ${name}`, async () => {
+        const keys = (await db.collection(collection).indexes()).map((index) => Object.keys(index.key).join('+'));
+        assert.ok(keys.includes(key), `${collection} has ${keys.join(', ')}`);
+    });
 }
 
 test('an incompatible migration is held back until nobody is editing', async () => {

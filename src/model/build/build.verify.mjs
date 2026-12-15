@@ -41,13 +41,14 @@ for (const [name, got, wanted] of PLANNED) test(name, () => assert.deepStrictEqu
 
 const MADE = [
     ['a test makes every output, a folder output as its files', () => ['/version.json', '/classes.jsonl', '.schema.json', 'omc-ontology.ttl', 'omc-edges.json'].filter((suffix) => !named(suffix)), []],
-    ['its report says why it would not publish', () => [/## Why it would not publish/, /class x: broken/].map((one) => one.test(named('REPORT.md').body)), [true, true]],
     ['the docs tables hold each class\'s two Tables, as the Doc Editor is served them, and each term\'s name',
         () => [tables.tables[ASSET].properties, tables.tables[ASSET].edges, tables.terms[ASSET].label, typeof tables.terms[ASSET].definition],
         [openDocs(model).tableFor('properties', ASSET), openDocs(model).tableFor('edges', ASSET), 'Asset', 'string']],
     ['only the outputs asked for', () => build('test', { only: ['jsonSchema'] }).files.map((file) => file.name), [`build/${version.id}/json/OMC-JSON-${version.id}.schema.json`]],
     ['a refused publication makes nothing', () => build('publication').files, []],
 ];
+
+test('a test\'s report says why it would not publish', () => assert.match(named('REPORT.md').body, /## Why it would not publish[\s\S]*class x: broken/));
 for (const [name, got, wanted] of MADE) test(name, () => assert.deepStrictEqual(got(), wanted));
 
 const { document: edgeRows, problems } = genEdgeRows(model);

@@ -10,9 +10,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { checkModel } from '../check.js';
-import { slice } from '../fixtures/slice.mjs';
+import { slice, sliceVocabulary, vocabTermsOf } from '../fixtures/slice.mjs';
 import { openModel } from '../openModel.js';
 import { SERIALIZATIONS } from '../serializations/index.js';
+import { genJsonSchema } from '../serializations/json/index.js';
+import { parity } from '../serializations/json/parity.js';
 import { isLocal, vocabTermOf } from '../terms.js';
 
 import {
@@ -29,8 +31,6 @@ const raw = slice();
 const records = toRecords(raw);
 const files = toSnapshot(records);
 const version = raw.version.id;
-/** The slice's terms as the vocabulary holds them; its local: terms are the Version's own. */
-const sliceVocabulary = (() => new Map(Object.entries(raw.terms).filter(([id]) => !isLocal(id)).map(([id, term]) => [id, vocabTermOf(id, term)])));
 const rowsIn = ((m) => Object.values(m.classes).flatMap((one) => one.properties));
 /** Assert that a store call is refused as invalid, for the reason `why`. */
 const refused = ((promise, why, label) => assert.rejects(promise, { name: 'ValidationError', message: why }, label));
@@ -128,7 +128,7 @@ const fresh = (async () => {
     const store = modelStore({
         records: () => collection,
         bases: () => bases,
-        vocabTerms: (async (ids) => new Map(ids.filter((id) => vocab.has(id)).map((id) => [id, vocab.get(id)]))),
+        vocabTerms: vocabTermsOf(vocab),
         viewVocabularies: (async (viewId) => {
             if (viewId !== VIEW) throw new Error(`No such view: ${viewId}`);
             return structuredClone(VIEW_HOLDS);
@@ -301,9 +301,11 @@ test('a local term or datatype given a vocabulary term\'s id is rewritten in eve
     const { store, vocab } = await fresh();
     addTerm(vocab, 'mlv:c-0009ff', raw.terms[LOCAL_TERM].label);
     addTerm(vocab, 'mlv:c-0009fe', raw.terms[DATATYPE].label);
+    const before = (await store.modelJson(version)).raw;
     assert.ok((await store.reidentifyTerm(version, LOCAL_TERM, 'mlv:c-0009ff', 'a')).changed >= 1, 'records were rewritten');
     await store.reidentifyTerm(version, DATATYPE, 'mlv:c-0009fe', 'a');
     const after = (await store.modelJson(version)).raw;
+    assert.deepStrictEqual(parity(genJsonSchema(openModel(before)), genJsonSchema(openModel(after))), [], 'the schema it generates is unchanged');
     assert.deepStrictEqual([JSON.stringify(after).includes(`"${LOCAL_TERM}"`), JSON.stringify(after).includes(DATATYPE)], [false, false], 'nothing names either');
     assert.deepStrictEqual(
         [rowsIn(after).some((row) => row.property === 'mlv:c-0009ff'), rowsIn(after).some((row) => row.types.includes('datatype:mlv:c-0009fe')), Boolean(after.datatypes['mlv:c-0009fe'])],
