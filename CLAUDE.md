@@ -10,7 +10,6 @@ Guidance for Claude Code (claude.ai/code) working in this repository.
 | Before you… | Read |
 |---|---|
 | touch the vocabulary: terms, views, facets, writes, arrangements, Dictionaries, ids, exports, drift | `docs/vocabulary.md` |
-| touch the edges: the Edge Editor's records, names, qualifiers, spread edges | `docs/edges.md` |
 | touch the meta-model: Versions, records, model.json, serializations, the seed | `docs/model.md` |
 | change how the vocabulary, the edges or a store is shaped | `docs/adr/` (cited as ADR-000N), `GLOSSARY.md` |
 | name or define a Vocabulary or Meta-model word, here or in the Portal | `GLOSSARY.md`, the one glossary for both |
@@ -61,7 +60,7 @@ on Windows on ARM it is the x64 build. See `pipelines/CLAUDE.md` for the fixture
 
 **The stores are handed their database** (ADR-0004). `src/database.js` opens one Atlas connection
 as the Atlas user `labkoat-api` (`mongoLogin`) and hands the vocabulary `vocabulary`, the model
-store `model`, and the edges and user settings `app_config`. A store never opens one itself. A
+store `model`, and the user settings `app_config`. A store never opens one itself. A
 script that needs the live databases uses `withDatabases` (`src/database.js`), which
 connects, passes its work all three, and closes.
 
@@ -97,7 +96,6 @@ npm run link:local
 | `/api/admin` | `admin-router` | projects (GET/POST/PATCH/DELETE), `DELETE /reset`, mapping templates |
 | `/api/omc/v1` | `omc-router` | OMC entities + GraphQL — mostly a proxy to fMam |
 | `/api/vocab/v1` | `vocab-v1-router` | Terms, collections, views, facets, generators and usage — read *and write*, backed by Mongo |
-| `/api/vocab/v1` | `vocab-edges-v1-router` | **The same mount**: `/edge-settings`, `/edge-classes`, `/edge-predicates`, `/edges`, plus the edges' own `/edges/check`, `/edges/accept`, `/edges/formats`, `/edges/publish` |
 | `/api/model/v1` | `model-v1-router` | the meta-model: Versions, their records, model.json, snapshots |
 | `/api/greenlight` | `greenlight-router` | the Portal's Greenlight tab: `POST /ping` echoes the body and the caller; `/submissions` holds JSON a script posts until its sender publishes it from the Portal |
 | `/api/pipeline/v1` | `pipeline-router` | catalog, upload, run, run status, cancel |
@@ -243,7 +241,7 @@ Each database has a set of migrations and a ledger recording which it has had, a
 |---|---|---|---|
 | `vocabulary` | `src/vocabulary/migrations/` | `vocab_migrations` | `0000-indexes`, `0001-facet-seeds`, `0002-dictionaries`, `0003-reference-indexes` |
 | `model` | `src/model/migrations/` | `model_migrations` | `0000-indexes` |
-| `app_config` | `src/app/migrations.js` | `labkoat_api_migrations` | `0000-indexes` (edges and user settings) |
+| `app_config` | `src/app/migrations.js` | `labkoat_api_migrations` | `0000-indexes` (user settings) |
 
 A new database is built by applying all of them, as `checkDatabase()` does for every check; at boot
 the server only warns of any a database lacks (`migrationsStatus`).

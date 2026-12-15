@@ -17,7 +17,6 @@ import pipelineRouter from '../src/routes/pipeline-router.js';
 import routeLog from '../src/routes/routeLog.js';
 import templatesRouter from '../src/routes/templates-router.js';
 import userV1Router from '../src/routes/user-v1-router.js';
-import vocabEdgesV1Router from '../src/routes/vocab-edges-v1-router.js';
 import vocabV1Router from '../src/routes/vocab-v1-router.js';
 
 import config from './config.js';
@@ -135,7 +134,6 @@ export default async function apiServer() {
     app.use('/api/admin', adminRouter); // Add the route controllers for the Admin page
     app.use('/api/omc/v1', omcRouter); // OMC entities and GraphQL, proxied to fMam
     app.use('/api/vocab/v1', vocabV1Router); // The vocabulary: views, generators, usage
-    app.use('/api/vocab/v1', vocabEdgesV1Router); // Edge definitions beside it: pairs, edges, check, publish
     app.use('/api/model/v1', modelV1Router); // The meta-model: Versions, their records, model.json, snapshots
     app.use('/api/greenlight', greenlightRouter); // Internal test bench for the Portal's Greenlight tab
     app.use('/api/pipeline/v1', pipelineRouter); // Select, feed and run an OMC processing pipeline

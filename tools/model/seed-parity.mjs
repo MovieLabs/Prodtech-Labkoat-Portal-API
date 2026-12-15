@@ -11,11 +11,14 @@
  * (`seed/applyDocs.js`); what they changed and what could not be placed is written to DOCS.md.
  *
  * The OMC-JSON folder holds `OMC-JSON-v3.0.schema.json` and `Examples/`. The vocabulary comes from
- * the files `tools/model/dump-vocab.mjs` writes. Defaults: `.scratchpad/`, and
+ * the files `tools/model/dump-vocab.mjs` writes. The edges come from the old Edge Editor's records,
+ * `vocab-edges.json` in the same folder, which no tool writes; a folder without it seeds no edges. Defaults: `.scratchpad/`, and
  * `.scratchpad/seed-v3.0/` for the output (model.json, the generated schema, the subclass table, the generalConfig facts, and REPORT.md).
  */
 
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import {
+    existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync,
+} from 'node:fs';
 import { join, relative } from 'node:path';
 
 import Ajv2019 from 'ajv/dist/2019.js';
@@ -58,7 +61,8 @@ mkdirSync(outDir, { recursive: true });
 const published = readJson(join(omcJson, 'OMC-JSON-v3.0.schema.json'));
 const terms = readJson(join(vocabDir, 'vocab-terms.json'));
 const structure = readJson(join(vocabDir, 'vocab-view-trees.json'))[KNOWN_VIEWS.entityStructure];
-const edgeRecords = readJson(join(vocabDir, 'vocab-edges.json')).edges;
+const edgeFile = join(vocabDir, 'vocab-edges.json');
+const edgeRecords = existsSync(edgeFile) ? readJson(edgeFile).edges : [];
 
 // ---- seed ----
 // v3.0 as decided it should have been written: the corrections, each listed with its reason.

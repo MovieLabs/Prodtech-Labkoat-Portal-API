@@ -38,8 +38,7 @@ export class ConflictError extends Error {
  *
  * **Every write sets these, including one that only touches a corner of a document.** They are what
  * a conditional write asserts against, so a document that changed without saying so is one a stale
- * writer would still be allowed to overwrite. Offered as fields as well as a whole-document wrapper
- * because a `$set` cannot use the latter.
+ * writer would still be allowed to overwrite. Fields, so a `$set` can carry them.
  *
  * @param {string} [actor]
  * @returns {{modified: string, modifiedBy: string}}
@@ -48,9 +47,6 @@ export const stampFields = ((actor) => ({
     modified: new Date().toISOString(),
     modifiedBy: actor ?? 'unknown',
 }));
-
-/** Stamped on every write, so a record can say when it last changed and who changed it. */
-export const stamped = ((doc, actor) => ({ ...doc, ...stampFields(actor) }));
 
 /**
  * The filter a write uses to assert what it was based on.

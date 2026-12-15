@@ -22,7 +22,6 @@
     "greenlight": "node tools/greenlight/greenlight.mjs",
     "verify:snippet": "node src/vocabulary/snippet.verify.mjs",
     "verify:openapi": "node src/openapi/openapi.verify.mjs",
-    "verify:edges": "node src/vocabulary/edges/edges.verify.mjs",
     "verify:dictionaries": "node src/vocabulary/dictionaries.verify.mjs",
     "verify:similar": "node src/vocabulary/similar.verify.mjs",
     "verify:model": "node src/model/model.verify.mjs",

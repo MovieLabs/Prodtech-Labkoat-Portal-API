@@ -10,9 +10,26 @@
  * @module model/seed/matchTerms
  */
 
-import { DEFAULT_CLASS_TAGS, className } from '../../vocabulary/edges/classes.js';
 import { labelOfType, prefLabel, tokenFromName } from '../../vocabulary/store/read.js';
 import { lowerFirst, upperFirst } from '../serializations/casing.js';
+
+/** The tags that make a placement in the Entity Structure a class, as the RDF build reads them. */
+const CLASS_TAGS = ['RDF-Entity', 'RDF-Abstract'];
+
+/**
+ * A class's RDF local name from its label, as the RDF build derives it:
+ * "Narrative Set Dressing" → `NarrativeSetDressing`, "Digital Audio-Visual" → `DigitalAudioVisual`.
+ *
+ * @param {string} label
+ * @returns {string}
+ */
+const className = ((label) => String(label ?? '')
+    .replace(/[^A-Za-z0-9 _]/g, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word[0].toUpperCase() + word.slice(1))
+    .join(''));
 
 /** The authored token, or null. A derived one is a guess, and is matched as a label. */
 const authoredToken = ((term) => (term.label ?? []).find((entry) => entry.labelType === 'omcToken')?.value ?? null);
@@ -52,7 +69,7 @@ export function matchTerms(read, terms, structure) {
     const structureClasses = new Map();
     const under = new Map();
     const walk = ((nodes, parent) => nodes.forEach((node) => {
-        if (node.collection === viewId || (node.tags ?? []).some((tag) => [DEFAULT_CLASS_TAGS.entity, DEFAULT_CLASS_TAGS.abstract].includes(tag))) {
+        if (node.collection === viewId || (node.tags ?? []).some((tag) => CLASS_TAGS.includes(tag))) {
             const name = className(node.label);
             if (!structureClasses.has(name)) structureClasses.set(name, new Set());
             structureClasses.get(name).add(node.id);

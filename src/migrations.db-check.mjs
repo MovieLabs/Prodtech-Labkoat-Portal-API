@@ -14,7 +14,6 @@ import { migrationsStatus } from './database.js';
 import { MIGRATION_SETS } from './migrationSets.js';
 import { MODEL_MIGRATIONS, MODEL_RECORDS } from './model/store/collections.js';
 import { USER_SETTINGS } from './user/settings.js';
-import { EDGES } from './vocabulary/edges/collections.js';
 
 const { is, thrown, passed } = checks('migrations.db-check');
 
@@ -27,7 +26,7 @@ try {
     is('the model\'s ledger is in its own database', (await model.collection(MODEL_MIGRATIONS).find({}).toArray()).map((entry) => entry._id), ['0000-indexes']);
     is('and its index made', (await indexKeys(model, MODEL_RECORDS)).includes('version+kind'), true);
     is('the app\'s ledger is named for this service', (await app.collection(APP_MIGRATIONS).find({}).toArray()).map((entry) => [entry._id, entry.actor]), [['0000-indexes', 'migration:0000-indexes']]);
-    is('and the edges\' and settings\' indexes made', [(await indexKeys(app, EDGES)).includes('pair'), (await indexKeys(app, USER_SETTINGS)).includes('user+project+key')], [true, true]);
+    is('and the settings\' index made', (await indexKeys(app, USER_SETTINGS)).includes('user+project+key'), true);
 
     const modelSet = MIGRATION_SETS.find((set) => set.store === 'model');
     const failing = {

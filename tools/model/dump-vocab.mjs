@@ -1,12 +1,12 @@
 /**
  * Read-only: the vocabulary the meta-model seed works from, written as files. Every term (id,
- * labels, definition, status, tags), every view, every edge record and predicate, every facet, and
- * each view resolved as the server publishes it, every status included.
+ * labels, definition, status, tags), every view, every facet, and each view resolved as the server
+ * publishes it, every status included.
  *
  *     node tools/model/dump-vocab.mjs [folder]
  *
- * Writes `vocab-terms.json`, `vocab-views.json`, `vocab-edges.json`, `vocab-view-trees.json` and
- * `vocab-facets.json` into the folder, `.scratchpad/` by default, which `seed-parity.mjs` and
+ * Writes `vocab-terms.json`, `vocab-views.json`, `vocab-view-trees.json` and `vocab-facets.json`
+ * into the folder, `.scratchpad/` by default, which `seed-parity.mjs` and
  * `seed-report.mjs` read. Run from the Labkoat-API root.
  */
 
@@ -14,7 +14,6 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { closeDatabase, connectLive } from '../../src/database.js';
-import { EDGES, EDGE_PREDICATES, edgeCollection } from '../../src/vocabulary/edges/collections.js';
 import { toViewJson } from '../../src/vocabulary/generators/json.js';
 import { resolveView } from '../../src/vocabulary/resolve.js';
 import {
@@ -28,18 +27,15 @@ const write = ((name, value) => writeFileSync(join(folder, name), JSON.stringify
 
 await connectLive();
 try {
-    const [terms, views, edges, predicates, facets] = await Promise.all([
+    const [terms, views, facets] = await Promise.all([
         allTerms(),
         vocabCollection(VOCAB_VIEWS).find({}).toArray(),
-        edgeCollection(EDGES).find({}).toArray(),
-        edgeCollection(EDGE_PREDICATES).find({}).toArray(),
         listFacets(),
     ]);
     write('vocab-terms.json', terms);
     write('vocab-views.json', views);
-    write('vocab-edges.json', { edges, predicates });
     write('vocab-facets.json', facets);
-    console.log(`${terms.length} terms, ${views.length} views, ${edges.length} edges, ${predicates.length} predicates`);
+    console.log(`${terms.length} terms, ${views.length} views`);
 
     const statusFacet = facets.find((facet) => facet.appliesTo === 'status');
     const statuses = (statusFacet?.values ?? []).map((value) => value[statusFacet.key]);

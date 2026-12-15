@@ -5,7 +5,7 @@
  *
  * - the vocabulary (`vocabulary/store/collections.js`), in its own database, `config.VOCABULARY_DB`
  * - the meta-model's records (`model/store/collections.js`), in its own, `config.MODEL_DB`
- * - the edges (`vocabulary/edges/collections.js`) and the users' settings (`user/settings.js`), in
+ * - the users' settings (`user/settings.js`) and this service's migration ledger, in
  *   `config.APP_CONFIG_DB`
  *
  * The server and the command-line tools open all three on the Atlas cluster with one connection,
@@ -25,7 +25,6 @@ import config from './config.js';
 import { MIGRATION_SETS } from './migrationSets.js';
 import { useModelDatabase } from './model/store/collections.js';
 import { useSettingsDatabase } from './user/settings.js';
-import { useEdgesDatabase } from './vocabulary/edges/collections.js';
 import { useVocabDatabase } from './vocabulary/store/collections.js';
 
 // Public resolvers for the SRV lookup a `mongodb+srv://` URL needs, which the default resolver here
@@ -45,7 +44,7 @@ let client = null;
  * @typedef {object} Databases
  * @property {import('mongodb').Db|null} vocabulary - The vocabulary's own
  * @property {import('mongodb').Db|null} model - The model's records' own
- * @property {import('mongodb').Db|null} app - The edges' and the users' settings
+ * @property {import('mongodb').Db|null} app - The users' settings and this service's migration ledger
  */
 
 /**
@@ -55,7 +54,6 @@ let client = null;
  */
 export function useDatabases({ vocabulary, model, app }) {
     useVocabDatabase(vocabulary);
-    useEdgesDatabase(app);
     useModelDatabase(model);
     useSettingsDatabase(app);
     useAppMigrationsDatabase(app);
