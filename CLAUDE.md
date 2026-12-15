@@ -37,8 +37,8 @@ npm start                # === node app.js — port 8080
 node app.js
 npm run lint             # eslint, then knip: a file or export nothing imports fails (`@public` keeps an export)
 npm test                 # the pipeline tests — PIPELINE_FIXTURES=.. to include the fixture ones
-npm run verify           # every *.verify.mjs under src, pipelines and tools, offline
-npm run check:db         # every *.db-check.mjs, against an in-memory Mongo
+npm run verify           # every *.verify.mjs under src and pipelines, offline
+npm run check:db         # every *.db-check.mjs, one at a time, against one in-memory Mongo
 npm run check:live       # read-only, live: every view id the code or the data names exists
 npm run migrate -- status | rehearse | apply --write  # every database's migrations (see below)
 npm run check            # lint, test, verify and check:db, as CI runs them
@@ -51,10 +51,12 @@ npm run link:local       # links omc-util
 npm run unlink:local
 ```
 
-`npm test` covers `pipelines/`; the service code is checked by the `*.verify.mjs` scripts, which
-`npm run verify` runs together (`verify:<name>` runs one). A `*.verify.mjs` runs offline. One that
-needs Mongo is a `*.db-check.mjs`: it takes an empty in-memory database from `checkDatabase()`
-(`tools/db/checkDatabase.mjs`), and `npm run check:db` runs them all on one server. Only `check:live`
+`npm test` covers `pipelines/`; the service code is checked by the `*.verify.mjs` files, which
+`npm run verify` runs together on Node's test runner (`node --test <file>` runs one; ADR-0006 says
+how a check is written). A `*.verify.mjs` runs offline. One that needs Mongo is a `*.db-check.mjs`:
+it takes an empty in-memory database from `checkDatabase()` (`tools/db/checkDatabase.mjs`), and
+`npm run check:db` starts one server for them all. A pre-commit hook (`.githooks/`, wired by
+`npm install`) runs lint, `npm test` and `npm run verify`; CI also runs the database checks. Only `check:live`
 reads the live database, and it writes nothing. The `mongod` binary is downloaded on first use into `~/.cache/mongodb-binaries`;
 on Windows on ARM it is the x64 build. See `pipelines/CLAUDE.md` for the fixtures.
 
@@ -309,7 +311,8 @@ than here.
 
 ## CI/CD
 
-Push to `main` triggers `.github/workflows/node-app.yml`: Docker build → push to AWS ECR
+A pull request into `main` and a push to `main` trigger `.github/workflows/node-app.yml`. Its `check`
+job lints and tests; only on a push does `build-and-push-image` follow: Docker build → push to AWS ECR
 `ml-prodtech-portal-api` at `113736696237.dkr.ecr.us-west-2.amazonaws.com` → repository dispatch
 (`event-type: new-image`) to `MovieLabs/Prodtech-ServiceMesh` for Kubernetes deployment.
 

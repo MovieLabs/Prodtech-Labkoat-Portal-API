@@ -8,8 +8,9 @@
  * try { ... } finally { await close(); }
  * ```
  *
- * `npm run check:db` starts one server for every check and passes it in `CHECK_DB_URI`; each check
- * gets databases of its own on it. A check run by itself starts its own server.
+ * `npm run check:db` starts one server for every check (`globalSetup`, given to `node --test`) and
+ * passes it in `CHECK_DB_URI`; each check gets databases of its own on it. They run one at a time,
+ * since a failpoint one check arms fires on the whole server. A check run by itself starts its own.
  *
  * The server is a one-member replica set on the Atlas cluster's Mongo series, so transactions behave
  * as they do there. Its binary is downloaded on first use and cached (`MONGOMS_DOWNLOAD_DIR`
@@ -44,6 +45,20 @@ export function startCheckServer() {
         // Test commands allow failpoints, which the checks use to force a transaction retry.
         instanceOpts: [{ args: ['--setParameter', 'enableTestCommands=1'] }],
     });
+}
+
+/** The server `globalSetup` started for every check, which `globalTeardown` stops. */
+let shared = null;
+
+/** Start one server for every database check, and name it in `CHECK_DB_URI`. */
+export async function globalSetup() {
+    shared = await startCheckServer();
+    process.env.CHECK_DB_URI = shared.getUri();
+}
+
+/** Stop the server `globalSetup` started. */
+export async function globalTeardown() {
+    await shared?.stop();
 }
 
 /**

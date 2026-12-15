@@ -1,13 +1,14 @@
 name:
-  Push to AWS Container Registry
+  Check and push to AWS Container Registry
 
-  # This is required for requesting the AWS OIDC JWT
 permissions:
-  id-token: write
   contents: read
 
 on:
   push:
+    branches:
+      - main
+  pull_request:
     branches:
       - main
 
@@ -17,18 +18,18 @@ on:
 env:
   IMAGE_NAME: ml-prodtech-portal-api
   ECR: 113736696237.dkr.ecr.us-west-2.amazonaws.com
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true 
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
-  build-and-push-image:
+  # Lint and test before an image exists, so a broken import fails the push rather than the deploy.
+  # `npm install`, not `npm ci`, as in the Dockerfile and fMam's: the lockfile records omc-util as
+  # git+ssh, there is no key here, and npm install falls back to HTTPS for a public repo. The
+  # pipeline tests that need production fixtures skip; PIPELINE_FIXTURES is unset here.
+  check:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      # Lint and test before an image exists, so a broken import fails the push rather than the
-      # deploy. `npm install`, not `npm ci`, as in the Dockerfile and fMam's: the lockfile records
-      # omc-util as git+ssh, there is no key here, and npm install falls back to HTTPS for a public
-      # repo. The pipeline tests that need production fixtures skip; PIPELINE_FIXTURES is unset here.
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
@@ -50,6 +51,19 @@ jobs:
           key: mongod-${{ runner.os }}-${{ hashFiles('tools/db/checkDatabase.mjs') }}
       - name: Database checks
         run: npm run check:db
+
+  # A pull request is checked only; an image is built and deployed from main.
+  build-and-push-image:
+    needs: check
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # The AWS OIDC JWT needs id-token.
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
       - name: Build container
         run: docker build --tag ${{ env.IMAGE_NAME }} .
       - name: Configure AWS Credentials

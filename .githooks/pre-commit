@@ -1,0 +1,4 @@
+#!/bin/sh
+# Lint, the pipeline tests and every offline check, before each commit; the database checks run in CI.
+# Wired by `npm install` (the "prepare" script sets core.hooksPath to .githooks).
+npm run --silent lint && npm test --silent && exec npm run --silent verify

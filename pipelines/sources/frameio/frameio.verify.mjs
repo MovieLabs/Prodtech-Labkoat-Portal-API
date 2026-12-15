@@ -182,14 +182,14 @@ const REPLY_AUTHORS = {
 };
 
 /**
- * A fetch that answers like Frame.io, counts requests, and throttles once.
+ * A fetch that answers like Frame.io, counts requests, and throttles one request when asked.
  *
  * @param {Object} [params]
- * @param {number} [params.throttleOn] - Request number to answer with a 429
+ * @param {number} [params.throttleOn] - Request number to answer with a 429; none by default
  * @param {Array<Object>} [params.accounts] - What GET /v4/accounts returns
  * @returns {Function} A `context.fetch`
  */
-function stubFetch({ throttleOn = 2, accounts = [{ id: ACCOUNT, display_name: 'Test Account' }] } = {}) {
+function stubFetch({ throttleOn = null, accounts = [{ id: ACCOUNT, display_name: 'Test Account' }] } = {}) {
     let calls = 0;
     const json = (body) => ({
         ok: true,
@@ -208,8 +208,7 @@ function stubFetch({ throttleOn = 2, accounts = [{ id: ACCOUNT, display_name: 'T
                 ok: false,
                 status: 429,
                 statusText: 'Too Many Requests',
-                // Zero seconds so the check does not actually sit out a backoff, while still
-                // proving the retry path is taken and the header is read.
+                // A zero retry-after reads as no advice, so the retry waits the first backoff step.
                 headers: new Headers({ 'retry-after': '0' }),
                 text: async () => '{"message":"slow down"}',
             };
