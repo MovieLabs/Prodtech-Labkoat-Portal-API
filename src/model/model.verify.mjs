@@ -202,7 +202,6 @@ ok('JSON writes a named datatype where it is used: its base, narrowed', lodSchem
 const lodTurtle = SERIALIZATIONS.find((one) => one.name === 'rdf').view(model, 'datatype', 'local:levelOfDetailRange').snippet.text;
 ok('RDF declares a named datatype as an OWL 2 restriction of its base', /rdf:type rdfs:Datatype/.test(lodTurtle) && /owl:onDatatype xsd:integer/.test(lodTurtle)
 && /xsd:minInclusive 1/.test(lodTurtle));
-ok('the docs name a named datatype in the Type column', SERIALIZATIONS.find((one) => one.name === 'docs').view(model, 'property', 'mlv:c-0003f5').snippet.text.includes('*Level of Detail Range*'));
 ok('a union of datatypes is allowed', !checkModel(openModel(changed((m) => rowsNaming(m, 'mlv:c-0003e4').forEach((row) => {
     row.types = ['string', 'datatype:local:levelOfDetailRange'];
 })))).some((one) => one.severity === 'error'));
@@ -212,56 +211,6 @@ ok('a union of datatypes is allowed', !checkModel(openModel(changed((m) => rowsN
     }))));
     ok('a named datatype beside its own base is a warning: the restriction does nothing',
         withBase.some((one) => one.severity === 'warning' && /holds integer and .*restriction does nothing/.test(one.message)));
-}
-
-// ---- the documents' attributes tables ----
-
-const docsOf = ((kind, key) => SERIALIZATIONS.find((one) => one.name === 'docs').view(model, kind, key).snippet.text);
-const tableRow = ((text, start) => text.split('\n').find((line) => line.startsWith(`| ${start}`)) ?? '');
-const assetDocs = docsOf('class', 'mlv:c-000034');
-ok('docs: a table is captioned with the class and what it is a Subclass of', assetDocs.startsWith('*Attributes for Asset (subclass of Entity)*'));
-ok('docs: the columns are Attribute, Type and Notes', assetDocs.includes('| **Attribute** | **Type** | **Notes** |'));
-ok('docs: a relationship to an Entity ends in an arrow, the Entity linked in its Type, with no key line the documents do not write',
-    tableRow(assetDocs, '[Asset Structure](mlv:c-000035) →').includes('[*Asset Structure*](mlv:c-000035)') && !assetDocs.includes('a relationship to an Entity, held by reference'));
-const entityDocs = docsOf('class', 'mlv:c-000552');
-ok('docs: an attribute is linked to its term, in italics where it is the concept it holds, a list is marked, and a required one says so',
-    tableRow(entityDocs, '[*Identifier*](mlv:c-000020) […]').includes('Required.'));
-ok('docs: a value property names its datatype, and an optional one says nothing of it', tableRow(entityDocs, 'Label').startsWith('| Label | String |')
-&& !/Required|Optional/.test(tableRow(entityDocs, 'Label')));
-{
-    const defined = model.cls('mlv:c-000552').properties.find((row) => !row.note && model.term(row.property)?.definition);
-    ok('docs: a row with no note takes its property\'s definition as its Notes', Boolean(defined)
-    && entityDocs.split('\n').some((line) => line.includes(`(${defined.property})`) && line.includes(model.term(defined.property).definition)));
-}
-ok('docs: a class with Subclasses lists them', docsOf('class', 'mlv:c-000035').includes('Subclasses: '));
-const valued = model.everyRow().find((row) => row.vocabulary)?.property;
-ok('docs: a property from a Controlled Vocabulary says which, and how strict it is', valued && /Values from .*, (enumerated|suggested)\./.test(docsOf('property', valued)));
-ok('docs: an intrinsic edge\'s back edge follows its attribute', tableRow(assetDocs, '[Asset Structure](mlv:c-000035) →<br>←for |').length > 0);
-ok('docs: and is a row of the relationships table of the class it reaches, noted as the attribute\'s inverse',
-    tableRow(docsOf('class', 'mlv:c-000035'), '[*Asset Structure*](mlv:c-000035) | for→').includes('The inverse of Asset\'s Asset Structure attribute.'));
-{
-    const related = structuredClone(raw);
-    related.verbs = { ...related.verbs, 'local:has': { pair: 'local:for' }, 'local:for': { pair: 'local:has' } };
-    related.terms['local:has'] = { label: 'Has', definition: '' };
-    related.edges.push({
-        id: 'mlv:e-000004', domain: 'mlv:c-000034', range: 'mlv:c-000035', forward: { verb: 'local:has' }, narrow: { range: 'local:mesh' }, docs: { note: 'A note.' },
-    });
-    const relatedView = SERIALIZATIONS.find((one) => one.name === 'docs').view(openModel(related), 'class', 'mlv:c-000034');
-    const relatedDocs = relatedView.snippet.text;
-    const relatedTables = openDocs(openModel(related));
-    ok('docs: a class\'s properties and relationships are Tables apart, as a document cites them',
-        relatedTables.tableFor('properties', 'mlv:c-000034').caption.startsWith('Attributes for Asset') && !relatedTables.tableFor('properties', 'mlv:c-000034').markdown.includes('Relationships for')
-        && relatedTables.tableFor('edges', 'mlv:c-000034').caption === 'Relationships for Asset' && relatedTables.tableFor('edges', 'mlv:c-000034').markdown.includes('has→<br>←for'));
-    ok('docs: a class with no relationships has a Table saying so, though its own view leaves the section out',
-        JSON.stringify(openDocs(model).tableFor('edges', 'mlv:c-000034')) === JSON.stringify({ caption: 'Relationships for Asset', markdown: 'No relationships.' })
-        && !SERIALIZATIONS.find((one) => one.name === 'docs').view(model, 'class', 'mlv:c-000034').snippet.text.includes('Relationships for'));
-    ok('docs: a Table is refused, saying why, for a term that is not that kind of record, and for a view no document draws',
-        /is not a Controlled Vocabulary of this Version, so it has no values/.test(openDocs(model).tableFor('values', 'mlv:c-000034').refused)
-        && /is not a class in the entity structure, so it has no edges/.test(openDocs(model).tableFor('edges', 'mlv:c-0000zz').refused)
-        && /draws no rows table; it draws properties, edges, values/.test(openDocs(model).tableFor('rows', 'mlv:c-000034').refused)
-        && /draws no toString table/.test(openDocs(model).tableFor('toString', 'mlv:c-000034').refused));
-    ok('docs: a verb edge is a row from its domain, its reverse after it, its narrowed end marked, its note last',
-        tableRow(relatedDocs, '[*Asset*](mlv:c-000034) | has→<br>←for |') === `| [*Asset*](mlv:c-000034) | has→<br>←for | [*Asset Structure\\[${model.label('local:mesh')}\\]*](mlv:c-000035) | A note. |`);
 }
 
 {

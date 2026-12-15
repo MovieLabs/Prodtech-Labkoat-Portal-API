@@ -1,0 +1,75 @@
+/**
+ * The documents' serialization: what it writes for each record of the slice, and the Tables a
+ * document cites (ADR-0006, type 6: generated output).
+ *
+ * What it writes is kept in `docs.verify.mjs.snapshot`. After a deliberate change to the documents,
+ * read the difference, then rewrite the snapshot with
+ * `node --test --test-update-snapshots src/model/serializations/docs/docs.verify.mjs`.
+ */
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { changed, slice } from '../../fixtures/slice.mjs';
+import { openModel } from '../../openModel.js';
+import { toRecords } from '../../store/records.js';
+import { SERIALIZATIONS } from '../index.js';
+
+import { openDocs } from './openDocs.js';
+
+const docs = SERIALIZATIONS.find((one) => one.name === 'docs');
+const raw = slice();
+const model = openModel(raw);
+
+/** The slice with a verb edge from Asset to Asset Structure, its far end narrowed and a note on it. */
+const related = openModel(changed((m) => {
+    m.verbs = { ...m.verbs, 'local:has': { pair: 'local:for' }, 'local:for': { pair: 'local:has' } };
+    m.terms['local:has'] = { label: 'Has', definition: '' };
+    m.edges.push({
+        id: 'mlv:e-000004', domain: 'mlv:c-000034', range: 'mlv:c-000035', forward: { verb: 'local:has' }, narrow: { range: 'local:mesh' }, docs: { note: 'A note.' },
+    });
+}));
+
+const viewOf = ((m, kind, key) => docs.view(m, kind, key)?.snippet?.text ?? '');
+
+/** Keeps text as written in the snapshot, rather than as a quoted string. */
+const AS_WRITTEN = { serializers: [(text) => text] };
+
+test('every record of the slice, as the documents write it', (t) => {
+    const written = toRecords(raw)
+        .map(({ kind, key }) => ({ kind, key, text: viewOf(model, kind, key) }))
+        .filter((one) => one.text)
+        .map(({ kind, key, text }) => `## ${kind} ${key}\n\n${text}`);
+    t.assert.snapshot(written.join('\n\n'), AS_WRITTEN);
+});
+
+test('a verb edge is a row from its domain, its reverse after it, its far end narrowed, its note last', (t) => {
+    t.assert.snapshot(viewOf(related, 'class', 'mlv:c-000034'), AS_WRITTEN);
+});
+
+test('a class\'s properties and relationships are Tables apart, as a document cites them', () => {
+    const tables = openDocs(related);
+    const properties = tables.tableFor('properties', 'mlv:c-000034');
+    const edges = tables.tableFor('edges', 'mlv:c-000034');
+    assert.match(properties.caption, /^Attributes for Asset/);
+    assert.doesNotMatch(properties.markdown, /Relationships for/);
+    assert.equal(edges.caption, 'Relationships for Asset');
+    assert.match(edges.markdown, /has→<br>←for/);
+});
+
+test('a class with no relationships has a Table saying so, though its own view leaves the section out', () => {
+    assert.deepStrictEqual(openDocs(model).tableFor('edges', 'mlv:c-000034'), { caption: 'Relationships for Asset', markdown: 'No relationships.' });
+    assert.doesNotMatch(viewOf(model, 'class', 'mlv:c-000034'), /Relationships for/);
+});
+
+/** [case, the Table asked for, the record, why it is refused] */
+const REFUSED = [
+    ['the values of a term that is not a Controlled Vocabulary', 'values', 'mlv:c-000034', /is not a Controlled Vocabulary of this Version, so it has no values/],
+    ['the edges of a term that is not a class', 'edges', 'mlv:c-0000zz', /is not a class in the entity structure, so it has no edges/],
+    ['a view no document draws', 'rows', 'mlv:c-000034', /draws no rows table; it draws properties, edges, values/],
+    ['a name every object answers to', 'toString', 'mlv:c-000034', /draws no toString table/],
+];
+
+for (const [name, table, key, why] of REFUSED) {
+    test(`a Table is refused, saying why, for ${name}`, () => assert.match(openDocs(model).tableFor(table, key).refused, why));
+}
