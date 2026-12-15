@@ -1,27 +1,28 @@
 /**
- * Runnable check for the Frame.io pipeline, against a stubbed API.
- *
- * `npm run verify:frameio` — throws on failure, prints a summary on success.
- * There is no test runner in this package, so this sits beside the code and is imported by nothing.
+ * The Frame.io pipeline against a stubbed API (ADR-0006, type 10: runs against stubs).
  *
  * The stub is the point: it exercises the whole pipeline — account resolution, pagination, the
  * folder walk, version stacks, throttling, the OMC mapping and schema validation — with no
  * credential and no network. What it cannot check is whether the real API matches the OpenAPI
  * document it was written from; only a run against Frame.io does that.
+ *
+ * One ordinary run, made before the tests, is what most of them read.
  */
 
-import { omcIdentifier } from 'omc-util';
+import assert from 'node:assert/strict';
+import { before, test } from 'node:test';
+
+import { omcIdentifier, omcTemplate } from 'omc-util';
 
 import { createContext } from '../../catalog/context.js';
-import { runPipeline } from '../../catalog/registry.js';
+import { getPipeline, runPipeline } from '../../catalog/registry.js';
 
-const V3 = 'https://movielabs.com/omc/json/schema/v3.0';
+import { backoffFor } from './client.js';
+
 const ACCOUNT = 'acc-1';
 const PROJECT = 'proj-1';
-
-const assert = (condition, message) => {
-    if (!condition) throw new Error(`FAILED: ${message}`);
-};
+const [BUILT] = getPipeline('frameio').schemaVersions;
+const UNBUILT = omcTemplate.versions().find((version) => !getPipeline('frameio').schemaVersions.includes(version));
 
 /* ------------------------------------------------------------------ the stubbed Frame.io API */
 
@@ -182,7 +183,8 @@ const REPLY_AUTHORS = {
 };
 
 /**
- * A fetch that answers like Frame.io, counts requests, and throttles one request when asked.
+ * A fetch that answers like Frame.io, keeping each URL it is asked for in `seen`. Each answer is a
+ * fresh copy, as from the network, so a run that changes what it was given changes nothing here.
  *
  * @param {Object} [params]
  * @param {number} [params.throttleOn] - Request number to answer with a 429; none by default
@@ -190,26 +192,23 @@ const REPLY_AUTHORS = {
  * @returns {Function} A `context.fetch`
  */
 function stubFetch({ throttleOn = null, accounts = [{ id: ACCOUNT, display_name: 'Test Account' }] } = {}) {
-    let calls = 0;
     const json = (body) => ({
         ok: true,
         status: 200,
         statusText: 'OK',
         headers: new Headers(),
-        json: async () => body,
+        json: async () => structuredClone(body),
         text: async () => JSON.stringify(body),
     });
 
     const impl = async (url) => {
-        calls += 1;
-        impl.calls = calls;
-        if (calls === throttleOn) {
+        impl.seen.push(url);
+        if (impl.seen.length === throttleOn) {
             return {
                 ok: false,
                 status: 429,
                 statusText: 'Too Many Requests',
-                // A zero retry-after reads as no advice, so the retry waits the first backoff step.
-                headers: new Headers({ 'retry-after': '0' }),
+                headers: new Headers(),
                 text: async () => '{"message":"slow down"}',
             };
         }
@@ -255,14 +254,7 @@ function stubFetch({ throttleOn = null, accounts = [{ id: ACCOUNT, display_name:
         }
 
         const commentsOn = /^\/v4\/accounts\/[^/]+\/files\/([^/]+)\/comments$/.exec(pathname)?.[1];
-        if (commentsOn) {
-            // Deep-cloned, because the pipeline fills each reply's author in place and a stub that
-            // handed out the same objects would let one check's mutation leak into the next.
-            return json({
-                data: structuredClone(COMMENTS[commentsOn] ?? []),
-                links: { next: null },
-            });
-        }
+        if (commentsOn) return json({ data: COMMENTS[commentsOn] ?? [], links: { next: null } });
 
         // One comment, which is the only way to learn a reply's author. Enveloped, like everything.
         const commentId = /^\/v4\/accounts\/[^/]+\/comments\/([^/]+)$/.exec(pathname)?.[1];
@@ -276,325 +268,217 @@ function stubFetch({ throttleOn = null, accounts = [{ id: ACCOUNT, display_name:
 
         throw new Error(`stub has no answer for ${pathname}`);
     };
-    impl.callCount = () => calls;
+    impl.seen = [];
     return impl;
 }
 
-const runFrameio = ({ fetch, settings, options }) => runPipeline(
-    {
-        pipelineId: 'frameio',
-        inputs: [],
-        options: options ?? {},
-        settings: settings ?? { frameioProjectId: PROJECT },
-        omcOptions: { schemaVersion: V3, identifierScope: 'movielabs.com', seedNamespace: 'TEST' },
-    },
-    createContext({
-        secrets: { frameio: 'stub-token' },
-        fetch,
-        options: { schemaVersion: V3, identifierScope: 'movielabs.com', seedNamespace: 'TEST' },
-    }),
-);
-
-/* ------------------------------------------------------------------------------ the checks */
-
-const results = [];
-const check = async (name, fn) => {
-    await fn();
-    results.push(name);
-};
-
-await check('walks the tree, paginates, and builds one Asset + AssetStructure per file', async () => {
-    const fetch = stubFetch();
-    const out = await runFrameio({ fetch });
-
-    const assets = out.omc.filter((e) => e.entityType === 'Asset');
-    const structures = out.omc.filter((e) => e.entityType === 'AssetStructure');
-    assert(assets.length === 4, `expected 4 Assets, got ${assets.length}`);
-    assert(structures.length === 4, `expected 4 AssetStructures, got ${structures.length}`);
-    // Page two of the root listing only arrives if links.next was followed.
-    assert(assets.some((a) => a.label === 'callsheet.pdf'), 'second page of root children was not read');
-    assert(assets.some((a) => a.label === 'notes.xyzzy'), 'subfolder was not descended into');
-    assert(assets.some((a) => a.label === 'cut_v3.mp4'), 'version stack head was not collected');
-    assert(out.report.validation.valid, 'the bundle did not validate');
-});
-
-await check('retries a 429 rather than failing the run', async () => {
-    const fetch = stubFetch({ throttleOn: 2 });
-    const out = await runFrameio({ fetch });
-    assert(out.omc.length === 8, 'the throttled run did not produce the full result');
-    assert(out.notes.some((n) => n.kind === 'retried' && /429/.test(n.detail)), 'no retry was reported');
-});
-
-await check('records file size in customData, never in fileDetails', async () => {
-    const out = await runFrameio({ fetch: stubFetch() });
-    const structure = out.omc.find((e) => e.entityType === 'AssetStructure' && e.label === 'slate_01.mov');
-    const details = structure.assetStructureProperties.fileDetails;
-    assert(!('fileSize' in details) && !('size' in details),
-        `fileDetails must not carry size, got ${JSON.stringify(details)}`);
-    assert(details.mediaType === 'video/quicktime', 'mediaType was not carried');
-    assert(details.filePath === '/slate_01.mov', `filePath wrong: ${details.filePath}`);
-    const size = structure.customData?.find((c) => c.value?.fileSize)?.value?.fileSize;
-    assert(size === 10_485_760, `fileSize missing from customData, got ${size}`);
-});
-
-await check('nests a subfolder file at its folder path', async () => {
-    const out = await runFrameio({ fetch: stubFetch() });
-    const structure = out.omc.find((e) => e.entityType === 'AssetStructure' && e.label === 'notes.xyzzy');
-    assert(structure.assetStructureProperties.fileDetails.filePath === '/Day 01/notes.xyzzy',
-        `nested filePath wrong: ${structure.assetStructureProperties.fileDetails.filePath}`);
-});
-
-await check('derives assetStructureType from media type, and reports what it cannot classify', async () => {
-    const out = await runFrameio({ fetch: stubFetch() });
-    const typeOf = (label) => out.omc
-        .find((e) => e.entityType === 'AssetStructure' && e.label === label)?.assetStructureType;
-    assert(typeOf('slate_01.mov') === 'digital.visual.movingImage', 'video did not become digital.visual.movingImage');
-    assert(typeOf('callsheet.pdf') === 'digital.document', 'pdf did not become digital.document');
-    assert(typeOf('notes.xyzzy') === 'digital', 'unknown media type did not fall back to digital');
-    assert(out.notes.some((n) => n.kind === 'unclassifiedMediaType'), 'unclassified media type was not reported');
-});
-
-await check('carries the Frame.io id as a second identifier, on the Asset only', async () => {
-    const out = await runFrameio({ fetch: stubFetch() });
-    const asset = out.omc.find((e) => e.entityType === 'Asset' && e.label === 'slate_01.mov');
-    const structure = out.omc.find((e) => e.entityType === 'AssetStructure' && e.label === 'slate_01.mov');
-    assert(asset.identifier.length === 2, `Asset should carry 2 identifiers, got ${asset.identifier.length}`);
-    assert(asset.identifier.some((i) => i.identifierScope === 'frame.io' && i.identifierValue === 'file-a'),
-        'the frame.io identifier is missing or wrong');
-    assert(structure.identifier.length === 1,
-        'AssetStructure must not carry the frame.io identifier — it would duplicate the Asset\'s');
-
-    // The golden rule: no two entities in a model may share an identifier.
-    const keys = out.omc.flatMap((e) => e.identifier.map((i) => omcIdentifier.idKey(i)));
-    assert(new Set(keys).size === keys.length, 'two entities share an identifier');
-});
-
-await check('links each Asset to its AssetStructure', async () => {
-    const out = await runFrameio({ fetch: stubFetch() });
-    const asset = out.omc.find((e) => e.entityType === 'Asset' && e.label === 'slate_01.mov');
-    const structure = out.omc.find((e) => e.entityType === 'AssetStructure' && e.label === 'slate_01.mov');
-    const serialised = JSON.stringify(asset);
-    assert(serialised.includes(structure.identifier[0].identifierValue),
-        'the Asset does not reference its AssetStructure');
-    assert(out.report.edgeCheck.dangling.length === 0,
-        `dangling edges: ${JSON.stringify(out.report.edgeCheck.dangling)}`);
-});
-
-await check('is idempotent — a re-run produces byte-identical entities', async () => {
-    const first = await runFrameio({ fetch: stubFetch() });
-    const second = await runFrameio({ fetch: stubFetch() });
-    const norm = (r) => JSON.stringify(r.omc.map((e) => e.identifier).sort());
-    assert(norm(first) === norm(second), 'identifiers differ between runs');
-    assert(JSON.stringify(first.omc) === JSON.stringify(second.omc), 'entities differ between runs');
-});
-
-await check('unwraps the response envelope on a single resource', async () => {
-    // The V4 API wraps every resource in `data`, the project and its `root_folder_id` included.
-    const seen = [];
-    const base = stubFetch();
-    const spy = async (url, init) => {
-        seen.push(new URL(url).pathname);
-        return base(url, init);
-    };
-    const out = await runFrameio({ fetch: spy });
-    assert(seen.includes(`/v4/accounts/${ACCOUNT}/projects/${PROJECT}`), 'the project was never fetched');
-    assert(out.omc.length === 8, 'the walk did not start, so the root folder was not resolved');
-    assert(out.report.counts.frameioProject === 'Test Production',
-        `project name came from inside the envelope: got ${out.report.counts.frameioProject}`);
-});
-
-await check('reports an unhandled child type rather than dropping it', async () => {
-    const out = await runFrameio({ fetch: stubFetch() });
-    assert(out.notes.some((n) => n.kind === 'unknownChildType' && /collection/.test(n.detail)),
-        'the unhandled child type was not reported');
-});
-
-await check('resolves a single account silently and refuses an ambiguous one by name', async () => {
-    const one = await runFrameio({ fetch: stubFetch() });
-    assert(one.notes.some((n) => n.kind === 'accountResolved'), 'the resolved account was not reported');
-
-    const many = stubFetch({
-        accounts: [{ id: 'acc-1', display_name: 'One' }, { id: 'acc-2', display_name: 'Two' }],
-    });
-    const failure = await runFrameio({ fetch: many }).catch((err) => err);
-    assert(failure instanceof Error, 'an ambiguous account should have failed the run');
-    assert(/frameioAccountId/.test(failure.message) && /acc-2/.test(failure.message),
-        `the error should name the setting and the candidates, got: ${failure.message}`);
-});
-
-await check('uses a configured mapping template in place of its own', async () => {
-    // A deliberately minimal template, so its output cannot be mistaken for the built-in mapping's.
-    const out = await runPipeline(
+/**
+ * Run the pipeline as the service does: the project set, a credential given, the version it builds.
+ *
+ * @param {Object} [given] - What to change
+ * @returns {Promise<Object>} The run's output
+ */
+const runFrameio = (({
+    fetch = stubFetch(), settings = { frameioProjectId: PROJECT }, secrets = { frameio: 'stub-token' }, mappings, schemaVersion = BUILT,
+} = {}) => {
+    const omcOptions = { schemaVersion, identifierScope: 'movielabs.com', seedNamespace: 'TEST' };
+    return runPipeline(
         {
-            pipelineId: 'frameio',
-            inputs: [],
-            settings: { frameioProjectId: PROJECT },
-            omcOptions: { schemaVersion: V3, identifierScope: 'movielabs.com', seedNamespace: 'TEST' },
-            mappings: {
-                files: [{
-                    id: 'e_template-asset',
-                    entityType: 'Asset',
-                    key: 'fileId',
-                    properties: { label: 'fileName' },
-                }],
-            },
+            pipelineId: 'frameio', inputs: [], options: {}, settings, omcOptions, ...(mappings && { mappings }),
         },
-        createContext({
-            secrets: { frameio: 'stub-token' },
-            fetch: stubFetch(),
-            options: { schemaVersion: V3, identifierScope: 'movielabs.com', seedNamespace: 'TEST' },
-        }),
+        createContext({ secrets, fetch, options: omcOptions }),
     );
-
-    assert(out.omc.every((e) => e.entityType === 'Asset'),
-        `the template decided what was built, got ${[...new Set(out.omc.map((e) => e.entityType))].join(', ')}`);
-    assert(out.omc.length === 4, `expected 4 Assets, got ${out.omc.length}`);
-    assert(out.omc.every((e) => e.assetFunction === undefined && e.customData === undefined),
-        'the built-in mapping did not also run');
-    assert(out.notes.some((n) => n.kind === 'mappingFromTemplate'),
-        'the run does not say it used a template');
-
-    // The frame.io second identifier belongs to the built-in mapping, which reads it back out of
-    // customData. A template decides its own identifiers, so it must not be bolted on.
-    assert(out.omc.every((e) => e.identifier.length === 1),
-        'a templated entity was given the built-in mapping\'s extra identifier');
 });
 
-await check('falls back to its own mapping when no template is configured', async () => {
-    const out = await runFrameio({ fetch: stubFetch() });
-    assert(out.omc.some((e) => e.entityType === 'AssetStructure'),
-        'the built-in mapping should still run when nothing is attached');
-    assert(!out.notes.some((n) => n.kind === 'mappingFromTemplate'), 'it should not claim a template');
+/**
+ * Settle a run on a mocked clock, letting each wait it sets pass at once.
+ *
+ * @param {Object} t - The test, whose clock is mocked
+ * @param {function(): Promise<Object>} start - Starts the run, once the clock is mocked
+ * @returns {Promise<Object>} The run's output
+ */
+async function withoutWaiting(t, start) {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let settled = false;
+    const running = start();
+    const settle = (() => {
+        settled = true;
+    });
+    running.then(settle, settle);
+    while (!settled) {
+        await new Promise((resolve) => {
+            setImmediate(resolve);
+        });
+        t.mock.timers.runAll();
+    }
+    return running;
+}
+
+/* ------------------------------------------------------------------ one ordinary run */
+
+let out;
+let seen;
+before(async () => {
+    const fetch = stubFetch();
+    out = await runFrameio({ fetch });
+    ({ seen } = fetch);
 });
 
-await check('asks for metadata, and carries it as columns under Frame.io\'s own field names', async () => {
-    const seen = [];
-    const base = stubFetch();
-    const out = await runFrameio({
-        fetch: async (url, init) => {
-            seen.push(url);
-            return base(url, init);
+const entity = ((type, label) => out.omc.find((one) => one.entityType === type && one.label === label));
+const frameioColumns = ((one) => one.customData?.find((data) => data.domain === 'Frame.io')?.value ?? {});
+const notesOf = ((run, kind) => run.notes.filter((note) => note.kind === kind));
+const labelsOf = ((type) => out.omc.filter((one) => one.entityType === type).map((one) => one.label).sort());
+
+test('every file is an Asset and an AssetStructure: both pages, the subfolder and the version stack\'s head', () => {
+    assert.deepStrictEqual(labelsOf('Asset'), ['callsheet.pdf', 'cut_v3.mp4', 'notes.xyzzy', 'slate_01.mov']);
+    assert.deepStrictEqual(labelsOf('AssetStructure'), labelsOf('Asset'));
+});
+
+test('the bundle validates, and no edge in it dangles', () => {
+    assert.equal(out.report.validation.valid, true);
+    assert.deepStrictEqual(out.report.edgeCheck, { dangling: [], external: {}, malformed: [] });
+});
+
+test('each Asset names its AssetStructure', () => {
+    const unnamed = labelsOf('Asset').filter((label) => !JSON.stringify(entity('Asset', label))
+        .includes(entity('AssetStructure', label).identifier[0].identifierValue));
+    assert.deepStrictEqual(unnamed, []);
+});
+
+test('a file\'s details are its name, path, extension and media type; its size is in customData', () => {
+    const structure = entity('AssetStructure', 'slate_01.mov');
+    assert.deepStrictEqual(structure.assetStructureProperties.fileDetails, {
+        fileName: 'slate_01.mov', filePath: '/slate_01.mov', fileExtension: '.mov', mediaType: 'video/quicktime',
+    });
+    assert.equal(frameioColumns(structure).fileSize, 10_485_760);
+});
+
+test('a file in a subfolder is at its folder\'s path', () => {
+    assert.equal(entity('AssetStructure', 'notes.xyzzy').assetStructureProperties.fileDetails.filePath, '/Day 01/notes.xyzzy');
+});
+
+test('the structure type comes from the media type, and one it cannot classify is said', () => {
+    const typeOf = ((label) => entity('AssetStructure', label).assetStructureType);
+    assert.deepStrictEqual(['slate_01.mov', 'callsheet.pdf', 'notes.xyzzy'].map(typeOf), ['digital.visual.movingImage', 'digital.document', 'digital']);
+    assert.deepStrictEqual(notesOf(out, 'unclassifiedMediaType').map((note) => note.where), ['application/x-unheard-of']);
+});
+
+test('the Frame.io id is a second identifier, on the Asset only', () => {
+    assert.deepStrictEqual(entity('Asset', 'slate_01.mov').identifier[1], { identifierScope: 'frame.io', identifierValue: 'file-a' });
+    assert.equal(entity('AssetStructure', 'slate_01.mov').identifier.length, 1);
+});
+
+test('no two entities share an identifier', () => {
+    const keys = out.omc.flatMap((one) => one.identifier.map((id) => omcIdentifier.idKey(id)));
+    assert.deepStrictEqual(keys.filter((key, at) => keys.indexOf(key) !== at), []);
+});
+
+test('a second run gives the same entities, byte for byte, annotations not repeated', async () => {
+    assert.deepStrictEqual((await runFrameio()).omc, out.omc);
+});
+
+test('the project is read from inside its envelope', () => {
+    assert.equal(out.report.counts.frameioProject, 'Test Production');
+});
+
+test('a child of a type it does not handle is said, by its path', () => {
+    assert.deepStrictEqual(notesOf(out, 'unknownChildType').map((note) => note.where), ['/mystery']);
+});
+
+test('the only account is read, and the run says which', () => {
+    assert.match(notesOf(out, 'accountResolved')[0]?.detail ?? '', /read account acc-1/);
+});
+
+test('the walk asks for metadata', () => {
+    assert.match(seen.find((url) => url.includes('/folders/root/children')) ?? '', /include=metadata/);
+});
+
+test('what a person typed is carried on the Asset, under Frame.io\'s own names, a list as one cell', () => {
+    const { Slate, Take, Scene, Comments, Characters } = frameioColumns(entity('Asset', 'slate_01.mov'));
+    assert.deepStrictEqual({ Slate, Take, Scene, Comments, Characters }, {
+        Slate: '13A', Take: '1', Scene: '13', Comments: 'good one', Characters: 'DANTE; OLIVER',
+    });
+});
+
+test('what Frame.io measured of the media is carried on the AssetStructure, and only there', () => {
+    assert.deepStrictEqual(frameioColumns(entity('AssetStructure', 'slate_01.mov')), { 'fileSize': 10_485_760, 'Video Codec': 'ProRes 422' });
+    assert.equal(frameioColumns(entity('Asset', 'slate_01.mov'))['Video Codec'], undefined);
+});
+
+test('SlateId is the Slate and the Take, and there is none with only one of them', () => {
+    assert.deepStrictEqual(['slate_01.mov', 'cut_v3.mp4'].map((label) => frameioColumns(entity('Asset', label)).SlateId), ['13A-1', undefined]);
+});
+
+test('a metadata field named like a structural column is dropped, and said', () => {
+    assert.equal(frameioColumns(entity('Asset', 'slate_01.mov')).fileId, 'file-a');
+    assert.deepStrictEqual(notesOf(out, 'metadataNameCollision').map((note) => note.where), ['fileId']);
+});
+
+test('comments fold into the one Asset as annotations, a reply with its own author, a frame only where pinned', () => {
+    assert.deepStrictEqual(entity('Asset', 'slate_01.mov').annotation, [
+        { text: 'best so far', author: 'Dana Reviewer', title: '1007' },
+        { text: 'agreed', author: 'Sam Editor' },
+        { text: 'now best one', author: 'Dana Reviewer', title: '1122' },
+    ]);
+});
+
+test('only a file with comments is asked for them, and a reply once, for its author', () => {
+    const { commentRequests, comments } = out.report.counts;
+    assert.deepStrictEqual({ commentRequests, comments }, { commentRequests: 2, comments: 3 });
+});
+
+test('with no template the built-in mapping runs, and the run says nothing of a template', () => {
+    assert.deepStrictEqual(notesOf(out, 'mappingFromTemplate'), []);
+});
+
+test('a template for the files builds them in place of the built-in mapping, the comments keep theirs, and the run says so', async () => {
+    // Deliberately minimal, so its output cannot be mistaken for the built-in mapping's.
+    const templated = await runFrameio({
+        mappings: {
+            files: [{
+                id: 'e_template-asset', entityType: 'Asset', key: 'fileId', properties: { label: 'fileName' },
+            }],
         },
     });
-    assert(seen.some((u) => /\/folders\/root\/children\?.*include=metadata/.test(u)),
-        `the walk did not ask for metadata: ${seen.find((u) => /children/.test(u))}`);
-
-    const asset = out.omc.find((e) => e.entityType === 'Asset' && e.label === 'slate_01.mov');
-    const custom = asset.customData.find((c) => c.domain === 'Frame.io').value;
-    // Verbatim, spaces and all: a template names its columns as strings and matches them exactly,
-    // so tidying the name would silently map nothing.
-    assert(custom.Slate === '13A' && custom.Take === '1', `production metadata missing: ${JSON.stringify(custom)}`);
-    assert(custom.Characters === 'DANTE; OLIVER',
-        `a list-valued field should flatten to one cell, got ${JSON.stringify(custom.Characters)}`);
-
-    // The technical half goes to the structure, and only there.
-    const structure = out.omc.find((e) => e.entityType === 'AssetStructure' && e.label === 'slate_01.mov');
-    const structural = structure.customData.find((c) => c.domain === 'Frame.io').value;
-    assert(structural['Video Codec'] === 'ProRes 422', 'the codec did not reach the AssetStructure');
-    assert(!('Slate' in structural), 'production metadata must not be copied onto the AssetStructure');
-    assert(!('Video Codec' in custom), 'technical metadata must not be copied onto the Asset');
+    const plain = 'entityType,identifier,label,schemaVersion';
+    assert.deepStrictEqual(templated.omc.map((one) => Object.keys(one).sort().join()), [`annotation,${plain}`, plain, plain, plain]);
+    assert.deepStrictEqual(notesOf(templated, 'mappingFromTemplate').map((note) => note.where), ['files']);
 });
 
-await check('derives SlateId from Slate and Take, and not from half of them', async () => {
-    const out = await runFrameio({ fetch: stubFetch() });
-    const customOf = (label) => out.omc
-        .find((e) => e.entityType === 'Asset' && e.label === label)
-        .customData?.find((c) => c.domain === 'Frame.io')?.value ?? {};
-    assert(customOf('slate_01.mov').SlateId === '13A-1',
-        `SlateId wrong: ${JSON.stringify(customOf('slate_01.mov').SlateId)}`);
-    // file-d has a Slate and no Take. "16B-" would collide with every other take of that slate.
-    assert(!('SlateId' in customOf('cut_v3.mp4')),
-        `a slate without a take must not produce a SlateId, got ${customOf('cut_v3.mp4').SlateId}`);
+test('a throttled request is retried after its wait, said, and the run ends as if it had not been', async (t) => {
+    const throttled = await withoutWaiting(t, () => runFrameio({ fetch: stubFetch({ throttleOn: 2 }) }));
+    assert.deepStrictEqual(throttled.omc, out.omc);
+    assert.match(notesOf(throttled, 'retried')[0]?.detail ?? '', /HTTP 429 — waiting \d+s \(1\/4\)/);
 });
 
-await check('a metadata field cannot shadow a structural column', async () => {
-    const out = await runFrameio({ fetch: stubFetch() });
-    const asset = out.omc.find((e) => e.entityType === 'Asset' && e.label === 'slate_01.mov');
-    // file-a carries a custom field called `fileId`. Everything is seeded from the real one.
-    assert(asset.identifier.some((i) => i.identifierValue === 'file-a'),
-        'the run was reseeded from a metadata field named fileId');
-    assert(!asset.identifier.some((i) => i.identifierValue === 'not-the-real-id'),
-        'a metadata field overwrote the key');
-    assert(out.notes.some((n) => n.kind === 'metadataNameCollision' && n.where === 'fileId'),
-        'the collision was not reported');
-});
+/** [case, retry-after, attempt, the wait in ms] */
+const WAITS = [
+    ['the server\'s advice is taken', '3', 1, 3000],
+    ['a zero is no advice, so the first step', '0', 1, 1000],
+    ['with no advice, the step doubles each attempt', null, 3, 4000],
+    ['a date is no advice either', 'Wed, 21 Oct 2026 07:28:00 GMT', 2, 2000],
+    ['however long the server asks for, at most 30 seconds', '600', 1, 30_000],
+];
 
-await check('folds many comment rows into one Asset as many annotations', async () => {
-    const out = await runFrameio({ fetch: stubFetch() });
-    const asset = out.omc.find((e) => e.entityType === 'Asset' && e.label === 'slate_01.mov');
+for (const [name, retryAfter, attempt, wanted] of WAITS) {
+    test(`a retry's wait: ${name}`, () => {
+        const headers = new Headers(retryAfter === null ? {} : { 'retry-after': retryAfter });
+        assert.equal(backoffFor({ headers }, attempt), wanted);
+    });
+}
 
-    // Two comments and one reply — three rows in the comments table, three annotations on the one
-    // Asset the files table already built. This is the whole point of the second dataset.
-    assert(asset.annotation?.length === 3,
-        `expected 3 annotations, got ${JSON.stringify(asset.annotation)}`);
-    assert(asset.annotation.some((a) => a.text === 'best so far' && a.author === 'Dana Reviewer'),
-        'the comment text and its author did not both arrive');
-    // The reply's author is not in the listing at all — it is fetched separately, because
-    // `include=owner` decorates only the top-level comments.
-    assert(asset.annotation.some((a) => a.text === 'agreed' && a.author === 'Sam Editor'),
-        `a threaded reply lost its author: ${JSON.stringify(asset.annotation)}`);
-    assert(asset.annotation.filter((a) => typeof a.title === 'string').length === 2,
-        `only a pinned comment has a frame, got ${JSON.stringify(asset.annotation)}`);
+/** [case, what the run is given, why it is refused] */
+const REFUSALS = [
+    ['no project, naming the setting', { settings: {} }, /No Frame\.io project configured\. Add a project setting "frameioProjectId"/],
+    ['no credential, naming it', { secrets: {} }, /No secret named "frameio"/],
+    ['a schema version it does not build', { schemaVersion: UNBUILT }, /schemaVersionNotSupported/],
+    ['an ambiguous account, naming the setting and the candidates', {
+        fetch: stubFetch({ accounts: [{ id: 'acc-1', display_name: 'One' }, { id: 'acc-2', display_name: 'Two' }] }),
+    }, /more than one account[\s\S]*"frameioAccountId"[\s\S]*acc-1 {2}One\n {2}acc-2 {2}Two/],
+];
 
-    // Merging in a second Asset must not have disturbed the first one's work.
-    assert(asset.identifier.some((i) => i.identifierScope === 'frame.io'),
-        'the fold lost the frame.io identifier');
-    assert(JSON.stringify(asset).includes('AssetStructure') || out.report.edgeCheck.dangling.length === 0,
-        'the fold lost the edge to the AssetStructure');
-    assert(out.report.validation.valid, 'the bundle with annotations did not validate');
-
-    // Only the file that has comments is asked about — the other three cost nothing — plus one
-    // request for the single reply, whose author the listing does not carry.
-    assert(out.report.counts.commentRequests === 2,
-        `expected 2 comment requests (1 listing + 1 reply), got ${out.report.counts.commentRequests}`);
-    assert(out.report.counts.comments === 3, `expected 3 comment rows, got ${out.report.counts.comments}`);
-});
-
-await check('re-running does not duplicate annotations', async () => {
-    // The property the whole adaptive loop rests on, and the one a concatenating merge would break:
-    // fMam merges on write, so an annotation array that grew every run would triple after three.
-    const first = await runFrameio({ fetch: stubFetch() });
-    const second = await runFrameio({ fetch: stubFetch() });
-    assert(JSON.stringify(first.omc) === JSON.stringify(second.omc), 'entities differ between runs');
-    const asset = second.omc.find((e) => e.entityType === 'Asset' && e.label === 'slate_01.mov');
-    assert(asset.annotation.length === 3, `annotations multiplied: ${asset.annotation.length}`);
-});
-
-await check('refuses a run with no project configured, naming the setting', async () => {
-    const failure = await runFrameio({ fetch: stubFetch(), settings: {} }).catch((err) => err);
-    assert(failure instanceof Error, 'a missing project should have failed the run');
-    assert(/frameioProjectId/.test(failure.message), `the error should name the setting, got: ${failure.message}`);
-});
-
-await check('refuses a run with no credential, naming it', async () => {
-    const failure = await runPipeline(
-        {
-            pipelineId: 'frameio',
-            inputs: [],
-            options: {},
-            settings: { frameioProjectId: PROJECT },
-            omcOptions: { schemaVersion: V3 },
-        },
-        createContext({ fetch: stubFetch(), options: { schemaVersion: V3 } }),
-    ).catch((err) => err);
-    assert(failure instanceof Error, 'a missing secret should have failed the run');
-    assert(/frameio/.test(failure.message), `the error should name the secret, got: ${failure.message}`);
-});
-
-await check('refuses a schema version it does not build', async () => {
-    const failure = await runPipeline(
-        {
-            pipelineId: 'frameio',
-            inputs: [],
-            settings: { frameioProjectId: PROJECT },
-            omcOptions: { schemaVersion: 'https://movielabs.com/omc/json/schema/v2.6' },
-        },
-        createContext({ secrets: { frameio: 'x' }, fetch: stubFetch() }),
-    ).catch((err) => err);
-    assert(failure instanceof Error, 'an unsupported schema version should have been refused');
-    assert(/schemaVersionNotSupported|v2.6/.test(failure.message),
-        `unexpected message: ${failure.message}`);
-});
-
-console.log(`frameio.verify: ${results.length} checks passed`);
-results.forEach((r) => console.log(`  ok  ${r}`));
+for (const [name, given, why] of REFUSALS) {
+    test(`refuses a run with ${name}`, async () => {
+        await assert.rejects(runFrameio(given), why);
+    });
+}

@@ -39,7 +39,7 @@ const retryable = (status) => status === 429 || (status >= 500 && status < 600);
  * @param {number} attempt - 1-based
  * @returns {number} Milliseconds
  */
-function backoffFor(res, attempt) {
+export function backoffFor(res, attempt) {
     const header = Number(res.headers?.get?.('retry-after'));
     // `retry-after` may also be an HTTP date; a non-finite value here just falls through to the
     // exponential path rather than becoming a NaN delay that resolves immediately.
