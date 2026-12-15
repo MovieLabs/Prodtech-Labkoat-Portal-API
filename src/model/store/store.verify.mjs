@@ -201,6 +201,12 @@ ok('putting it back resolves the same findings', restored.resolved.length === de
 const fork = await store.createVersion({ id: 'v3.1', label: 'OMC v3.1', forkedFrom: version }, 'a');
 ok('a fork copies every record of its Version', fork.copied === records.length - 1 && fork.version.body.forkedFrom === version);
 ok('a fresh fork differs from its Version in its version record only', (await store.diff(version, 'v3.1')).every((one) => one.kind === 'version'));
+{
+    const forkRecord = await store.getRecord('v3.1', 'version', 'v3.1');
+    const listed = await store.saveRecord('v3.1', 'version', 'v3.1', { ...forkRecord.body, dictionaries: ['omc', 'omc-model'] }, 'a', forkRecord.modified);
+    ok('a Version lists the Dictionaries its terms are looked for in', listed.record.body.dictionaries.join() === 'omc,omc-model');
+    await refused('but not an empty list', store.saveRecord('v3.1', 'version', 'v3.1', { ...forkRecord.body, dictionaries: [] }, 'a', listed.record.modified), ValidationError, /shape/);
+}
 await refused('an empty Version with no settings is refused, since nothing could be saved to it', store.createVersion({ id: 'empty', label: 'Empty' }, 'a'), ValidationError, /shape/);
 const {
     id: _id, label: _label, forkedFrom: _forked, frozen: _frozen, ...settings

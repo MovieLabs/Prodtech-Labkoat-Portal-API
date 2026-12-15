@@ -54,6 +54,13 @@
           "minLength": 1,
           "description": "The Vocabulary Editor view this Version imports Controlled Vocabularies from: each term it places that carries an arrangement, its values that arrangement's terms. Read while the Version is edited; freezing it copies the values into its records."
         },
+        "dictionaries": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "The vocabulary's Dictionaries a client looks for this Version's terms in, beside the terms in none. Absent, it looks at every term."
+        },
         "defaultVerb": {
           "$ref": "#/$defs/termId",
           "description": "The verb a new edge is named by until it is given another: one of this Version's verbs."
