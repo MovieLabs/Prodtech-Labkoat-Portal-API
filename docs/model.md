@@ -6,7 +6,7 @@ Labkoat-API's `CLAUDE.md` holds the commands, routes and migrations; this file h
 
 `src/model/` is the OMC meta-model: `openModel.js` wraps a model.json, `check.js` is the model
 check, `serializations/` write it as JSON Schema, as RDF and SHACL, and as the model documents'
-attributes tables, and `seed/` makes the v3.0 Version from the published schema. `npm run verify:model` and `verify:model-store` check them.
+attributes tables, and `seed/` makes the v3.0 Version from the published schema. The `*.verify.mjs` beside each check them.
 
 - **Ask `openModel`, never walk model.json yourself.** It answers the hierarchy (`ancestors`,
   `descendants`, `subclasses`), rows (`allRows`, `ownRows`, `holders`, `domains`), and which
@@ -160,7 +160,7 @@ the Version's records.
   serialization's version block); settings that break the shape are refused, since nothing could be
   saved to such a Version.
 - **The model check must run on any set of records**, since a delete can leave a reference
-  dangling. `verify:model-store` deletes each record of the slice in turn to hold it to that.
+  dangling. `store/store.verify.mjs` deletes each record of the slice in turn to hold it to that.
 - **Snapshots** are one file per kind, one record per line in id order (`records.js`), kept in the
   model repo (OMC-Development) under `snapshot/meta-model/<version>/`, which is where a Version's
   record of truth is committed. `tools/model/version-snapshot.mjs` makes them from a model.json or

@@ -193,7 +193,7 @@ the example to hand over.
   The body is `workflowMessage`: their `header` (`WORKFLOW_HEADER`), with the posted JSON as
   `body.contents.pullData`. The job id is the deduplication id, so a retried approval is not
   delivered twice.
-- `npm run verify:greenlight` checks the gate, the store and the controllers without a token.
+- `greenlight.verify.mjs` checks the gate, the store and the controllers without a token.
 
 ### User settings (`src/user/`)
 
@@ -208,7 +208,7 @@ stored, not treated as a removal, so a setting cleared in one browser reads back
   stored as values rather than as field paths.
 - **The service does not interpret a setting.** It enforces only the limits in `settings.js` (name
   length, value size, changes per write); the Portal decides whether a value is still usable.
-- `npm run verify:user-settings` checks the request parsing and the read-back shape.
+- `settings.verify.mjs` checks the request parsing and the read-back shape.
 
 ### Credentials
 

@@ -51,7 +51,7 @@ npm run lint                        # covers src, pipelines and app.js
 npm run pipeline -- pipelines       # list the catalogue
 npm run pipeline -- run --pipeline script-e --dir "../WDOAT/sourceData/Script-E/Filming Day 1"
 PIPELINE_FIXTURES=.. npm run pipeline -- validate --day 1
-npm run verify:frameio
+node --test pipelines/sources/frameio/frameio.verify.mjs
 ```
 
 ### Fixtures live outside the repository
