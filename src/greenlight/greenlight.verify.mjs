@@ -1,12 +1,11 @@
 /**
- * Runnable check of the Greenlight submissions: who may use them, and what the store and the
- * controllers do with a block of JSON from posting to publishing.
- *
- * `npm run verify:greenlight`
- *
- * The controllers are called with a request that has already passed the token check, so nothing
- * here needs Cognito or a running service. Throws on failure; prints a summary on success.
+ * The Greenlight submissions: who may use them, and what the store and the controllers do with a
+ * block of JSON from posting to publishing (ADR-0006, types 1, 2 and 10). The controllers are
+ * called with a request that has already passed the token check, and the queue sender is a stub.
  */
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
 
 import config from '../config.js';
 import {
@@ -18,9 +17,7 @@ import { useSender } from './publish.js';
 import { workflowMessage } from './queue.js';
 import { addSubmission, listSubmissions, takeSubmission } from './submissionStore.js';
 
-let checked = 0;
-
-// Nothing here reaches SQS: the sender records what it was handed, or fails when told to.
+// The sender records what it was handed, or fails when told to.
 const sent = [];
 let failNext = false;
 useSender(async (message) => {
@@ -32,76 +29,35 @@ useSender(async (message) => {
     return `msg-${sent.length}`;
 });
 
-/**
- * @param {string} what
- * @param {*} got
- * @param {*} wanted
- */
-function is(what, got, wanted) {
-    if (JSON.stringify(got) !== JSON.stringify(wanted)) {
-        throw new Error(`${what}\n  got:    ${JSON.stringify(got)}\n  wanted: ${JSON.stringify(wanted)}`);
-    }
-    checked += 1;
-}
-
-// ---- group names: `<organisation>:<permission>,<permission>…` ----
-
-is('a bare name is an organisation', parseGroup('greenlight'), { organisation: 'greenlight', permissions: [] });
-is('permissions follow the colon', parseGroup('labkoat:task.reshoot,task.task3'),
-    { organisation: 'labkoat', permissions: ['task.reshoot', 'task.task3'] });
-
-// ---- the gate: a group in an organisation a machine client is configured for ----
-
-for (const id of Object.keys(config.GREENLIGHT_CLIENTS)) delete config.GREENLIGHT_CLIENTS[id];
-config.GREENLIGHT_CLIENTS['client-greenlight'] = { organisation: 'greenlight', name: 'Greenlight service' };
-config.GREENLIGHT_CLIENTS['client-konsol'] = { organisation: 'konsol', name: 'Konsol pipeline' };
-
-const gate = greenlightGroupPattern();
-for (const group of ['greenlight', 'greenlight:approve', 'greenlight:a,b', 'konsol']) {
-    is(`${group} opens the routes`, gate.test(group), true);
-}
-for (const group of ['labkoat', 'labkoat:greenlight', 'labkoat:admin', 'greenlight-admin', 'xgreenlight', ':greenlight']) {
-    is(`${group} does not`, gate.test(group), false);
-}
-
-// ---- requests that have passed the token check, and a response that records what it was sent ----
+Object.keys(config.GREENLIGHT_CLIENTS).forEach((id) => Reflect.deleteProperty(config.GREENLIGHT_CLIENTS, id));
+Object.assign(config.GREENLIGHT_CLIENTS, {
+    'client-greenlight': { organisation: 'greenlight', name: 'Greenlight service' },
+    'client-konsol': { organisation: 'konsol', name: 'Konsol pipeline' },
+});
 
 /** A person, in the given groups. */
 const person = ((sub, groups) => ({ tokenKind: 'user', user: { sub, 'username': sub, 'cognito:groups': groups } }));
-
 /** A machine client, by its client id. */
-const client = ((clientId) => ({
-    tokenKind: 'machine',
-    user: { sub: clientId, client_id: clientId, scope: config.GREENLIGHT_SCOPE },
+const client = ((clientId) => ({ tokenKind: 'machine', user: { sub: clientId, client_id: clientId, scope: config.GREENLIGHT_SCOPE } }));
+const request = ((caller, {
+    body, params = {}, query = {}, json = true,
+} = {}) => ({
+    ...caller, headers: {}, body, params, query, is: (type) => json && type === 'application/json',
 }));
 
-const request = ((caller, { body, params = {}, query = {}, json = true } = {}) => ({
-    ...caller,
-    headers: {},
-    body,
-    params,
-    query,
-    is: (type) => json && type === 'application/json',
-}));
-
-/** Run a controller; resolves to `{ status, body }` or `{ error }` when it called `next(err)`. */
+/** Run a controller; resolves to `{ status, body }`, or `{ error }` when it called `next(err)`. */
 async function call(controller, req) {
     const outcome = {};
     const res = {
-        status(code) {
-            outcome.status = code;
-            return this;
-        },
-        json(body) {
-            outcome.body = body;
-            return this;
-        },
+        status: ((code) => Object.assign(outcome, { status: code }) && res),
+        json: ((body) => Object.assign(outcome, { body }) && res),
     };
-    await controller(req, res, (err) => {
-        outcome.error = err;
-    });
+    await controller(req, res, (err) => Object.assign(outcome, { error: err }));
     return outcome;
 }
+const post = ((caller, body, query) => call(createSubmissionController, request(caller, { body, query })));
+const listFor = (async (caller) => (await call(listSubmissionsController, request(caller))).body.data);
+const publish = ((caller, id) => call(publishSubmissionController, request(caller, { params: { id } })));
 
 const alice = person('sub-alice', ['greenlight']);
 const amy = person('sub-amy', ['greenlight:approve,view', 'labkoat:admin']);
@@ -109,103 +65,84 @@ const kim = person('sub-kim', ['konsol']);
 const both = person('sub-bo', ['greenlight', 'konsol:x']);
 const lab = person('sub-lab', ['labkoat', 'labkoat:greenlight']);
 const konsolPipeline = client('client-konsol');
-const block = (n) => ({ shot: n, takes: [1, 2, 3] });
+const block = ((n) => ({ shot: n, takes: [1, 2, 3] }));
 
-// ---- organisations: from the group, or from the client's configuration ----
+// ---- who may use them ----
 
-is('a bare greenlight is greenlight', organisationsOf(alice), ['greenlight']);
-is('permissions do not change the organisation', organisationsOf(amy), ['greenlight']);
-is('two Greenlight organisations are both', organisationsOf(both), ['greenlight', 'konsol']);
-is('an organisation without a client is none', organisationsOf(lab), []);
-is('a configured client is its organisation', organisationsOf(konsolPipeline), ['konsol']);
-is('an unconfigured client is none', organisationsOf(client('client-unknown')), []);
+const gate = greenlightGroupPattern();
+const RULES = [
+    ['a bare group name is an organisation', () => parseGroup('greenlight'), { organisation: 'greenlight', permissions: [] }],
+    ['permissions follow the colon', () => parseGroup('labkoat:task.reshoot,task.task3'), { organisation: 'labkoat', permissions: ['task.reshoot', 'task.task3'] }],
+    ['a group in an organisation a client is configured for opens the routes',
+        () => ['greenlight', 'greenlight:approve', 'greenlight:a,b', 'konsol'].filter((group) => !gate.test(group)), []],
+    ['no other group does', () => ['labkoat', 'labkoat:greenlight', 'labkoat:admin', 'greenlight-admin', 'xgreenlight', ':greenlight'].filter((group) => gate.test(group)), []],
+    ['a bare greenlight is greenlight', () => organisationsOf(alice), ['greenlight']],
+    ['permissions do not change the organisation', () => organisationsOf(amy), ['greenlight']],
+    ['two Greenlight organisations are both', () => organisationsOf(both), ['greenlight', 'konsol']],
+    ['an organisation without a client is none', () => organisationsOf(lab), []],
+    ['a configured client is its organisation', () => organisationsOf(konsolPipeline), ['konsol']],
+    ['an unconfigured client is none', () => organisationsOf(client('client-unknown')), []],
+    ['the workflow message wraps the posted JSON in the header', () => workflowMessage({ id: 'job-9', data: block(7) }), {
+        header: {
+            headerVersion: '0.1',
+            messageSchema: 'http://movielabs.com/greenlight.json',
+            messageType: 'greenlight.workflow-start',
+            messageTypeVersion: '0.1',
+        },
+        body: { contents: { pullData: block(7) } },
+    }],
+];
+for (const [name, got, wanted] of RULES) test(name, () => assert.deepStrictEqual(got(), wanted));
 
-// ---- posting: each block is its own submission, for one organisation ----
+const REFUSED = [
+    ['an empty object', () => post(alice, {}), 400],
+    ['an empty array', () => post(alice, []), 400],
+    ['a body that is not JSON', () => call(createSubmissionController, request(alice, { body: 'x', json: false })), 415],
+    ['a caller in two organisations naming neither', () => post(both, block(3)), 400],
+    ['naming an organisation the caller is not in', () => post(alice, block(3), { organisation: 'konsol' }), 403],
+    ['a labkoat member', () => post(lab, block(3)), 403],
+    ['an unconfigured client', () => post(client('client-unknown'), block(3)), 403],
+];
+for (const [name, posted, status] of REFUSED) test(`a post is refused: ${name}`, async () => assert.equal((await posted()).error?.status, status));
 
-const first = await call(createSubmissionController, request(alice, { body: block(1) }));
-const second = await call(createSubmissionController, request(alice, { body: block(2) }));
-is('a post is a 201', first.status, 201);
-is('each post gets its own id', first.body.data.id !== second.body.data.id, true);
-is('the id is a uuid', /^[0-9a-f-]{36}$/.test(first.body.data.id), true);
-is('and it says whose it is', first.body.data.organisation, 'greenlight');
+// ---- from posting to publishing ----
 
-is('an empty object is refused', (await call(createSubmissionController, request(alice, { body: {} }))).error.status, 400);
-is('an empty array is refused', (await call(createSubmissionController, request(alice, { body: [] }))).error.status, 400);
-is('a non-JSON body is a 415', (await call(createSubmissionController, request(alice, { body: 'x', json: false }))).error.status, 415);
+test('each block posted is a submission of one organisation, listed to it, and published once by anyone in it', async () => {
+    const first = await post(alice, block(1));
+    const second = await post(alice, block(2));
+    assert.deepStrictEqual([first.status, first.body.data.organisation, first.body.data.id === second.body.data.id], [201, 'greenlight', false], 'a post is its own submission');
+    assert.match(first.body.data.id, /^[0-9a-f-]{36}$/);
+    assert.equal((await post(both, block(3), { organisation: 'konsol' })).body.data.organisation, 'konsol', 'a caller in two posts for the one named');
+    assert.equal((await post(konsolPipeline, block(4))).body.data.organisation, 'konsol', 'a client posts for its organisation');
 
-const unnamed = await call(createSubmissionController, request(both, { body: block(3) }));
-is('two organisations must name one', unnamed.error.status, 400);
-const named = await call(createSubmissionController, request(both, { body: block(3), query: { organisation: 'konsol' } }));
-is('and then post for it', named.body.data.organisation, 'konsol');
-const notMine = await call(createSubmissionController, request(alice, { body: block(3), query: { organisation: 'konsol' } }));
-is('naming one you are not in is a 403', notMine.error.status, 403);
-const notGreenlight = await call(createSubmissionController, request(lab, { body: block(3) }));
-is('a labkoat member is a 403', notGreenlight.error.status, 403);
-const unknownClient = await call(createSubmissionController, request(client('client-unknown'), { body: block(3) }));
-is('an unconfigured client is a 403', unknownClient.error.status, 403);
+    const listed = await listFor(amy);
+    assert.deepStrictEqual([listed.map((one) => one.data.shot), listed[0].submittedBy], [[1, 2], 'sub-alice'], 'listed oldest first, with who posted');
+    const konsolJobs = await listFor(kim);
+    assert.deepStrictEqual([konsolJobs.map((one) => one.data.shot), konsolJobs[1].submittedBy], [[3, 4], 'Konsol pipeline'], 'a client\'s posted under its name');
+    assert.deepStrictEqual([await listFor(lab), (await listFor(both)).length], [[], 4], 'none to a labkoat member, both to a caller in two');
 
-const fromMachine = await call(createSubmissionController, request(konsolPipeline, { body: block(4) }));
-is('a machine client posts for its organisation', fromMachine.body.data.organisation, 'konsol');
+    assert.equal((await publish(kim, first.body.data.id)).error?.status, 404, 'another organisation\'s id is not found');
+    const published = await publish(amy, first.body.data.id);
+    const { publishedAt, ...answer } = published.body.data;
+    assert.deepStrictEqual([published.status, answer, typeof publishedAt], [200, { id: first.body.data.id, messageId: 'msg-1' }, 'string'], 'anyone in it publishes');
+    assert.deepStrictEqual([sent[0].submission.data, sent[0].submission.id, sent[0].approvedBy], [block(1), first.body.data.id, 'sub-amy'], 'the posted JSON is sent, with its id and approver');
+    assert.deepStrictEqual(listSubmissions(['greenlight']).map((one) => one.data.shot), [2], 'and it is gone');
+    assert.equal((await publish(alice, first.body.data.id)).error?.status, 404, 'so publishing it twice is not found');
 
-// ---- listing: every job of your organisations, oldest first, with the data ----
-
-const listed = (await call(listSubmissionsController, request(amy))).body.data;
-is("anyone in greenlight sees greenlight's jobs, oldest first", listed.map((s) => s.data.shot), [1, 2]);
-is('with who posted them', listed[0].submittedBy, 'sub-alice');
-const konsolJobs = (await call(listSubmissionsController, request(kim))).body.data;
-is('konsol sees its own, from a person or a machine', konsolJobs.map((s) => s.data.shot), [3, 4]);
-is("a machine's are posted under its name", konsolJobs[1].submittedBy, 'Konsol pipeline');
-is('a labkoat member sees none', (await call(listSubmissionsController, request(lab))).body.data, []);
-is('two organisations see both', (await call(listSubmissionsController, request(both))).body.data.length, 4);
-
-// ---- publishing: removes it, and only its organisation may ----
-
-const kimTries = await call(publishSubmissionController, request(kim, { params: { id: first.body.data.id } }));
-is("another organisation's id is a 404", kimTries.error.status, 404);
-
-const published = await call(publishSubmissionController, request(amy, { params: { id: first.body.data.id } }));
-is('anyone in the organisation may publish', published.status, 200);
-is('publishing answers with the id', published.body.data.id, first.body.data.id);
-is('a published submission is gone', listSubmissions(['greenlight']).map((s) => s.data.shot), [2]);
-is('publishing sends the posted JSON', sent[0].submission.data, block(1));
-is('and the job id with it', sent[0].submission.id, first.body.data.id);
-is('and who approved it', sent[0].approvedBy, 'sub-amy');
-is('and answers with the message id', published.body.data.messageId, 'msg-1');
-
-failNext = true;
-const refused = await call(publishSubmissionController, request(alice, { params: { id: second.body.data.id } }));
-is('a failed send is an error', refused.error.message, 'queue unreachable');
-is('and the submission stays, to approve again', listSubmissions(['greenlight']).map((s) => s.id), [second.body.data.id]);
-is('as it was', listSubmissions(['greenlight'])[0].submittedBy, 'sub-alice');
-
-const again = await call(publishSubmissionController, request(alice, { params: { id: first.body.data.id } }));
-is('publishing it twice is a 404', again.error.status, 404);
-
-// ---- expiry, and the per-organisation cap ----
-
-const realNow = Date.now;
-const stale = addSubmission({ organisation: 'carol-co', submittedBy: 'carol', data: block(9) });
-Date.now = () => realNow() + config.GREENLIGHT_TTL_MS + 1;
-is('an expired submission is not listed', listSubmissions(['carol-co']), []);
-is('nor can it be taken', takeSubmission({ organisations: ['carol-co'], id: stale.id }), null);
-Date.now = realNow;
-
-for (let i = 0; i < config.GREENLIGHT_MAX_PER_ORGANISATION; i += 1) {
-    addSubmission({ organisation: 'dave-co', submittedBy: 'dave', data: block(i) });
-}
-is('an organisation at the cap is refused', addSubmission({ organisation: 'dave-co', submittedBy: 'dave', data: block(0) }), null);
-is('another is not', addSubmission({ organisation: 'erin-co', submittedBy: 'erin', data: block(0) }) !== null, true);
-
-// ---- the message the queue receives: the header, wrapping the posted JSON ----
-
-is('the workflow message wraps the posted JSON', workflowMessage({ id: 'job-9', data: block(7) }), {
-    header: {
-        headerVersion: '0.1',
-        messageSchema: 'http://movielabs.com/greenlight.json',
-        messageType: 'greenlight.workflow-start',
-        messageTypeVersion: '0.1',
-    },
-    body: { contents: { pullData: block(7) } },
+    failNext = true;
+    assert.equal((await publish(alice, second.body.data.id)).error?.message, 'queue unreachable', 'a failed send is an error');
+    assert.deepStrictEqual(listSubmissions(['greenlight']).map((one) => [one.id, one.submittedBy]), [[second.body.data.id, 'sub-alice']], 'and the submission stays as it was');
 });
 
-console.log(`greenlight.verify: ${checked} checks passed`);
+test('an expired submission is neither listed nor taken', (t) => {
+    const stale = addSubmission({ organisation: 'carol-co', submittedBy: 'carol', data: block(9) });
+    const now = Date.now();
+    t.mock.method(Date, 'now', () => now + config.GREENLIGHT_TTL_MS + 1);
+    assert.deepStrictEqual([listSubmissions(['carol-co']), takeSubmission({ organisations: ['carol-co'], id: stale.id })], [[], null]);
+});
+
+test('an organisation at the cap is refused another submission, and another organisation is not', () => {
+    Array.from({ length: config.GREENLIGHT_MAX_PER_ORGANISATION }, (_, at) => addSubmission({ organisation: 'dave-co', submittedBy: 'dave', data: block(at) }));
+    assert.equal(addSubmission({ organisation: 'dave-co', submittedBy: 'dave', data: block(0) }), null);
+    assert.notEqual(addSubmission({ organisation: 'erin-co', submittedBy: 'erin', data: block(0) }), null);
+});

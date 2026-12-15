@@ -22,7 +22,7 @@ import dictionaries from './0002-dictionaries.js';
 import referenceIndexes from './0003-reference-indexes.js';
 
 /** Every migration, in the order they apply. */
-export const MIGRATIONS = [indexes, facetSeeds, dictionaries, referenceIndexes];
+const MIGRATIONS = [indexes, facetSeeds, dictionaries, referenceIndexes];
 
 /** The vocabulary's set. A rehearsal copies its records, id counters and ledger, not its history. */
 export const vocabularyMigrations = migrationSet({
