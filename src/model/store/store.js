@@ -120,32 +120,32 @@ export function modelStore({
     });
 
     /**
-     * The edge records a class's save brings with it: a new edge for each link its rows gain that no
-     * edge records, and the edges recording a link its rows lose. An edge whose other end is a row
-     * too stays, since that row still holds it.
+     * The edge records a class's save brings with it: a new edge for each link of its rows that no
+     * edge records, taking the inverse the row's other edges agree on, and the edges recording a link
+     * its rows lose. An edge whose other end is a row too stays, since that row still holds it.
      *
      * @returns {Promise<{added: object[], gone: object[]}>} Edge records to insert, and to delete
      */
     const edgesFollowing = (async (before, next, actor) => {
         const [now, was] = (await assembled([...before.filter((one) => one._id !== next._id), next], before)).map(({ raw }) => openModel(raw));
-        const linkKey = ((link) => `${link.property} ${link.target}`);
-        const had = new Set(was.intrinsicLinks(next.key).map(linkKey));
-        const has = new Set(now.intrinsicLinks(next.key).map(linkKey));
-        const unrecorded = new Set(now.unrecordedLinks().filter((link) => link.holder === next.key).map(linkKey));
+        const has = new Set(now.intrinsicLinks(next.key).map(now.linkKey));
         let last = Math.max(0, ...before.filter((one) => one.kind === 'edge').map((one) => Number(EDGE_KEY.exec(one.key)?.[1] ?? 0)));
-        /** The verb the row's edges already take for their other side, which a new edge for the row takes too. */
-        const inverseOf = ((link) => now.intrinsicLinks(next.key).filter((one) => one.property === link.property).flatMap(now.linkEdges)
-            .map((edge) => (edge.domain === link.holder && edge.forward?.path?.[0] === link.property ? edge.reverse : edge.forward))
-            .find((end) => end?.verb));
-        const added = now.intrinsicLinks(next.key).filter((link) => !had.has(linkKey(link)) && unrecorded.has(linkKey(link))).map((link) => {
+        /** The verb a new edge for a row takes: the one every edge recording the row has as its inverse. */
+        const inverseOf = ((link) => {
+            const inverses = now.rowInverses(link.holder, link.property);
+            return inverses.length === 1 && !['', 'path'].includes(inverses[0]) ? inverses[0] : null;
+        });
+        const added = now.unrecordedLinks().filter((link) => link.holder === next.key).map((link) => {
             last += 1;
             const inverse = inverseOf(link);
             return stamp(record(next.version, 'edge', `local:e${last}`, {
-                domain: link.holder, range: link.target, forward: { path: [link.property] }, ...(inverse ? { reverse: inverse } : {}),
+                domain: link.holder, range: link.target, forward: { path: [link.property] }, ...(inverse ? { reverse: { verb: inverse } } : {}),
             }), actor);
         });
-        const goneKeys = new Set(was.intrinsicLinks(next.key).filter((link) => !has.has(linkKey(link))).flatMap(now.linkEdges)
-            .filter((edge) => !(edge.forward.path && now.reverseOf(edge)?.path)).map((edge) => edge.id));
+        const goneKeys = new Set(was.intrinsicLinks(next.key).filter((link) => !has.has(was.linkKey(link)))
+            .flatMap((link) => was.linkEdges(link).filter((edge) => was.recordedLinks(edge)
+                .some((one) => was.linkKey(one) === was.linkKey(link) && one.inverse !== 'path')))
+            .map((edge) => edge.id));
         return { added, gone: before.filter((one) => one.kind === 'edge' && goneKeys.has(one.key)) };
     });
 
@@ -416,8 +416,8 @@ export function modelStore({
             if (kind === 'edge') {
                 // An edge recording an Entity's row goes with the row, not on its own.
                 const [now, was] = (await assembled(after, before)).map(({ raw }) => openModel(raw));
-                const unrecorded = new Set(was.unrecordedLinks().map((link) => `${link.holder} ${link.property} ${link.target}`));
-                const lost = now.unrecordedLinks().filter((link) => !unrecorded.has(`${link.holder} ${link.property} ${link.target}`));
+                const unrecorded = new Set(was.unrecordedLinks().map(was.linkKey));
+                const lost = now.unrecordedLinks().filter((link) => !unrecorded.has(now.linkKey(link)));
                 if (lost.length) {
                     throw new ValidationError(lost.map((link) => `${now.label(link.holder)}'s ${now.label(link.property)} row holds ${now.label(link.target)}, and this edge records it: remove the row to remove the edge`));
                 }

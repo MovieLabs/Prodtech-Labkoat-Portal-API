@@ -242,14 +242,33 @@ ok('an edit in the fork is the one change between the Versions', changes.length 
     ok('a row an Entity gains to an Entity brings the edge recording it, with no inverse yet', Boolean(edge?.record)
     && edge.entry.domain === structureId && edge.entry.range === assetId && edge.entry.forward.path.join() === propertyId && !edge.entry.reverse);
     await refused('the edge recording a row is not deleted on its own', store.deleteRecord('v3.1', 'edge', edge.key, edge.record.modified), ValidationError, /remove the row/);
-    await store.saveRecord('v3.1', 'edge', edge.key, { ...edge.record.body, reverse: { verb: 'local:for' } }, 'a', edge.record.modified);
+    await store.saveRecord('v3.1', 'edge', edge.key, { ...edge.record.body, reverse: { verb: 'local:for', cardinality: { minItems: 1, maxItems: 1 } } }, 'a', edge.record.modified);
     const wider = rows.map((row) => (row.property === propertyId ? { ...row, types: [...row.types, `class:${structureId}`] } : row));
     const widened = await store.saveRecord('v3.1', 'class', structureId, { ...structure.body, properties: wider }, 'a', gained.record.modified);
     const second = widened.also?.find((one) => one.kind === 'edge' && one.record);
-    ok('an Entity a row gains takes the inverse the row\'s other edges have', second?.entry.range === structureId && second.entry.reverse?.verb === 'local:for');
+    ok('an Entity a row gains takes the verb the row\'s other edges have as their inverse, and not their cardinality, which is theirs',
+        second?.entry.range === structureId && JSON.stringify(second.entry.reverse) === '{"verb":"local:for"}');
     const lost = await store.saveRecord('v3.1', 'class', structureId, structure.body, 'a', widened.record.modified);
     ok('removing the row removes the edges recording it', [edge.key, second.key].every((key) => lost.also?.some((one) => one.key === key && one.entry === null))
     && !(await store.getRecord('v3.1', 'edge', edge.key)));
+
+    // The links an edge records, read from either side.
+    const [p1, p2, p3] = Object.keys(forkRaw.terms).filter((id) => !used.has(id) && !forkRaw.classes[id] && !forkRaw.verbs[id] && !forkRaw.vocabularies[id]);
+    const rowOf = ((property, target) => ({ property, types: [`class:${target}`], required: false }));
+    const linked = structuredClone(forkRaw);
+    linked.classes[assetId].properties.push(rowOf(p1, structureId), rowOf(p3, structureId));
+    linked.classes[structureId].properties.push(rowOf(p2, assetId));
+    const bothRows = { id: 'x:both', domain: assetId, range: structureId, forward: { path: [p1] }, reverse: { path: [p2] } };
+    const fromReverse = { id: 'x:back', domain: structureId, range: assetId, forward: { verb: 'local:for' }, reverse: { path: [p3] } };
+    const otherVerb = { id: 'x:other', domain: structureId, range: assetId, forward: { verb: 'local:has' }, reverse: { path: [p3] } };
+    linked.edges.push(bothRows, fromReverse);
+    const model = openModel(linked);
+    ok('an edge whose two directions are rows records both, each with the other as its inverse',
+        model.recordedLinks(bothRows).map((one) => `${one.holder === assetId ? 'asset' : 'structure'} ${one.side} ${one.inverse}`).join() === 'asset forward path,structure reverse path'
+        && !model.unrecordedLinks().some((one) => [p1, p2].includes(one.property)));
+    ok('a row on an edge\'s reverse side has the forward direction as its inverse', model.rowInverses(assetId, p3).join() === 'local:for');
+    linked.edges.push(otherVerb);
+    ok('a row whose edges disagree has each inverse, so a new edge for it takes none', openModel(linked).rowInverses(assetId, p3).join() === 'local:for,local:has');
 }
 
 // A release is frozen from a fork, so the Version the checks below write to stays writable.

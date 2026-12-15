@@ -78,10 +78,11 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   `null` is none, which the check warns of. Ask `openModel` for an edge's directions (`edgeEnds`,
   `reverseOf`), never read `reverse` yourself.
 - **An Entity's own row to an Entity is an edge, so an edge always records it** (`intrinsicLinks`,
-  `linkEdges`, `unrecordedLinks`): one whose direction from that class is the row alone. Saving a
-  class makes the edge for a row it gains, taking the verb the row's other edges have as their
-  inverse (none where they have none), and deletes the edges of a row it
-  loses, unless the edge's other direction is a row too; the save's answer lists both under `also`.
+  `recordedLinks`, `linkEdges`, `unrecordedLinks`, `rowInverses`): one whose direction from that
+  class is the row alone. An edge whose two directions are rows records both. Saving a class makes
+  the edge for each of its links no edge records, taking as its inverse the verb the row's other
+  edges agree on (none where they have none or differ), and deletes the edges of a row it loses,
+  unless the edge's other direction is a row too; the save's answer lists both under `also`.
   Deleting such an edge on its own is refused, and the check reports a row no edge records.
 - **An edge reaches the Subclasses of its ends**, less `except` and the classes beneath them, and an
   end may be `narrow`ed to one value of a Controlled Vocabulary its class holds. `edgeCover` is the
@@ -143,7 +144,8 @@ the Version's records.
   the service stores the list and reads nothing from it.
 - **A Version may name a `defaultVerb`**, the verb a new edge is named by until it is given another;
   the check gives an error for one that is not among its verbs. `GET /versions/:v/edges/facts` gives a client
-  each edge's reach and the reverse each verb gives, so it need not hold `edgeReach` or `reverseOf`.
+  each edge's reach, the reverse each verb gives, the links each edge records and those no edge
+  records, so it need not hold `edgeReach`, `reverseOf`, `recordedLinks` or `unrecordedLinks`.
 - **`GET /versions` marks one Version `default: true`**: the last, in id order read as numbers
   (`v3.10` after `v3.9`), that is not a fork. A reader that names no Version takes it.
 - **A save is refused only when it is stale (409), its Version is frozen, or it breaks model.json's
