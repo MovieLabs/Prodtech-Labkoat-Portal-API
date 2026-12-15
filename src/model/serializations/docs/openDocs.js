@@ -158,7 +158,7 @@ export function openDocs(model) {
             model.prop(row.property)?.deprecated && 'Deprecated.',
             requirement(row),
             vocabulary && `Values from ${linked(row.vocabulary)}, ${vocabulary.strictness === 'closed' ? 'enumerated' : 'suggested'}.`,
-            row.note || raw.terms[row.property]?.definition,
+            row.note || model.term(row.property)?.definition,
         ].filter(Boolean).join(' ');
     });
 

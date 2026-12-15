@@ -237,7 +237,8 @@ ok('docs: a value property names its datatype, and an optional one says nothing 
 && !/Required|Optional/.test(tableRow(entityDocs, 'Label')));
 {
     const defined = model.cls('mlv:c-000552').properties.find((row) => !row.note && model.term(row.property)?.definition);
-    ok('docs: a row with no note takes its property\'s definition as its Notes', Boolean(defined) && entityDocs.includes(model.term(defined.property).definition));
+    ok('docs: a row with no note takes its property\'s definition as its Notes', Boolean(defined)
+    && entityDocs.split('\n').some((line) => line.includes(`(${defined.property})`) && line.includes(model.term(defined.property).definition)));
 }
 ok('docs: a class with Subclasses lists them', docsOf('class', 'mlv:c-000035').includes('Subclasses: '));
 const valued = model.everyRow().find((row) => row.vocabulary)?.property;
