@@ -11,14 +11,13 @@
  * (`seed/applyDocs.js`); what they changed and what could not be placed is written to DOCS.md.
  *
  * The OMC-JSON folder holds `OMC-JSON-v3.0.schema.json` and `Examples/`. The vocabulary comes from
- * the files `tools/model/dump-vocab.mjs` writes. The edges come from edge records in the shape of the
- * `vocab_edges` collections, `vocab-edges.json` in the same folder; no tool writes it, and a folder
- * without it seeds no edges. Defaults: `.scratchpad/`, and
+ * the files `tools/model/dump-vocab.mjs` writes. Each Entity's own row to an Entity is seeded as an
+ * edge (`seed/seedEdges.js`). Defaults: `.scratchpad/`, and
  * `.scratchpad/seed-v3.0/` for the output (model.json, the generated schema, the subclass table, the generalConfig facts, and REPORT.md).
  */
 
 import {
-    existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync,
+    mkdirSync, readFileSync, readdirSync, statSync, writeFileSync,
 } from 'node:fs';
 import { join, relative } from 'node:path';
 
@@ -62,8 +61,6 @@ mkdirSync(outDir, { recursive: true });
 const published = readJson(join(omcJson, 'OMC-JSON-v3.0.schema.json'));
 const terms = readJson(join(vocabDir, 'vocab-terms.json'));
 const structure = readJson(join(vocabDir, 'vocab-view-trees.json'))[KNOWN_VIEWS.entityStructure];
-const edgeFile = join(vocabDir, 'vocab-edges.json');
-const edgeRecords = existsSync(edgeFile) ? readJson(edgeFile).edges : [];
 
 // ---- seed ----
 // v3.0 as decided it should have been written: the corrections, each listed with its reason.
@@ -104,7 +101,7 @@ const referenceKey = Object.keys(pointerAt(published, read.layout.reference)?.pr
 const seededJson = openJson(openModel(raw));
 raw.version.json.referenceProperty = raw.classes[ROOT_ENTITY].properties.map((row) => row.property)
     .find((id) => seededJson.jsonKey(id) === referenceKey);
-const seededEdges = seedEdges(edgeRecords, openModel(raw));
+const seededEdges = seedEdges(openModel(raw));
 raw.edges = seededEdges.edges;
 raw.verbs = seededEdges.verbs;
 Object.assign(raw.terms, seededEdges.terms);
@@ -321,7 +318,7 @@ if (generated) {
     say();
     say('### The edges object');
     say();
-    say(`${raw.edges.length} edges seeded from ${edgeRecords.length} edge records. The generated edges object has ${verbCount} verbs; ${edgeDifferences.length} verbs differ from v3.0 in the Entity types they reach.`);
+    say(`${raw.edges.length} edges seeded from the Entities' rows. The generated edges object has ${verbCount} verbs; ${edgeDifferences.length} verbs differ from v3.0 in the Entity types they reach.`);
     if (edgeDifferences.length) {
         say();
         say('| Verb | In v3.0 | Generated | Types only in v3.0 | Types only generated |');

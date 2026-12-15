@@ -84,8 +84,7 @@ const nodeOf = ((id) => ({
 }));
 const structure = { view: { id: 'view:test' }, tree: Object.keys(raw.classes).filter((id) => !raw.classes[id].is_a).map(nodeOf) };
 const { raw: seeded } = assemble(read, matchTerms(read, vocabTerms, structure), raw.version, 'mlv:c-000552');
-// As the seed does given no edge records: an edge for each intrinsic row.
-seeded.edges = seedEdges([], openModel(seeded)).edges;
+seeded.edges = seedEdges(openModel(seeded)).edges;
 const seededModel = openModel(seeded);
 const typedBelow = ((m) => Object.keys(m.raw.classes).filter((id) => openJson(m).typeRoot(id) === STRUCTURE).sort());
 
