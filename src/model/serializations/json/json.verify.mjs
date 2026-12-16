@@ -185,9 +185,9 @@ const CONCRETE_CLASSES = [
     ['a list over the root Entity is the Version\'s entity map, under a key that is not a relationship\'s', () => defIn(collectedSchema, COLLECTION, collected).properties.includes.anyOf,
         [{ $ref: '#/$defs/entityMap' }, { type: 'null' }]],
     ['a list over a named concrete class is an array, its key a map\'s where another row of it is one', () => {
-        const kit = defIn(collectedSchema, 'local:kit', collected).properties.includes;
-        return [kit.type, kit.items.anyOf.length];
-    }, [['array', 'null'], 2]],
+        const { properties } = defIn(collectedSchema, 'local:kit', collected);
+        return [Object.keys(properties).includes('includes'), properties.includes.type, properties.includes.items.anyOf.length];
+    }, [true, ['array', 'null'], 2]],
     ['the Version\'s entity map has a key for every Entity a document holds', () => Object.keys(collectedSchema.$defs.entityMap.properties).sort(),
         ['Asset', 'AssetStructure', 'Collection', 'Kit']],
     ['a target of a map is stored under its entityType\'s key, and of an array under the property', () => [
@@ -225,6 +225,9 @@ const COLLECTING_CHECKS = [
         m.classes['local:kit'].properties[0].types = ['class:local:empty'];
         m.edges.find((edge) => edge.id === 'local:e2').range = 'local:empty';
     }), ['Includes holds Empty, which has no concrete class beneath it for JSON to write', 'its range Empty has no concrete class beneath it for JSON to write']],
+    ['a list over an abstract Entity with an upper bound is an error: a map cannot hold one', () => collectingErrors((m) => {
+        m.classes[COLLECTION].properties[0].cardinality = { minItems: 0, maxItems: 3 };
+    }), ['Includes is a list over an abstract Entity, which JSON writes as a map: it can have no upper bound']],
     ['a class in no subset named as a subset of its kind is an error', () => collectingErrors((m) => {
         m.version.subsets = { ...m.version.subsets, Kit: {} };
         m.classes[ASSET].inSubset = ['Kit'];

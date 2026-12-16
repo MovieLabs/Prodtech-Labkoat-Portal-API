@@ -79,6 +79,12 @@ const CONCRETE_CLASS_ROWS = [
     ['an array over named classes is one row at the property', () => mapped.document.rows.filter((one) => one.domain === 'Kit').map((one) => [one.path, one.predicate]), [['includes', 'includes']]],
     ['a path from an abstract Entity is a row on each class beneath it', () => [narrated.problems, ['Scene', 'Prop'].map((domain) => narratedAt(domain, 'Source')?.allowed)],
         [[], [['Asset'], ['Asset']]]],
+    ['a path from an abstract Entity that a class beneath it does not have is a problem there, not a row', () => {
+        const m = narrating();
+        m.edges.push({ id: 'local:e5', domain: 'local:narrative', range: 'local:narrative', forward: { path: ['local:lead'] }, reverse: null });
+        const rows = genEdgeRows(openModel(m));
+        return [rows.problems, rows.document.rows.filter((one) => one.path === 'Lead').map((one) => one.domain)];
+    }, [['local:e5: Prop is beneath Narrative but has no Lead, so cannot store it'], ['Scene']]],
     ['a verb from any Entity to any Entity is one spread group each way', () => ['informs', 'informedBy'].map((verb) => [
         narrated.document.spread[verb]?.inverse, narrated.document.spread[verb]?.connects.length, narrated.document.spread[verb]?.connects[0].range.length]),
     [['informedBy', 1, 6], ['informs', 1, 6]]],

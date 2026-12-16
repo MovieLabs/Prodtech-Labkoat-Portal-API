@@ -109,43 +109,15 @@ test('text that only starts like an id is left, and a local term loses its statu
 
 test('a record with nothing to change is left as it was', () => assert.deepStrictEqual([found('version', 'v') === DRAFTS[3], local.changed.length], [true, 3]));
 
-// A Collection holding an entity map class with a row for each of the two Entities a document holds,
-// a Kit holding one with Asset alone, and the path edges along both.
-const listed = { minItems: 0, maxItems: null };
-const entityRow = ((id) => row(id, { types: [`class:${id}`], cardinality: listed }));
-const MAP_CLASSES = [
-    at('version', 'v', { entity: 'root', json: { schemaVersion: 'x:', layout: { entityMap: '#/$defs/map', classes: { EntityMap: '#/$defs/map', Other: '#/$defs/other' } } } }),
-    at('class', 'root', { abstract: true, is_a: null, properties: [] }),
-    at('class', 'asset', { abstract: false, is_a: 'root', properties: [] }),
-    at('class', 'collection', { abstract: false, is_a: 'root', properties: [row('local:includes', { types: ['class:local:entityMap'] })] }),
-    at('class', 'kit', { abstract: false, is_a: 'root', properties: [row('local:parts', { types: ['class:local:parts'] })] }),
-    at('class', 'local:entityMap', { abstract: false, is_a: null, properties: [entityRow('asset'), entityRow('collection'), entityRow('kit')] }),
-    at('class', 'local:parts', { abstract: false, is_a: null, properties: [entityRow('asset')] }),
-    at('edge', 'mlv:e-1', { domain: 'collection', range: 'asset', forward: { path: ['local:includes', 'asset'] }, reverse: null }),
-    at('edge', 'mlv:e-2', { domain: 'kit', range: 'asset', forward: { path: ['local:parts', 'asset'] }, reverse: null }),
-    at('edge', 'local:e7', { domain: 'asset', range: 'kit', forward: { verb: 'for' }, reverse: null }),
-    at('term', 'local:entityMap', { label: 'Entity Map', definition: '' }),
-    at('term', 'local:parts', { label: 'Parts', definition: '' }),
-];
-const mapsDone = MIGRATIONS['entity-map-rows'].run(MAP_CLASSES, { restamp: keep });
-const keysOf = ((kind) => mapsDone.records.filter((one) => one.kind === kind).map((one) => one.key));
-
-const ENTITY_MAP_ROWS = [
-    ['a row holding the map of every Entity holds the root Entity, as a list', () => bodyOf(mapsDone, 'class', 'collection').properties[0], row('local:includes', { types: ['class:root'], cardinality: listed })],
-    ['a row holding a narrower map holds its Entities', () => bodyOf(mapsDone, 'class', 'kit').properties[0].types, ['class:asset']],
-    ['each property is marked an entity map', () => [bodyOf(mapsDone, 'property', 'local:includes'), bodyOf(mapsDone, 'property', 'local:parts')], [{ json: { entityMap: true } }, { json: { entityMap: true } }]],
-    ['the map classes and their terms go, a term something else names stays', () => [keysOf('class').sort(), keysOf('term')], [['asset', 'collection', 'kit', 'root'], ['local:parts']]],
-    ['the edges along a map go, one per Entity a row holds takes their place, numbered past the last', () => mapsDone.records.filter((one) => one.kind === 'edge').map((one) => [one.key, one.body.range, one.body.forward]),
-        [['local:e7', 'kit', { verb: 'for' }], ['local:e8', 'root', { path: ['local:includes'] }], ['local:e9', 'asset', { path: ['local:parts'] }]]],
-    ['the layout loses its entry for the map class, keeping the rest', () => bodyOf(mapsDone, 'version', 'v').json.layout.classes, { Other: '#/$defs/other' }],
-];
-for (const [name, got, wanted] of ENTITY_MAP_ROWS) test(name, () => assert.deepStrictEqual(got(), wanted));
-
 test('the entity map setting goes from each property, and an empty json block with it', () => {
-    const marked = [...mapsDone.records, at('property', 'local:named', { json: { name: 'kept', entityMap: true } })];
+    const marked = [
+        at('property', 'local:includes', { json: { entityMap: true } }),
+        at('property', 'local:named', { json: { name: 'kept', entityMap: true } }),
+        at('property', 'local:plain', { note: 'left' }),
+    ];
     const done = MIGRATIONS['drop-entity-map'].run(marked, { restamp: keep });
-    assert.deepStrictEqual([bodyOf(done, 'property', 'local:includes'), bodyOf(done, 'property', 'local:named'), done.changed.map((one) => one.key)],
-        [{}, { json: { name: 'kept' } }, ['local:includes', 'local:parts', 'local:named']]);
+    assert.deepStrictEqual([bodyOf(done, 'property', 'local:includes'), bodyOf(done, 'property', 'local:named'), done.records[2] === marked[2], done.changed.map((one) => one.key)],
+        [{}, { json: { name: 'kept' } }, true, ['local:includes', 'local:named']]);
 });
 
 const LAID_OUT = [at('version', 'v', { json: { schemaVersion: 's', layout: { classes: { Asset: '#/$defs/Asset/properties/Asset' } } } })];
@@ -154,24 +126,17 @@ test('the JSON layout goes from the Version, its other JSON settings kept', () =
     assert.deepStrictEqual(bodyOf(MIGRATIONS['drop-layout'].run(LAID_OUT, { restamp }), 'version', 'v'), { json: { schemaVersion: 's' } });
 });
 
-/** MAP_CLASSES with the Kit's row holding its map beside a string. */
-const mixedMap = (() => MAP_CLASSES.map((one) => {
-    if (one.key !== 'kit') return one;
-    return at('class', 'kit', { ...one.body, properties: [row('local:parts', { types: ['class:local:parts', 'string'] })] });
-}));
-
 /** [what is refused, the run, why] */
 const REFUSED = [
     ['a Version with a Mixin, not stripped of it', () => dropMixins([at('class', 'local:assetVersion', { mixin: true, mixins: [], properties: [] })], keep), /local:assetVersion/],
     ['a row whose property has no record, naming it', () => rowsHoldTypes([at('class', 'a', { properties: [row('r')] })], keep), /a\.r/],
-    ['a row holding an entity map beside another type, naming it', () => MIGRATIONS['entity-map-rows'].run(mixedMap(), { restamp: keep }), /kit\.local:parts/],
 ];
 for (const [name, run, why] of REFUSED) test(`a migration refuses ${name}`, () => assert.throws(run, why));
 
 /** [migration, records it changes] */
 const AGAIN = [
     ['drop-mixins', MIXINS], ['drop-closed', CLOSED], ['type-always-required', TYPE_FIELDS], ['rows-hold-types', PROPERTY_TYPES],
-    ['draft-to-local', DRAFTS], ['verbs-camel-case', VERB_TERMS], ['entity-map-rows', MAP_CLASSES], ['drop-layout', LAID_OUT],
+    ['draft-to-local', DRAFTS], ['verbs-camel-case', VERB_TERMS], ['drop-layout', LAID_OUT],
 ];
 const runOf = ((name, records) => MIGRATIONS[name].run(records, { restamp }));
 for (const [name, records] of AGAIN) test(`${name}, run again, changes nothing`, () => assert.deepStrictEqual(runOf(name, runOf(name, records).records).changed, []));

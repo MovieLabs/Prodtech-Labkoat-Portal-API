@@ -214,9 +214,11 @@ export function openJson(model) {
      * @param {string} from - Class id
      * @param {string[]} path - Property ids
      * @param {string} entityType - The target's entityType, as `className` names it
+     * @param {string} [at] - The class whose rows decide whether the path ends on a map; `from` unless
+     *   `from` is the Type root a Subclass is written in
      * @returns {string[]}
      */
-    const storedKeys = ((from, path, entityType) => [...keysAlong(from, path), ...(endsOnMap(from, path) ? [entityType] : [])]);
+    const storedKeys = ((from, path, entityType, at = from) => [...keysAlong(from, path), ...(endsOnMap(at, path) ? [entityType] : [])]);
 
     /**
      * The subclass table as JSON reads it: for each class a Type chooses, the value choosing it and

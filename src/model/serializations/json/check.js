@@ -65,6 +65,10 @@ export function checkJson(model) {
                 .map((one) => [json.typeValue(one), named('class', one)]), on('class', id, `Type values of ${id}`));
         }
         clash(keys, on('class', id, `JSON keys of ${id}`));
+        // A map holds an array for each entityType, so no bound on the whole list can be written.
+        c.properties.filter((row) => json.isMapRow(row) && row.cardinality.maxItems !== null).forEach((row) => {
+            add('error', on('class', id), `${model.label(row.property)} is a list over an abstract Entity, which JSON writes as a map: it can have no upper bound`);
+        });
         // JSON writes an abstract Entity as its concrete classes, so a row naming one with none has nothing to hold.
         c.properties.forEach((row) => model.classTypes(row).filter(empty).forEach((held) => {
             add('error', on('class', id), `${model.label(row.property)} holds ${model.label(held)}, which has no concrete class beneath it for JSON to write`);

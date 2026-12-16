@@ -19,7 +19,8 @@ const rowsOf = lastMade(genEdgeRows);
  * Every JSON name in the model, by record, for a tree drawn in JSON's names.
  *
  * @param {object} model - From `openModel`
- * @returns {{classes: object, datatypes: object, properties: object, vocabularies: object, values: object}}
+ * @returns {{classes: object, datatypes: object, properties: object, vocabularies: object, values: object,
+ *   edges: object, verbs: object, notes: {classes: Object<string, string>, rows: Object<string, string>}}}
  */
 export function jsonNames(model) {
     const json = openJson(model);
