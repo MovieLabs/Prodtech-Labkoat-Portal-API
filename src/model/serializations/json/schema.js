@@ -11,9 +11,9 @@
  *
  * Where a definition sits follows from the model: a class at
  * `$defs/<entities|propertyClasses>/properties/<group>/properties/<Name>`, its group the subset
- * `groupOf` gives; the format's own definitions (reference, any one Entity, the entity map) at
- * `$defs/<name>`. Each Entity has its own `edges` object, holding only its own edges. A document's
- * top level is an entity map, one Entity, or an array.
+ * `groupOf` gives; the format's own definitions (reference, any one Entity, the entity map, the
+ * edges object every Entity shares) at `$defs/<name>`. A document's top level is an entity map, one
+ * Entity, or an array.
  *
  * @module model/serializations/json/schema
  */
@@ -30,7 +30,7 @@ const DATATYPE = {
 
 /** Where the format's own definitions sit: no class is placed at these. */
 const FORMAT = {
-    reference: '#/$defs/reference', rootEntity: '#/$defs/rootEntity', entityMap: '#/$defs/entityMap',
+    reference: '#/$defs/reference', rootEntity: '#/$defs/rootEntity', entityMap: '#/$defs/entityMap', edges: '#/$defs/edges',
 };
 /** The two kinds a class's definition is filed under, with their titles. */
 const KINDS = { entities: 'Entities', propertyClasses: 'Property classes' };
@@ -84,16 +84,18 @@ const refsAgainst = ((id, schema) => {
 });
 
 /**
- * The schema, or, given `subtype`, the schema for one value of a Type field: the Type root's
- * definition, by `$ref` into the published schema, with the Type fixed to that value and the
- * properties object closed to the keys that class allows, inherited ones included, each required
- * where its row is. It is made on request for a validator and the editor, and never published.
+ * The schema, or, given `forClass`, the schema for one Entity or one value of a Type field: its
+ * definition (a Type root's, for a class a Type chooses), by `$ref` into the published schema. A
+ * Type is fixed to that value and the properties object closed to the keys that class allows,
+ * inherited ones included, each required where its row is; an Entity's `edges` are narrowed to the
+ * edges that class has, where the published schema shares one object among every Entity. It is made
+ * on request for a validator and the editor, and never published.
  *
  * @param {object} model - From `openModel`
- * @param {{subtype?: string}} [options] - `subtype`: a class a Type field chooses, or the Type root itself
+ * @param {{forClass?: string}} [options] - `forClass`: an Entity, or a class a Type field chooses
  * @returns {object} The schema
  */
-export function genJsonSchema(model, { subtype = undefined } = {}) {
+export function genJsonSchema(model, { forClass = undefined } = {}) {
     const json = openJson(model);
     const ref = ((classId) => ({ $ref: json.definitionPath(classId) }));
     const REFERENCE = { $ref: FORMAT.reference };
@@ -173,32 +175,6 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
         return { properties, required };
     });
 
-    if (subtype) {
-        const rootId = json.typeRoot(subtype);
-        if (!rootId) throw new Error(`${subtype} is not chosen by a Type field`);
-        const own = new Set(model.allRows(rootId).map((row) => row.property));
-        const bagged = model.allRows(subtype).filter((row) => json.isBagged(rootId, row.property) || !own.has(row.property));
-        const { properties, required } = rowsToProperties(bagged);
-        const id = model.raw.version.json.schemaVersion;
-        return {
-            $schema: 'https://json-schema.org/draft/2019-09/schema',
-            title: `${model.label(rootId)}: ${model.label(subtype)}`,
-            $comment: `GENERATED on request for one ${json.typeKey(rootId)}; not published. Its $refs are into ${id}.`,
-            allOf: [refsAgainst(id, ref(rootId))],
-            type: 'object',
-            required: [json.typeKey(rootId)],
-            properties: {
-                [json.typeKey(rootId)]: { const: json.typeValue(subtype) },
-                [json.bagKey(rootId)]: refsAgainst(id, {
-                    type: required.length ? 'object' : ['object', 'null'],
-                    properties,
-                    ...(required.length ? { required } : {}),
-                    additionalProperties: false,
-                }),
-            },
-        };
-    }
-
     /** A Type root's `<name>Type`, always required, and its `<name>Properties`. */
     const typeFields = ((rootId) => {
         const type = {
@@ -225,14 +201,15 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
 
     /**
      * An `edges` object: by verb, then by the type of Entity at the other end, as v3.0 has it. For
-     * one Entity it holds the verb directions that start at it or above it. A direction reaches the classes covering its far end (`edgeCover`, as RDF's
+     * one Entity it holds the verb directions that start at it or above it; shared (`holder` null),
+     * every Entity's. A direction reaches the classes covering its far end (`edgeCover`, as RDF's
      * does) and those beneath, each written as the Entity a document holds it as. One leading to a
      * class no document holds (an abstract root) names no type, so the verb accepts any, unless it has
      * exceptions.
      */
     const edgesSchema = ((holder) => {
         const properties = {};
-        model.edgeEnds().filter(({ edge, end, from }) => end.verb && model.edgeReach(edge, from).includes(holder))
+        model.edgeEnds().filter(({ edge, end, from }) => end.verb && (holder === null || model.edgeReach(edge, from).includes(holder)))
             .forEach(({ edge, end, to }) => {
                 const key = json.verbKey(end.verb);
                 properties[key] ??= { type: ['object', 'null'], properties: {} };
@@ -265,7 +242,7 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
                     entityType: { title: 'Entity Type', const: json.className(classId) },
                     schemaVersion: { title: 'Schema Version', enum: [model.raw.version.json.schemaVersion] },
                     ...properties,
-                    edges: edgesSchema(classId),
+                    edges: { $ref: FORMAT.edges },
                 }
                 : properties,
         };
@@ -274,6 +251,37 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
         def.additionalProperties = false;
         return def;
     });
+
+    if (forClass) {
+        const rootId = json.typeRoot(forClass);
+        if (!rootId && !json.jsonEntities().includes(forClass)) throw new Error(`${forClass} is neither an Entity nor chosen by a Type field`);
+        const id = model.raw.version.json.schemaVersion;
+        const properties = {};
+        const required = [];
+        if (rootId) {
+            const own = new Set(model.allRows(rootId).map((row) => row.property));
+            const bagged = model.allRows(forClass).filter((row) => json.isBagged(rootId, row.property) || !own.has(row.property));
+            const bag = rowsToProperties(bagged);
+            properties[json.typeKey(rootId)] = { const: json.typeValue(forClass) };
+            properties[json.bagKey(rootId)] = refsAgainst(id, {
+                type: bag.required.length ? 'object' : ['object', 'null'],
+                properties: bag.properties,
+                ...(bag.required.length ? { required: bag.required } : {}),
+                additionalProperties: false,
+            });
+            required.push(json.typeKey(rootId));
+        }
+        if (model.isEntity(forClass)) properties.edges = refsAgainst(id, edgesSchema(forClass));
+        return {
+            $schema: 'https://json-schema.org/draft/2019-09/schema',
+            title: rootId ? `${model.label(rootId)}: ${model.label(forClass)}` : model.label(forClass),
+            $comment: `GENERATED on request for one ${rootId ? json.typeKey(rootId) : 'entityType'}; not published. Its $refs are into ${id}.`,
+            allOf: [refsAgainst(id, ref(rootId ?? forClass))],
+            type: 'object',
+            ...(required.length ? { required } : {}),
+            properties,
+        };
+    }
 
     const schema = {
         $schema: 'https://json-schema.org/draft/2019-09/schema',
@@ -299,6 +307,7 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
             additionalProperties: false,
         }],
         [FORMAT.rootEntity, anyEntity],
+        [FORMAT.edges, edgesSchema(null)],
         [FORMAT.entityMap, {
             title: 'Entity Map',
             description: 'An object keyed by entity type, each property holding an array of entities of that type or references to them. Every instantiable entity type has a slot here.',

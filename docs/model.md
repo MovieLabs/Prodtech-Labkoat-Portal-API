@@ -72,7 +72,8 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 - **Where the JSON Schema writes a definition follows from the model**, never from a setting: a
   class at `$defs/<entities|propertyClasses>/properties/<group>/properties/<Name>`, its group its
   lowest-ranked subset or its nearest ancestor's (`openJson.groupOf`, which generalConfig's group
-  also reads). Each Entity has its own `edges` object holding only its own edges.
+  also reads). The schema has one `edges` object every Entity shares; a schema asked for one
+  Entity or Type value (`genJsonSchema(model, { forClass })`) narrows it to that class's own edges.
 - **A Specialization is documentation, never a restriction**: a class's `specializations` list a
   narrower range (`range`, optionally `narrow`ed as an edge end is, with a `note`) for a row it has,
   own or inherited, which is not restated. Only the documents write them (`openDocs`: the row once

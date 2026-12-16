@@ -112,8 +112,8 @@ const SCHEMA = [
     ['a named datatype is written where it is used: its base, narrowed', () => definitionsOf(schema, 'levelOfDetail').map(({ type, minimum, maximum }) => ({ type, minimum, maximum })),
         [{ type: ['integer', 'null'], minimum: 1, maximum: 100 }]],
     ['each class\'s definition of one term holds what its own row holds', () => definitionsOf(sharedSchema, 'members').map((one) => one.type[0]).sort(), ['integer', 'string']],
-    ['an edge written in the edges object is under its verb, on the Entity holding it', () => Boolean(structureDef.properties.edges.properties.for?.properties.Asset), true],
-    ['and only there: each Entity\'s edges object holds its own edges', () => 'for' in defIn(schema, ASSET).properties.edges.properties, false],
+    ['every Entity shares one edges object, each edge under its verb and the type at its far end', () => [structureDef.properties.edges.$ref, Boolean(schema.$defs.edges.properties.for?.properties.Asset)], ['#/$defs/edges', true]],
+    ['a schema for one Entity narrows its edges to its own', () => [STRUCTURE, ASSET].map((id) => 'for' in genJsonSchema(model, { forClass: id }).properties.edges.properties), [true, false]],
     ['a class is filed by its kind, then under its lowest-ranked subset, or its nearest ancestor\'s', () => {
         const filed = changed((m) => {
             m.version.subsets = { Asset: { rank: 0 }, Part1: { rank: 1 } };
@@ -155,7 +155,7 @@ const SCHEMA = [
         ];
     }, [true, false]],
     ['an edge with exceptions is written at the ends it reaches', () => {
-        const ends = defIn(genJsonSchema(openModel(excepting())), STRUCTURE).properties.edges.properties.for.properties;
+        const ends = genJsonSchema(openModel(excepting()), { forClass: STRUCTURE }).properties.edges.properties.for.properties;
         return ['Asset' in ends, 'AssetStructure' in ends];
     }, [true, false]],
 ];
@@ -200,7 +200,7 @@ for (const one of cases.filter((each) => each.expect.json)) {
     });
 }
 
-const audio = genJsonSchema(model, { subtype: AUDIO });
+const audio = genJsonSchema(model, { forClass: AUDIO });
 
 test('a subtype schema refers to its root\'s published definition and fixes the Type value', () => {
     assert.deepStrictEqual(

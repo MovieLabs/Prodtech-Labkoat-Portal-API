@@ -73,7 +73,7 @@ export function jsonView(model, kind, key) {
             const entity = json.jsonEntityOf(key);
             facts.push(entity ? { label: 'entityType', value: json.className(entity) } : { label: 'Name', value: json.className(root) });
             facts.push({ label: json.typeKey(root), value: json.typeValue(key) });
-            snippet = text(genJsonSchema(model, { subtype: key }));
+            snippet = text(genJsonSchema(model, { forClass: key }));
         } else {
             // An Entity is named by its entityType; any other class by the definition it is written as.
             if (json.jsonEntities().includes(key)) facts.push({ label: 'entityType', value: json.className(key) });
