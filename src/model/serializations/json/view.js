@@ -19,7 +19,7 @@ const rowsOf = lastMade(genEdgeRows);
  * Every JSON name in the model, by record, for a tree drawn in JSON's names.
  *
  * @param {object} model - From `openModel`
- * @returns {{classes: object, datatypes: object, properties: object, vocabularies: object, values: object,
+ * @returns {{classes: object, datatypes: object, properties: object, rows: object, vocabularies: object, values: object,
  *   edges: object, verbs: object, notes: {classes: Object<string, string>, rows: Object<string, string>}}}
  */
 export function jsonNames(model) {
@@ -30,6 +30,8 @@ export function jsonNames(model) {
         classes: Object.fromEntries(Object.keys(raw.classes).map((id) => [id, json.isTyped(id) ? json.typeValue(id) : json.className(id)])),
         datatypes: {},
         properties: Object.fromEntries(model.propertyIds().map((id) => [id, json.jsonKey(id)])),
+        // Each row by `<class>|<property>` of the class it is the own row of: one property's rows can take different keys.
+        rows: Object.fromEntries(Object.keys(raw.classes).flatMap((id) => model.ownRows(id).map((row) => [`${id}|${row.property}`, json.rowKey(row)]))),
         vocabularies: {},
         values: Object.fromEntries(Object.keys(raw.vocabularies).map((id) => [id,
             Object.fromEntries(model.listedValues(id).map((value) => [value.term, json.valueName(id, value)]))])),
@@ -144,7 +146,7 @@ export function jsonView(model, kind, key) {
                 { label: keys.length > 1 ? 'Keys' : 'Key', value: keys.join(', ') || json.jsonKey(key) },
                 { label: 'On', value: model.holders(key).map((id) => (json.isTyped(id) ? json.typeValue(id) : json.className(id))).join(', ') || 'no class' },
             ],
-            derived: { name: json.derivedKey(key) },
+            derived: { name: json.derivedKeysOf(key).join(', ') || json.derivedKey(key) },
             snippet: fragment ? text({ [shownKey]: fragment }) : null,
         };
     }

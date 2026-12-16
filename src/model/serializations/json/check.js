@@ -63,6 +63,12 @@ export function checkJson(model) {
                 .map((row) => [json.rowKey(row), named('property', row.property)]), on('class', id, `JSON keys of ${json.bagKey(id)} on ${id}`));
             clash([id, ...model.descendants(id)].filter((one) => !model.cls(one).abstract)
                 .map((one) => [json.typeValue(one), named('class', one)]), on('class', id, `Type values of ${id}`));
+            // The properties object holds one key for each property, so every class it holds must write it alike.
+            const keysBelow = new Map();
+            [id, ...model.descendants(id)].flatMap(model.ownRows).forEach((row) => keysBelow.set(row.property, new Set([...(keysBelow.get(row.property) ?? []), json.rowKey(row)])));
+            keysBelow.forEach((written, propertyId) => {
+                if (written.size > 1) add('error', on('class', id), `${model.label(propertyId)} is written ${[...written].join(' and ')} by classes under ${model.label(id)}'s Type: give them all a map, or all an array`);
+            });
         }
         clash(keys, on('class', id, `JSON keys of ${id}`));
         // A map holds an array for each entityType, so no bound on the whole list can be written.
@@ -88,6 +94,9 @@ export function checkJson(model) {
     model.propertyIds().forEach((id) => {
         const name = model.prop(id)?.json?.name;
         if (name) add('warning', on('property', id), `name override: JSON key ${name}`);
+        if (name && json.derivedKeysOf(id).length > 1) {
+            add('error', on('property', id), `name override ${name} puts a map row and an array of references under one key, where they are ${json.derivedKeysOf(id).join(' and ')}`);
+        }
         if (!KEY.test(json.jsonKey(id))) add('error', on('property', id), `JSON key ${json.jsonKey(id)} is not letters and digits starting with a letter`);
     });
 

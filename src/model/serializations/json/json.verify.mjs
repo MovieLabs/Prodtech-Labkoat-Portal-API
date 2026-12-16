@@ -189,6 +189,10 @@ const CONCRETE_CLASSES = [
         return [Object.keys(properties).filter((key) => /includes/i.test(key)), properties.Includes.type, properties.Includes.items.anyOf.length];
     }, [['Includes'], ['array', 'null'], 2]],
     ['the property\'s keys are each its rows are written under', () => openJson(collected).keysOf('local:includes'), ['includes', 'Includes']],
+    ['the names give each row its own key', () => {
+        const { rows } = SERIALIZATIONS.find((one) => one.name === 'json').names(collected);
+        return [rows[`${COLLECTION}|local:includes`], rows['local:kit|local:includes']];
+    }, ['includes', 'Includes']],
     ['the Version\'s entity map has a key for every Entity a document holds', () => Object.keys(collectedSchema.$defs.entityMap.properties).sort(),
         ['Asset', 'AssetStructure', 'Collection', 'Kit']],
     ['a target of a map is stored under its entityType\'s key, and of an array under the property', () => [
@@ -229,6 +233,14 @@ const COLLECTING_CHECKS = [
     ['a list over an abstract Entity with an upper bound is an error: a map cannot hold one', () => collectingErrors((m) => {
         m.classes[COLLECTION].properties[0].cardinality = { minItems: 0, maxItems: 3 };
     }), ['Includes is a list over an abstract Entity, which JSON writes as a map: it can have no upper bound']],
+    ['classes under one Type that write a property under different keys are an error', () => collectingErrors((m) => {
+        const list = { minItems: 0, maxItems: null };
+        m.classes['mlv:c-000481'].properties.push({ property: 'local:includes', types: [`class:${m.version.entity}`], required: false, cardinality: list });
+        m.classes['mlv:c-00045a'].properties.push({ property: 'local:includes', types: ['class:local:kit'], required: false, cardinality: list });
+    }).filter((one) => /under/.test(one)), ['Includes is written Includes and includes by classes under Asset Structure\'s Type: give them all a map, or all an array']],
+    ['a key override joining a map row and an array of references is an error', () => collectingErrors((m) => {
+        m.properties['local:includes'] = { json: { name: 'includes' } };
+    }), ['name override includes puts a map row and an array of references under one key, where they are includes and Includes']],
     ['a class in no subset named as a subset of its kind is an error', () => collectingErrors((m) => {
         m.version.subsets = { ...m.version.subsets, Kit: {} };
         m.classes[ASSET].inSubset = ['Kit'];

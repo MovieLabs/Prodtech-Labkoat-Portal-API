@@ -96,11 +96,15 @@ export function openJson(model) {
     /** The key a property's key override replaces. */
     const derivedKey = ((propertyId) => (isRelationship(propertyId) ? pascal : camel)(model.label(propertyId)));
     const jsonKey = ((propertyId) => propertyBlock(propertyId).name ?? derivedKey(propertyId));
-    /** The key a row is written under: its property's override, else Capitalised where it holds references to Entities. */
-    const rowKey = ((row) => propertyBlock(row.property).name
-        ?? ((model.isIntrinsic(row) && !isMapRow(row)) ? pascal : camel)(model.label(row.property)));
+    /** The key an override on a row's property replaces: Capitalised where the row holds references to Entities. */
+    const derivedRowKey = ((row) => ((model.isIntrinsic(row) && !isMapRow(row)) ? pascal : camel)(model.label(row.property)));
+    /** The key a row is written under: its property's override, else `derivedRowKey`. */
+    const rowKey = ((row) => propertyBlock(row.property).name ?? derivedRowKey(row));
+    const rowsOf = ((propertyId) => model.everyRow().filter((row) => row.property === propertyId));
     /** Every key a property's rows are written under, in the order first met. */
-    const keysOf = ((propertyId) => [...new Set(model.everyRow().filter((row) => row.property === propertyId).map(rowKey))]);
+    const keysOf = ((propertyId) => [...new Set(rowsOf(propertyId).map(rowKey))]);
+    /** Every key a property's rows would be written under without its override. */
+    const derivedKeysOf = ((propertyId) => [...new Set(rowsOf(propertyId).map(derivedRowKey))]);
     /** A verb's key in an `edges` object: its name in camelCase, `featuresIn`. */
     const derivedVerbKey = ((verbId) => camel(model.label(verbId)));
     const verbKey = ((verbId) => model.verb(verbId)?.json?.name ?? derivedVerbKey(verbId));
@@ -189,14 +193,17 @@ export function openJson(model) {
      *
      * @param {string} from - Class id
      * @param {string[]} path - Property ids
+     * @param {string} [writing] - The class a document writes, where `from` is the Type root it is
+     *   written in: its row gives the first key
      * @returns {string[]}
      */
-    const keysAlong = ((from, path) => {
+    const keysAlong = ((from, path, writing = from) => {
         let at = [from];
-        return path.flatMap((propertyId) => {
+        return path.flatMap((propertyId, step) => {
             const direct = at.flatMap(topRows).some((row) => row.property === propertyId);
             const root = at.find((id) => typeRoot(id) === id);
-            const key = rowKey(at.flatMap(model.allRows).find((row) => row.property === propertyId) ?? model.rowsAt(at, propertyId)[0]);
+            const own = step === 0 ? model.allRows(writing) : at.flatMap(model.allRows);
+            const key = rowKey(own.find((row) => row.property === propertyId) ?? model.rowsAt(at, propertyId)[0]);
             at = model.heldAt(at, propertyId);
             return !direct && root ? [bagKey(root), key] : [key];
         });
@@ -226,7 +233,7 @@ export function openJson(model) {
      *   `from` is the Type root a Subclass is written in
      * @returns {string[]}
      */
-    const storedKeys = ((from, path, entityType, at = from) => [...keysAlong(from, path), ...(endsOnMap(at, path) ? [entityType] : [])]);
+    const storedKeys = ((from, path, entityType, at = from) => [...keysAlong(from, path, at), ...(endsOnMap(at, path) ? [entityType] : [])]);
 
     /**
      * The subclass table as JSON reads it: for each class a Type chooses, the value choosing it and
@@ -252,7 +259,7 @@ export function openJson(model) {
     })));
 
     return {
-        typeRoot, isTyped, className, derivedClassName, groupOf, definitionPath, jsonKey, rowKey, keysOf, derivedKey, verbKey, derivedVerbKey, typeValue, typeKey, bagKey, typeValues, typeRoots, valueName,
+        typeRoot, isTyped, className, derivedClassName, groupOf, definitionPath, jsonKey, rowKey, keysOf, derivedKeysOf, derivedKey, verbKey, derivedVerbKey, typeValue, typeKey, bagKey, typeValues, typeRoots, valueName,
         isBagged, topRows, bagRows, jsonEntities, jsonPropertyClasses, jsonEntityOf, resolvePath, keysAlong, subclassTable,
         isExpanded, isMapRow, concreteClasses, mapName, oneOfName, endsOnMap, storedKeys,
     };
