@@ -17,6 +17,8 @@ import {
 import { openModel } from '../../openModel.js';
 import { SERIALIZATIONS } from '../index.js';
 
+import { pointerAt } from './schema.js';
+
 import {
     genGeneralConfig, genJsonSchema, genSubclassTable, openJson,
 } from './index.js';
@@ -28,7 +30,9 @@ const raw = slice();
 const model = openModel(raw);
 const json = openJson(model);
 const schema = genJsonSchema(model);
-const structureDef = schema.$defs.Asset.properties.AssetStructure;
+/** A class's definition in a schema, where the model files it. */
+const defIn = ((one, classId, m = model) => pointerAt(one, openJson(m).definitionPath(classId)));
+const structureDef = defIn(schema, STRUCTURE);
 const viewOf = ((kind, key, m = model) => SERIALIZATIONS.find((one) => one.name === 'json').view(m, kind, key));
 const jsonOf = ((m) => openJson(openModel(m)));
 /** Every definition the schema gives `key` as a property, wherever it is. */
@@ -104,31 +108,40 @@ const VIEWS = [
 for (const [name, got, wanted] of VIEWS) test(name, () => assert.deepStrictEqual(got(), wanted));
 
 const sharedSchema = genJsonSchema(openModel(sharedTerm()));
-const edgesSchema = genJsonSchema(openModel(changed((m) => Object.assign(m.version.json, { layout: { ...m.version.json.layout, edges: '#/$defs/core/properties/edges' } }))));
 const SCHEMA = [
     ['a named datatype is written where it is used: its base, narrowed', () => definitionsOf(schema, 'levelOfDetail').map(({ type, minimum, maximum }) => ({ type, minimum, maximum })),
         [{ type: ['integer', 'null'], minimum: 1, maximum: 100 }]],
     ['each class\'s definition of one term holds what its own row holds', () => definitionsOf(sharedSchema, 'members').map((one) => one.type[0]).sort(), ['integer', 'string']],
     ['an edge written in the edges object is under its verb, on the Entity holding it', () => Boolean(structureDef.properties.edges.properties.for?.properties.Asset), true],
-    ['with the layout naming one, every Entity shares one edges object', () => [
-        edgesSchema.$defs.Asset.properties.Asset.properties.edges.$ref, Boolean(edgesSchema.$defs.core.properties.edges.properties.for.properties.Asset),
-    ], ['#/$defs/core/properties/edges', true]],
+    ['and only there: each Entity\'s edges object holds its own edges', () => 'for' in defIn(schema, ASSET).properties.edges.properties, false],
+    ['a class is filed by its kind, then under its lowest-ranked subset, or its nearest ancestor\'s', () => {
+        const filed = changed((m) => {
+            m.version.subsets = { Asset: { rank: 0 }, Part1: { rank: 1 } };
+            m.classes[ASSET].inSubset = ['Part1', 'Asset'];
+            m.classes[m.version.entity].inSubset = ['Part1'];
+        });
+        return [ASSET, STRUCTURE, 'mlv:c-000020'].map((id) => jsonOf(filed).definitionPath(id));
+    }, [
+        '#/$defs/entities/properties/Asset/properties/Asset',
+        '#/$defs/entities/properties/Part1/properties/AssetStructure',
+        '#/$defs/propertyClasses/properties/Identifier',
+    ]],
     ['a Type root gets its Type field, listing itself first and every Subclass, and its open properties object', () => {
         const subtypes = structureDef.properties.assetStructureType['x-controlledSubtypes'];
         return [subtypes[0], subtypes.includes('digital.audio'), structureDef.properties.assetStructureProperties.additionalProperties];
     }, ['assetStructure', true, true]],
     ['a Type is always required, and never null', () => [structureDef.required.includes('assetStructureType'), structureDef.properties.assetStructureType.type], [true, 'string']],
     ['an abstract Type root is still written, and is no value of its Type', () => {
-        const def = genJsonSchema(openModel(changed((m) => Object.assign(m.classes[STRUCTURE], { abstract: true })))).$defs.Asset.properties.AssetStructure;
+        const def = defIn(genJsonSchema(openModel(changed((m) => Object.assign(m.classes[STRUCTURE], { abstract: true })))), STRUCTURE);
         return [Boolean(def), def.properties.assetStructureType['x-controlledSubtypes'].includes('assetStructure')];
     }, [true, false]],
     ['a root\'s row listed in its properties object is written there, not at the top level', () => {
-        const def = genJsonSchema(bagged).$defs.Asset.properties.AssetStructure;
+        const def = defIn(genJsonSchema(bagged), STRUCTURE);
         return ['assetStructureName' in def.properties, 'assetStructureName' in def.properties.assetStructureProperties.properties];
     }, [false, true]],
     ['a reference holds the property the Version names, whatever JSON calls the class it holds', () => {
         const renamed = genJsonSchema(openModel(changed((m) => Object.assign(m.classes['mlv:c-000020'], { json: { name: 'Id' } }))));
-        return Boolean((renamed.$defs.core?.properties?.reference ?? renamed.$defs.reference)?.properties?.identifier);
+        return Boolean(renamed.$defs.reference.properties.identifier);
     }, true],
     ['the subclass table gives each Type value the keys allowed on it, inherited ones included', () => {
         const table = genSubclassTable(model).roots.find((one) => one.class === STRUCTURE);
@@ -142,7 +155,7 @@ const SCHEMA = [
         ];
     }, [true, false]],
     ['an edge with exceptions is written at the ends it reaches', () => {
-        const ends = genJsonSchema(openModel(excepting())).$defs.Asset.properties.AssetStructure.properties.edges.properties.for.properties;
+        const ends = defIn(genJsonSchema(openModel(excepting())), STRUCTURE).properties.edges.properties.for.properties;
         return ['Asset' in ends, 'AssetStructure' in ends];
     }, [true, false]],
 ];
@@ -151,13 +164,13 @@ for (const [name, got, wanted] of SCHEMA) test(name, () => assert.deepStrictEqua
 const collected = openModel(collecting());
 const collectedSchema = genJsonSchema(collected);
 const ENTITY_MAPS = [
-    ['an entity map row holding every Entity is the Version\'s entity map, under a key that is not a relationship\'s', () => collectedSchema.$defs.Collection.properties.includes.anyOf,
-        [{ $ref: '#/$defs/core/properties/entityMap' }, { type: 'null' }]],
+    ['an entity map row holding every Entity is the Version\'s entity map, under a key that is not a relationship\'s', () => defIn(collectedSchema, COLLECTION, collected).properties.includes.anyOf,
+        [{ $ref: '#/$defs/entityMap' }, { type: 'null' }]],
     ['one holding fewer is its own object, keyed by the entityTypes it holds', () => {
-        const kit = collectedSchema.$defs.Kit.properties.includes;
+        const kit = defIn(collectedSchema, 'local:kit', collected).properties.includes;
         return [kit.type, Object.keys(kit.properties), kit.properties.Asset.items.anyOf.length];
     }, [['object', 'null'], ['Asset'], 2]],
-    ['the Version\'s entity map has a key for every Entity a document holds', () => Object.keys(collectedSchema.$defs.core.properties.entityMap.properties).sort(),
+    ['the Version\'s entity map has a key for every Entity a document holds', () => Object.keys(collectedSchema.$defs.entityMap.properties).sort(),
         ['Asset', 'AssetStructure', 'Collection', 'Kit']],
     ['a target of an entity map is stored under its entityType\'s key', () => openJson(collected).storedKeys(COLLECTION, ['local:includes'], 'Asset'), ['includes', 'Asset']],
 ];
@@ -192,7 +205,7 @@ const audio = genJsonSchema(model, { subtype: AUDIO });
 test('a subtype schema refers to its root\'s published definition and fixes the Type value', () => {
     assert.deepStrictEqual(
         [audio.allOf[0].$ref, audio.properties.assetStructureType.const, '$id' in audio],
-        [`${raw.version.json.schemaVersion}#/$defs/Asset/properties/AssetStructure`, 'digital.audio', false],
+        [`${raw.version.json.schemaVersion}${json.definitionPath(STRUCTURE)}`, 'digital.audio', false],
     );
 });
 

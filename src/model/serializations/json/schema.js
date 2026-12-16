@@ -7,8 +7,13 @@
  * unless its property's block makes it an entity map (an object of such arrays, one per entityType). A
  * class with a Type field (its `json` block says so)
  * gets `<name>Type`, listing itself and its Subclasses, and an open `<name>Properties` holding the
- * properties only some Subclasses have; no if/then. Every class is closed. The
- * Version's layout map puts definitions at the $ref paths consumers follow.
+ * properties only some Subclasses have; no if/then. Every class is closed.
+ *
+ * Where a definition sits follows from the model: a class at
+ * `$defs/<entities|propertyClasses>/properties/<group>/properties/<Name>`, its group the subset
+ * `groupOf` gives; the format's own definitions (reference, any one Entity, the entity map) at
+ * `$defs/<name>`. Each Entity has its own `edges` object, holding only its own edges. A document's
+ * top level is an entity map, one Entity, or an array.
  *
  * @module model/serializations/json/schema
  */
@@ -22,6 +27,13 @@ const DATATYPE = {
     boolean: { type: 'boolean' },
     any: {},
 };
+
+/** Where the format's own definitions sit: no class is placed at these. */
+const FORMAT = {
+    reference: '#/$defs/reference', rootEntity: '#/$defs/rootEntity', entityMap: '#/$defs/entityMap',
+};
+/** The two kinds a class's definition is filed under, with their titles. */
+const KINDS = { entities: 'Entities', propertyClasses: 'Property classes' };
 
 /** The definition a JSON pointer names in a schema, or undefined. */
 export const pointerAt = ((schema, pointer) => pointer.replace(/^#\//, '').split('/').reduce((node, part) => node?.[part], schema));
@@ -83,11 +95,8 @@ const refsAgainst = ((id, schema) => {
  */
 export function genJsonSchema(model, { subtype = undefined } = {}) {
     const json = openJson(model);
-    const layout = model.raw.version.json.layout ?? {};
-    const classPath = ((classId) => layout.classes?.[json.className(classId)] ?? `#/$defs/${json.className(classId)}`);
-    const ref = ((classId) => ({ $ref: classPath(classId) }));
-    const REFERENCE = { $ref: layout.reference ?? '#/$defs/reference' };
-    const placedProperties = new Map();
+    const ref = ((classId) => ({ $ref: json.definitionPath(classId) }));
+    const REFERENCE = { $ref: FORMAT.reference };
 
     /** The schema for one value a row holds, before cardinality. */
     const valueSchema = ((row) => {
@@ -124,7 +133,7 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
     /** A row JSON writes as an entity map: the Version's own where it reaches every Entity, otherwise its own object. */
     const entityMapRow = ((row) => {
         const reached = json.entityMapEntities(row);
-        return layout.entityMap && reached.length === json.jsonEntities().length ? { $ref: layout.entityMap } : entityMapOf(reached);
+        return reached.length === json.jsonEntities().length ? { $ref: FORMAT.entityMap } : entityMapOf(reached);
     });
 
     /** The schema for a property on a class row, cardinality and nullability applied. */
@@ -154,19 +163,11 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
         return { ...describe, ...schema };
     });
 
-    /** A row's schema, or a $ref to where the layout keeps that property's schema. */
-    const rowOrRef = ((row) => {
-        const path = layout.properties?.[json.jsonKey(row.property)];
-        if (!path) return rowSchema(row);
-        if (!placedProperties.has(path)) placedProperties.set(path, rowSchema(row));
-        return { $ref: path };
-    });
-
     const rowsToProperties = ((rows) => {
         const properties = {};
         const required = [];
         rows.forEach((row) => {
-            properties[json.jsonKey(row.property)] = rowOrRef(row);
+            properties[json.jsonKey(row.property)] = rowSchema(row);
             if (row.required) required.push(json.jsonKey(row.property));
         });
         return { properties, required };
@@ -224,15 +225,14 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
 
     /**
      * An `edges` object: by verb, then by the type of Entity at the other end, as v3.0 has it. For
-     * one Entity it holds the verb directions that start at it or above it; shared (`holder` null),
-     * every Entity's. A direction reaches the classes covering its far end (`edgeCover`, as RDF's
+     * one Entity it holds the verb directions that start at it or above it. A direction reaches the classes covering its far end (`edgeCover`, as RDF's
      * does) and those beneath, each written as the Entity a document holds it as. One leading to a
      * class no document holds (an abstract root) names no type, so the verb accepts any, unless it has
      * exceptions.
      */
     const edgesSchema = ((holder) => {
         const properties = {};
-        model.edgeEnds().filter(({ edge, end, from }) => end.verb && (holder === null || model.edgeReach(edge, from).includes(holder)))
+        model.edgeEnds().filter(({ edge, end, from }) => end.verb && model.edgeReach(edge, from).includes(holder))
             .forEach(({ edge, end, to }) => {
                 const key = json.verbKey(end.verb);
                 properties[key] ??= { type: ['object', 'null'], properties: {} };
@@ -265,7 +265,7 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
                     entityType: { title: 'Entity Type', const: json.className(classId) },
                     schemaVersion: { title: 'Schema Version', enum: [model.raw.version.json.schemaVersion] },
                     ...properties,
-                    edges: layout.edges ? { $ref: layout.edges } : edgesSchema(classId),
+                    edges: edgesSchema(classId),
                 }
                 : properties,
         };
@@ -286,42 +286,39 @@ export function genJsonSchema(model, { subtype = undefined } = {}) {
     const referenceRow = json.jsonEntities().map((id) => model.allRows(id).find((row) => row.property === model.raw.version.json.referenceProperty))
         .find(Boolean);
     const referenceKey = referenceRow && json.jsonKey(referenceRow.property);
-    // Each definition with its path. A class the model holds at the reference's path replaces this one.
-    const placements = [[REFERENCE.$ref, {
-        type: ['object', 'null'],
-        title: 'Reference',
-        description: 'A reference to an Entity by its identifier.',
-        properties: referenceRow ? { [referenceKey]: rowOrRef({ ...referenceRow, required: true }) } : {},
-        required: referenceRow ? [referenceKey] : [],
-        additionalProperties: false,
-    }]];
     const entities = json.jsonEntities();
-    [...json.jsonPropertyClasses(), ...entities].forEach((id) => placements.push([classPath(id), classDef(id)]));
-    placedProperties.forEach((value, path) => placements.push([path, value]));
-    if (layout.edges) placements.push([layout.edges, edgesSchema(null)]);
-
-    // Where a document's top level is: one Entity, an array of them, or an entity map of arrays.
     const anyEntity = { oneOf: entities.map(ref) };
-    const rootEntity = layout.rootEntity ? { $ref: layout.rootEntity } : anyEntity;
-    if (layout.rootEntity) placements.push([layout.rootEntity, anyEntity]);
-    const top = [rootEntity, { type: 'array', items: rootEntity }];
-    // A model holding the entity map as a class has it placed with the classes.
-    if (layout.entityMap && !Object.values(layout.classes ?? {}).includes(layout.entityMap)) {
-        placements.push([layout.entityMap, {
+    // The format's own definitions first, then each class's, filed by kind and group.
+    const placements = [
+        [FORMAT.reference, {
+            type: ['object', 'null'],
+            title: 'Reference',
+            description: 'A reference to an Entity by its identifier.',
+            properties: referenceRow ? { [referenceKey]: rowSchema({ ...referenceRow, required: true }) } : {},
+            required: referenceRow ? [referenceKey] : [],
+            additionalProperties: false,
+        }],
+        [FORMAT.rootEntity, anyEntity],
+        [FORMAT.entityMap, {
             title: 'Entity Map',
             description: 'An object keyed by entity type, each property holding an array of entities of that type or references to them. Every instantiable entity type has a slot here.',
             ...entityMapOf(entities),
-        }]);
-    }
-    if (layout.entityMap) top.unshift({ $ref: layout.entityMap });
-
-    // Shallow paths first, so a definition kept inside another (Identifier, inside `identifier`'s
-    // items) is written into its holder rather than overwritten by it.
-    const depth = ((path) => path.split('/').length);
-    placements.map((entry, at) => [...entry, at])
-        .sort((a, b) => depth(a[0]) - depth(b[0]) || a[2] - b[2])
-        .forEach(([path, value]) => place(schema, path, value));
-    schema.oneOf = top;
+        }],
+        ...[...json.jsonPropertyClasses(), ...entities].map((id) => [json.definitionPath(id), classDef(id)]),
+    ];
+    placements.forEach(([path, value]) => place(schema, path, value));
+    // Each kind and group a definition is filed under is titled, for a reader of the schema.
+    const subsets = model.raw.version.subsets ?? {};
+    Object.entries(KINDS).forEach(([kind, title]) => {
+        const held = schema.$defs[kind];
+        if (!held) return;
+        held.title = title;
+        Object.entries(held.properties).filter(([name]) => subsets[name]).forEach(([name, group]) => {
+            group.title = subsets[name].title ?? name;
+        });
+    });
+    // A document's top level: an entity map of arrays, one Entity, or an array of them.
+    schema.oneOf = [{ $ref: FORMAT.entityMap }, { $ref: FORMAT.rootEntity }, { type: 'array', items: { $ref: FORMAT.rootEntity } }];
     return schema;
 }
 

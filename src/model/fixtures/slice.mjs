@@ -74,7 +74,6 @@ const KIT = 'local:kit';
  */
 export const collecting = (() => changed((m) => {
     const ROOT = m.version.entity;
-    m.version.json.layout.entityMap = '#/$defs/core/properties/entityMap';
     m.terms[COLLECTION] = { label: 'Collection', definition: 'Entities gathered for a purpose.' };
     m.terms[KIT] = { label: 'Kit', definition: 'Assets used together.' };
     m.terms['local:includes'] = { label: 'Includes', definition: 'The Entities it holds.' };

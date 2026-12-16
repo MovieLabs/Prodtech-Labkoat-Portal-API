@@ -8,19 +8,7 @@
     "frozen": false,
     "json": {
       "schemaVersion": "https://movielabs.com/omc/json/schema/v3.0",
-      "referenceProperty": "mlv:c-000020",
-      "layout": {
-        "reference": "#/$defs/core/properties/reference",
-        "classes": {
-          "Asset": "#/$defs/Asset/properties/Asset",
-          "AssetStructure": "#/$defs/Asset/properties/AssetStructure",
-          "EntityName": "#/$defs/Utility/properties/basicName",
-          "Identifier": "#/$defs/Utility/properties/identifier/items"
-        },
-        "properties": {
-          "identifier": "#/$defs/Utility/properties/identifier"
-        }
-      }
+      "referenceProperty": "mlv:c-000020"
     },
     "rdf": {
       "namespace": "https://movielabs.com/omc/rdf/schema#",

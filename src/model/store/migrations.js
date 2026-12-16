@@ -278,6 +278,24 @@ function entityMapRows(records, restamp) {
 }
 
 /**
+ * Take the JSON layout off the Version: where the schema writes each definition now follows from the model.
+ *
+ * @param {Array<object>} records
+ * @param {function(object): object} restamp
+ * @returns {Migrated}
+ */
+function dropLayout(records, restamp) {
+    const changed = [];
+    const after = records.map((one) => {
+        if (one.kind !== 'version' || !one.body.json?.layout) return one;
+        const { layout: _layout, ...json } = one.body.json;
+        changed.push({ kind: 'version', key: one.key, fields: ['json.layout'] });
+        return restamp({ ...one, body: { ...one.body, json } });
+    });
+    return { records: after, changed };
+}
+
+/**
  * Each migration, by name, and how it runs.
  *
  * @type {Object<string, {run: function(Array<object>, {restamp: function(object): object}): Migrated}>}
@@ -290,4 +308,5 @@ export const MIGRATIONS = {
     'rows-hold-types': { run: ((records, { restamp }) => rowsHoldTypes(records, restamp)) },
     'type-always-required': { run: ((records, { restamp }) => typeAlwaysRequired(records, restamp)) },
     'entity-map-rows': { run: ((records, { restamp }) => entityMapRows(records, restamp)) },
+    'drop-layout': { run: ((records, { restamp }) => dropLayout(records, restamp)) },
 };

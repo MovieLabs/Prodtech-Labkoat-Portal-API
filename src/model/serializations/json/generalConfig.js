@@ -11,15 +11,14 @@ import { openJson } from './openJson.js';
 /**
  * @param {object} model - From `openModel`
  * @returns {Object<string, {group?: string, color?: string, mergeKey: string[]}>} By entityType: the
- *   group is the title of its lowest-ranked subset, the colour a swatch name
+ *   group is the title of the subset `groupOf` gives, the colour a swatch name
  */
 export function genGeneralConfig(model) {
     const json = openJson(model);
     const subsets = model.raw.version.subsets ?? {};
-    const byRank = ((a, b) => (subsets[a]?.rank ?? Infinity) - (subsets[b]?.rank ?? Infinity));
     return Object.fromEntries(json.jsonEntities().map((id) => {
         const c = model.cls(id);
-        const [subset] = [...(c.inSubset ?? [])].sort(byRank);
+        const subset = json.groupOf(id);
         return [json.className(id), {
             ...(subset ? { group: subsets[subset]?.title ?? subset } : {}),
             ...(c.presentation?.color ? { color: c.presentation.color } : {}),

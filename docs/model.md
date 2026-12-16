@@ -29,7 +29,7 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   its names are made. Never name anything for JSON or RDF elsewhere, and never read the vocabulary's
   `omcToken` for a name.
 - **What only one serialization needs goes in that serialization's block** on the record (`json`,
-  `rdf`): a name override, a class's Type field, the Version's schemaVersion and layout. Model code
+  `rdf`): a name override, a class's Type field, the Version's schemaVersion. Model code
   never reads a block, and a serialization reads only its own. Each block's shape lives with its
   serialization (`blocks.js`). `format.js` adds the blocks to `format.schema.json`, which is the
   model's part only, and `/api/model/v1/format` serves the result.
@@ -66,9 +66,13 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   array of references under each. The model holds an ordinary list row over Entities (Collection's
   Includes holds the root Entity, so a new Entity is covered), recorded by one edge per class it
   holds, and the property's `json.entityMap` says JSON writes it so. A row over every Entity a
-  document holds takes the Version's entity map (`layout.entityMap`); a narrower one gets its own
+  document holds takes the schema's entity map (`$defs/entityMap`); a narrower one gets its own
   object. The edge table writes each entityType as its own row (`includes.Asset`). Never hold an
   entity map as a Property class: `entity-map-rows` makes one over.
+- **Where the JSON Schema writes a definition follows from the model**, never from a setting: a
+  class at `$defs/<entities|propertyClasses>/properties/<group>/properties/<Name>`, its group its
+  lowest-ranked subset or its nearest ancestor's (`openJson.groupOf`, which generalConfig's group
+  also reads). Each Entity has its own `edges` object holding only its own edges.
 - **A Specialization is documentation, never a restriction**: a class's `specializations` list a
   narrower range (`range`, optionally `narrow`ed as an edge end is, with a `note`) for a row it has,
   own or inherited, which is not restated. Only the documents write them (`openDocs`: the row once

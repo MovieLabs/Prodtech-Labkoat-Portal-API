@@ -57,6 +57,16 @@ export function openJson(model) {
     const derivedClassName = ((classId) => (isTyped(classId) ? segment(classId) : pascal(model.label(classId))));
     /** A class's JSON name: its definition's name, or, for a class a Type chooses, its segment. */
     const className = ((classId) => classBlock(classId).name ?? derivedClassName(classId));
+    const subsets = raw.version.subsets ?? {};
+    const byRank = ((a, b) => (subsets[a]?.rank ?? Infinity) - (subsets[b]?.rank ?? Infinity));
+    /** The subset a class is grouped under: its lowest-ranked one, or else its nearest ancestor's; null where none has one. */
+    const groupOf = ((classId) => [classId, ...model.ancestors(classId)]
+        .map((id) => [...(model.cls(id)?.inSubset ?? [])].sort(byRank)[0]).find(Boolean) ?? null);
+    /** Where a class's definition sits in the schema: by kind, then by its group, then by name. */
+    const definitionPath = ((classId) => {
+        const group = groupOf(classId);
+        return `#/$defs/${model.isEntity(classId) ? 'entities' : 'propertyClasses'}/properties/${group ? `${group}/properties/` : ''}${className(classId)}`;
+    });
     /** Whether a property's rows are written as an entity map, an object keyed by entityType, rather than an array of references. */
     const isEntityMap = ((propertyId) => propertyBlock(propertyId).entityMap === true);
     /**
@@ -212,7 +222,7 @@ export function openJson(model) {
     })));
 
     return {
-        typeRoot, isTyped, className, derivedClassName, jsonKey, derivedKey, verbKey, derivedVerbKey, typeValue, typeKey, bagKey, typeValues, typeRoots, valueName,
+        typeRoot, isTyped, className, derivedClassName, groupOf, definitionPath, jsonKey, derivedKey, verbKey, derivedVerbKey, typeValue, typeKey, bagKey, typeValues, typeRoots, valueName,
         isBagged, topRows, bagRows, jsonEntities, jsonPropertyClasses, jsonEntityOf, resolvePath, keysAlong, subclassTable,
         isEntityMap, entityMapEntities, storedKeys,
     };

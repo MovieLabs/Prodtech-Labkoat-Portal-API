@@ -7,7 +7,6 @@
 
 import { TERM_ID } from '../../terms.js';
 
-const POINTER = { type: 'string', pattern: '^#/\\$defs/' };
 /** A JSON name: a key, a definition's name, or one segment of a Type value. */
 const NAME = { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9-]*$' };
 
@@ -35,20 +34,6 @@ export const blocks = {
                     type: 'boolean',
                     title: 'Dotted values',
                     description: 'Each Controlled Vocabulary value is joined to its broader values with dots (organic.hair), not written alone (hair).',
-                },
-                layout: {
-                    title: 'Layout',
-                    description: 'Where this Version\'s schema keeps definitions that consumers follow by $ref path. Absent: every class at $defs/<Name>.',
-                    type: 'object',
-                    additionalProperties: false,
-                    properties: {
-                        reference: POINTER,
-                        rootEntity: { ...POINTER, description: 'Where the definition accepting any one Entity goes. Absent: it is written at the top level.' },
-                        entityMap: { ...POINTER, description: 'Where the entity map goes: an object of arrays, one per Entity. Absent: no entity map.' },
-                        edges: { ...POINTER, description: 'Where the one edges object every Entity shares goes. Absent: each Entity has its own, holding only its own edges.' },
-                        classes: { type: 'object', additionalProperties: POINTER },
-                        properties: { type: 'object', additionalProperties: POINTER },
-                    },
                 },
             },
         },

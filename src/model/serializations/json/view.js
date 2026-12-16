@@ -49,9 +49,8 @@ export function jsonView(model, kind, key) {
     const json = openJson(model);
     const { raw } = model;
     const schema = schemaOf(model);
-    const layout = raw.version.json.layout ?? {};
     const text = ((value) => ({ language: 'json', text: JSON.stringify(value, null, 2) }));
-    const defOf = ((classId) => pointerAt(schema, layout.classes?.[json.className(classId)] ?? `#/$defs/${json.className(classId)}`));
+    const defOf = ((classId) => pointerAt(schema, json.definitionPath(classId)));
 
     if (kind === 'version') {
         const top = { ...schema, $defs: Object.fromEntries(Object.keys(schema.$defs).map((name) => [name, '…'])) };

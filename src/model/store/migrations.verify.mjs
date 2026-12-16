@@ -141,6 +141,12 @@ const ENTITY_MAP_ROWS = [
 ];
 for (const [name, got, wanted] of ENTITY_MAP_ROWS) test(name, () => assert.deepStrictEqual(got(), wanted));
 
+const LAID_OUT = [at('version', 'v', { json: { schemaVersion: 's', layout: { classes: { Asset: '#/$defs/Asset/properties/Asset' } } } })];
+
+test('the JSON layout goes from the Version, its other JSON settings kept', () => {
+    assert.deepStrictEqual(bodyOf(MIGRATIONS['drop-layout'].run(LAID_OUT, { restamp }), 'version', 'v'), { json: { schemaVersion: 's' } });
+});
+
 /** MAP_CLASSES with the Kit's row holding its map beside a string. */
 const mixedMap = (() => MAP_CLASSES.map((one) => {
     if (one.key !== 'kit') return one;
@@ -158,7 +164,7 @@ for (const [name, run, why] of REFUSED) test(`a migration refuses ${name}`, () =
 /** [migration, records it changes] */
 const AGAIN = [
     ['drop-mixins', MIXINS], ['drop-closed', CLOSED], ['type-always-required', TYPE_FIELDS], ['rows-hold-types', PROPERTY_TYPES],
-    ['draft-to-local', DRAFTS], ['verbs-camel-case', VERB_TERMS], ['entity-map-rows', MAP_CLASSES],
+    ['draft-to-local', DRAFTS], ['verbs-camel-case', VERB_TERMS], ['entity-map-rows', MAP_CLASSES], ['drop-layout', LAID_OUT],
 ];
 const runOf = ((name, records) => MIGRATIONS[name].run(records, { restamp }));
 for (const [name, records] of AGAIN) test(`${name}, run again, changes nothing`, () => assert.deepStrictEqual(runOf(name, runOf(name, records).records).changed, []));
