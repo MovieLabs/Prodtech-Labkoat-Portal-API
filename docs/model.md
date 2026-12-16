@@ -16,9 +16,10 @@ attributes tables. The `*.verify.mjs` beside each check them.
 - **A property type is made and read by `classType`, `datatypeType`, `classIdOf` and `datatypeIdOf`**
   (`openModel.js`), never by writing or slicing `class:` and `datatype:` by hand. The base datatypes
   are `BASE_DATATYPES`.
-- **A local term is known by its id** (`terms.isLocal`, the format's `local:`), and a term's
-  status is the vocabulary's, carried exactly as it names it. A local term has no status, and
-  nor has an edge. `isSettled` is the one test of a status a release may
+- **Every term is the vocabulary's**, a model-only one in its `omc-model` Dictionary, and its
+  status is the vocabulary's, carried exactly as it names it. A Version's terms are made in the
+  vocabulary, never in the Version: the format still reads a local term (`local:…`, `terms.isLocal`),
+  but nothing makes or edits one. An edge has no status. `isSettled` is the one test of a status a release may
   carry; never map one status set onto another.
 
 **The model and its serializations are kept apart, and must stay so.** A model record says what a
@@ -137,15 +138,15 @@ kind `version`, `class`, `property`, `vocabulary`, `datatype`, `verb`, `edge` or
 request, once for every set of records a request compares (`records.assembleFrom`), with one read of
 the Version's records.
 
-- **A term is a record when the Version holds it**: a local term (`local:…`) always, and a copy of a
-  vocabulary term once the Version is frozen (OMC-Development ADR-0006). Freezing copies every term it
+- **A term is a record when the Version holds it**: a copy of a vocabulary term once the Version is
+  frozen (OMC-Development ADR-0006). Freezing copies every term it
   names, id, labels, definition and status, and a frozen Version reads nothing from the vocabulary.
   Its forks keep the copies, so a patch builds as its release did; deleting a copy makes the fork read
   that term from the vocabulary again, and a copy is never saved with new wording. Every other term
   comes from the vocabulary when model.json is assembled, so a vocabulary edit reaches every Version
   that is not frozen. `POST /versions/:version/reidentify` puts one term in another's place in
-  every record: a vocabulary term, a local term the Version holds, or a new local term given with
-  `term`, made in the same write. It is refused where both terms are records of one kind, or a class
+  every record, a vocabulary term in place of a term the Version names wrongly or a local term. It is
+  refused where both terms are records of one kind, or a class
   has a row for each, its inherited rows counted.
 - **A Version imports Controlled Vocabularies from the view it names** (`vocabularyView`,
   `store/viewVocabularies.js`): each scheme the view places is one, assembled into model.json with

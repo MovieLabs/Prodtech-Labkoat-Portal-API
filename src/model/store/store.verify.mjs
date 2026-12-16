@@ -177,7 +177,7 @@ test('a record is replaced only from the copy read, stamped, and reads back as s
     const saved = await store.saveRecord(version, 'class', ASSET, noted(asset.body), 'a', asset.modified);
     assert.deepStrictEqual([saved.record.modifiedBy, saved.record.modified >= asset.modified, saved.introduced, saved.resolved], ['a', true, [], []], 'stamped, introducing nothing');
     assert.deepStrictEqual((await store.getRecord(version, 'class', ASSET)).body, noted(asset.body), 'it reads back as saved');
-    await refused(store.saveRecord(version, 'term', ASSET, { label: 'x' }, 'a'), /local term/, 'a vocabulary term is not held as a record');
+    await refused(store.saveRecord(version, 'term', ASSET, { label: 'x' }, 'a'), /edited in the vocabulary/, 'a term is not saved as a record');
 });
 
 test('deleting a datatype a row uses reports what it broke, and putting it back resolves the same', async () => {
@@ -314,20 +314,17 @@ test('a local term or datatype given a vocabulary term\'s id is rewritten in eve
     assert.equal(await store.getRecord(version, 'term', LOCAL_TERM), null, 'the local term record goes');
 });
 
-test('a vocabulary term the Version names wrongly is replaced by the one it means, or by a new local term', async () => {
+test('a vocabulary term the Version names wrongly is replaced by the one it means', async () => {
     const { store, vocab } = await fresh();
     addTerm(vocab, 'mlv:c-0009fd', 'The Right Name');
     await refused(store.reidentifyTerm(version, 'mlv:c-0009aa', ASSET, 'a'), /names no term/, 'a term the Version does not name');
-    await refused(store.reidentifyTerm(version, VOCABULARY_TERM, 'local:nothingHere', 'a'), /not a local term/, 'a local term the Version does not hold');
-    await refused(store.reidentifyTerm(version, VOCABULARY_TERM, LOCAL_TERM, 'a', { label: 'Taken' }), /not a new local term/, 'a new local term the Version holds already');
-    const replaced = (async (from, to, wording) => {
-        await store.reidentifyTerm(version, from, to, 'a', wording);
+    await refused(store.reidentifyTerm(version, VOCABULARY_TERM, LOCAL_TERM, 'a'), /not in the vocabulary/, 'a term the vocabulary does not hold');
+    const replaced = (async (from, to) => {
+        await store.reidentifyTerm(version, from, to, 'a');
         const after = (await store.modelJson(version)).raw;
         return [rowsIn(after).some((row) => row.property === to), JSON.stringify(after).includes(`"${from}"`), after.terms[to].label];
     });
     assert.deepStrictEqual(await replaced(VOCABULARY_TERM, 'mlv:c-0009fd'), [true, false, 'The Right Name'], 'by the term it means, in every record');
-    assert.deepStrictEqual(await replaced('mlv:c-0009fd', 'local:theRightName', { label: 'The Right Name, Locally', definition: 'Said by this Version.' }),
-        [true, false, 'The Right Name, Locally'], 'by a new local term, made in the same write with its own name');
 });
 
 test('a term is not replaced by one a class has a row for too, its inherited rows counted', async () => {

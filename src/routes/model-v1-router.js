@@ -140,13 +140,12 @@ router.delete('/versions/:version/records/:kind/:key', authenticated, async (req
 });
 
 /**
- * Replace a term with another in every record of the Version: `{from, to, term?}`, `to` a vocabulary
- * term, a local term of the Version, or with `term` (`{label, definition}`) a new local term.
+ * Replace a term with a vocabulary term in every record of the Version: `{from, to}`.
  */
 router.post('/versions/:version/reidentify', authenticated, async (req, res, next) => {
     try {
-        const { from, to, term } = req.body ?? {};
-        res.json(await store.reidentifyTerm(req.params.version, String(from ?? ''), String(to ?? ''), await actorOf(req), term ?? undefined));
+        const { from, to } = req.body ?? {};
+        res.json(await store.reidentifyTerm(req.params.version, String(from ?? ''), String(to ?? ''), await actorOf(req)));
     } catch (err) {
         writeFailed(err, res, next);
     }

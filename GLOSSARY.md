@@ -108,8 +108,8 @@ _Avoid_: redefinition, new version of a term
 
 ## The Meta-model
 
-Every class, property, value and datatype is named by a term, either one of the Vocabulary's or a
-local term. The Meta-model adds only structure. Its words follow LinkML's, except where OMC already
+Every class, property, value and datatype is named by a term of the Vocabulary's; one only the
+model uses is in its omc-model Dictionary. The Meta-model adds only structure. Its words follow LinkML's, except where OMC already
 has a word in use; there OMC's is kept and LinkML's is given beside it.
 
 **Class**:
@@ -175,7 +175,8 @@ _SKOS_: `skos:ConceptScheme`
 _Avoid_: ctrl-value, enum, value set
 
 **Local term**:
-A term a Version holds that is not in the Vocabulary.
+A term a Version held that was not in the Vocabulary. None is made any more: a term the model needs
+is made in the Vocabulary.
 _Avoid_: draft term, proposed term
 
 **Edge**:
