@@ -296,6 +296,26 @@ function dropLayout(records, restamp) {
 }
 
 /**
+ * Take `json.entityMap` off every property: JSON writes a row as a map when its range names an
+ * abstract Entity. A property left with an empty `json` block loses it.
+ *
+ * @param {Array<object>} records
+ * @param {function(object): object} restamp
+ * @returns {Migrated}
+ */
+function dropEntityMap(records, restamp) {
+    const changed = [];
+    const after = records.map((one) => {
+        if (one.kind !== 'property' || !one.body.json || !('entityMap' in one.body.json)) return one;
+        const { entityMap: _entityMap, ...json } = one.body.json;
+        const { json: _json, ...rest } = one.body;
+        changed.push({ kind: 'property', key: one.key, fields: ['json'] });
+        return restamp({ ...one, body: Object.keys(json).length ? { ...rest, json } : rest });
+    });
+    return { records: after, changed };
+}
+
+/**
  * Each migration, by name, and how it runs.
  *
  * @type {Object<string, {run: function(Array<object>, {restamp: function(object): object}): Migrated}>}
@@ -309,4 +329,5 @@ export const MIGRATIONS = {
     'type-always-required': { run: ((records, { restamp }) => typeAlwaysRequired(records, restamp)) },
     'entity-map-rows': { run: ((records, { restamp }) => entityMapRows(records, restamp)) },
     'drop-layout': { run: ((records, { restamp }) => dropLayout(records, restamp)) },
+    'drop-entity-map': { run: ((records, { restamp }) => dropEntityMap(records, restamp)) },
 };

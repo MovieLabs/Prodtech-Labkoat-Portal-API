@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { collecting, slice } from '../fixtures/slice.mjs';
+import { collecting, narrating, slice } from '../fixtures/slice.mjs';
 import { openModel } from '../openModel.js';
 import { openDocs } from '../serializations/docs/openDocs.js';
 import { toRecords } from '../store/records.js';
@@ -70,10 +70,17 @@ for (const [name, got, wanted] of EDGE_ROWS) test(name, () => assert.deepStrictE
 
 const mapped = genEdgeRows(openModel(collecting()));
 const mappedAt = ((domain, path) => mapped.document.rows.find((one) => one.domain === domain && one.path === path));
-const ENTITY_MAP_ROWS = [
-    ['an entity map reaching every Entity is written with no problem, not as a spread', () => [mapped.problems, Object.keys(mapped.document.spread).includes('includes')], [[], false]],
+const narrated = genEdgeRows(openModel(narrating()));
+const narratedAt = ((domain, path) => narrated.document.rows.find((one) => one.domain === domain && one.path === path));
+const CONCRETE_CLASS_ROWS = [
+    ['a map reaching every Entity is written with no problem, not as a spread', () => [mapped.problems, Object.keys(mapped.document.spread).includes('includes')], [[], false]],
     ['it is a row per entityType, at its key under the property, named by it', () => ['Asset', 'AssetStructure', 'Collection', 'Kit'].map((type) => mappedAt('Collection', `includes.${type}`)?.predicate),
         ['Asset', 'AssetStructure', 'Collection', 'Kit']],
-    ['one holding fewer has a row for each it holds alone', () => mapped.document.rows.filter((one) => one.domain === 'Kit').map((one) => one.path), ['includes.Asset']],
+    ['an array over named classes is one row at the property', () => mapped.document.rows.filter((one) => one.domain === 'Kit').map((one) => [one.path, one.predicate]), [['includes', 'includes']]],
+    ['a path from an abstract Entity is a row on each class beneath it', () => [narrated.problems, ['Scene', 'Prop'].map((domain) => narratedAt(domain, 'Source')?.allowed)],
+        [[], [['Asset'], ['Asset']]]],
+    ['a verb from any Entity to any Entity is one spread group each way', () => ['informs', 'informedBy'].map((verb) => [
+        narrated.document.spread[verb]?.inverse, narrated.document.spread[verb]?.connects.length, narrated.document.spread[verb]?.connects[0].range.length]),
+    [['informedBy', 1, 6], ['informs', 1, 6]]],
 ];
-for (const [name, got, wanted] of ENTITY_MAP_ROWS) test(name, () => assert.deepStrictEqual(got(), wanted));
+for (const [name, got, wanted] of CONCRETE_CLASS_ROWS) test(name, () => assert.deepStrictEqual(got(), wanted));

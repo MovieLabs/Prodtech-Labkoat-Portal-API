@@ -18,6 +18,10 @@
  * - **Values.** A value is written as its model name in camelCase, or as written where the name is a
  *   single code rather than words (`ADR`, `he/him`). A Version writing dotted values joins it to its
  *   broader values with dots: `organic.hair`. Only the values its vocabulary lists are written.
+ * - **Concrete classes.** JSON has no classes, so an abstract Entity is written as the Entities a
+ *   document holds beneath it. A list row over one is a map, an object keyed by entityType holding
+ *   an array of each (`entityMap` for the root Entity, `<name>Map` for another); anything else naming
+ *   one is one of them (`rootEntity`, `root<Name>`). A row over named concrete classes is an array.
  *
  * @module model/serializations/json/openJson
  */
@@ -67,16 +71,25 @@ export function openJson(model) {
         const group = groupOf(classId);
         return `#/$defs/${model.isEntity(classId) ? 'entities' : 'propertyClasses'}/properties/${group ? `${group}/properties/` : ''}${className(classId)}`;
     });
-    /** Whether a property's rows are written as an entity map, an object keyed by entityType, rather than an array of references. */
-    const isEntityMap = ((propertyId) => propertyBlock(propertyId).entityMap === true);
+    /**
+     * Whether JSON writes a class as its concrete classes: an abstract Entity no Type field holds, so
+     * no definition of its own is written.
+     */
+    const isExpanded = ((classId) => model.isEntity(classId) && Boolean(model.cls(classId)?.abstract) && !typeRoot(classId));
+    /** Whether a row is written as a map of concrete classes: a list whose range names a class JSON expands. */
+    const isMapRow = ((row) => Boolean(row.cardinality) && model.classTypes(row).some(isExpanded));
     /**
      * Whether some row naming a property holds an Entity, so its key is written as a relationship's.
-     * An entity map's key is not: its value is an object, not references.
+     * Not where some row of it is a map: a map's value is an object, not references.
      */
     let relationships;
     const isRelationship = ((propertyId) => {
-        relationships ??= new Set(model.everyRow().filter(model.isIntrinsic).map((row) => row.property));
-        return relationships.has(propertyId) && !isEntityMap(propertyId);
+        relationships ??= (() => {
+            const rows = model.everyRow().filter(model.isIntrinsic);
+            const mapped = new Set(rows.filter(isMapRow).map((row) => row.property));
+            return new Set(rows.map((row) => row.property).filter((id) => !mapped.has(id)));
+        })();
+        return relationships.has(propertyId);
     });
     /** The key a property's key override replaces. */
     const derivedKey = ((propertyId) => (isRelationship(propertyId) ? pascal : camel)(model.label(propertyId)));
@@ -181,22 +194,29 @@ export function openJson(model) {
         });
     });
 
-    /** The Entities a document holds that an entity map row has a key for: each its classes reach, in `jsonEntities` order. */
-    const entityMapEntities = ((row) => {
-        const reached = new Set(model.withSubclasses(model.classTypes(row).filter(model.isEntity)).map(jsonEntityOf));
+    /** The concrete classes of some Entities: each Entity a document holds at or beneath them, in `jsonEntities` order. */
+    const concreteClasses = ((classIds) => {
+        const reached = new Set(model.withSubclasses(classIds.filter(model.isEntity)).map(jsonEntityOf));
         return jsonEntities().filter((id) => reached.has(id));
     });
+    const isRootEntity = ((classId) => classId === raw.version.entity);
+    /** The definition a map of a class's concrete classes is written as: `entityMap` for the root Entity, else `<name>Map`. */
+    const mapName = ((classId) => (isRootEntity(classId) ? 'entityMap' : `${camel(model.label(classId))}Map`));
+    /** The definition "one of a class's concrete classes" is written as: `rootEntity` for the root Entity, else `root<Name>`. */
+    const oneOfName = ((classId) => (isRootEntity(classId) ? 'rootEntity' : `root${pascal(model.label(classId))}`));
 
+    /** Whether a path from a class ends on a row written as a map of concrete classes. */
+    const endsOnMap = ((from, path) => model.lastRows(from, path).some(isMapRow));
     /**
-     * The JSON keys a document stores one target of a path at: `keysAlong`, then, where the last
-     * property is an entity map, the key of the entityType the target is written as.
+     * The JSON keys a document stores one target of a path at: `keysAlong`, then, where the path ends
+     * on a map row, the key of the entityType the target is written as.
      *
      * @param {string} from - Class id
      * @param {string[]} path - Property ids
      * @param {string} entityType - The target's entityType, as `className` names it
      * @returns {string[]}
      */
-    const storedKeys = ((from, path, entityType) => [...keysAlong(from, path), ...(isEntityMap(path[path.length - 1]) ? [entityType] : [])]);
+    const storedKeys = ((from, path, entityType) => [...keysAlong(from, path), ...(endsOnMap(from, path) ? [entityType] : [])]);
 
     /**
      * The subclass table as JSON reads it: for each class a Type chooses, the value choosing it and
@@ -213,8 +233,8 @@ export function openJson(model) {
             keys: model.allRows(id).map((row) => ({
                 key: jsonKey(row.property),
                 required: row.required,
-                // An entity map is one object, whatever the row's cardinality.
-                cardinality: isEntityMap(row.property) ? null : row.cardinality ?? null,
+                // A map is one object, whatever the row's cardinality.
+                cardinality: isMapRow(row) ? null : row.cardinality ?? null,
                 inherited: row.inherited,
                 inPropertiesObject: isBagged(rootId, row.property) || !model.allRows(rootId).some((one) => one.property === row.property),
             })),
@@ -224,6 +244,6 @@ export function openJson(model) {
     return {
         typeRoot, isTyped, className, derivedClassName, groupOf, definitionPath, jsonKey, derivedKey, verbKey, derivedVerbKey, typeValue, typeKey, bagKey, typeValues, typeRoots, valueName,
         isBagged, topRows, bagRows, jsonEntities, jsonPropertyClasses, jsonEntityOf, resolvePath, keysAlong, subclassTable,
-        isEntityMap, entityMapEntities, storedKeys,
+        isExpanded, isMapRow, concreteClasses, mapName, oneOfName, endsOnMap, storedKeys,
     };
 }

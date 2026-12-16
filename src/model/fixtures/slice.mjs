@@ -69,8 +69,9 @@ export const COLLECTION = 'local:collection';
 const KIT = 'local:kit';
 
 /**
- * The slice with two Entities holding Includes, a property JSON writes as an entity map: a Collection
- * holding every Entity (the root Entity), and a Kit holding Assets alone; each row recorded by an edge.
+ * The slice with two Entities holding Includes: a Collection holding every Entity (the root Entity,
+ * so JSON writes it as the entity map), and a Kit holding Assets alone (an array); each row recorded
+ * by an edge.
  */
 export const collecting = (() => changed((m) => {
     const ROOT = m.version.entity;
@@ -82,12 +83,50 @@ export const collecting = (() => changed((m) => {
     }));
     m.classes[COLLECTION] = { abstract: false, is_a: ROOT, properties: [includes(ROOT)] };
     m.classes[KIT] = { abstract: false, is_a: ROOT, properties: [includes('mlv:c-000034')] };
-    m.properties['local:includes'] = { json: { entityMap: true } };
     m.edges.push(
         { id: 'local:e1', domain: COLLECTION, range: ROOT, forward: { path: ['local:includes'] }, reverse: null },
         { id: 'local:e2', domain: KIT, range: 'mlv:c-000034', forward: { path: ['local:includes'] }, reverse: null },
     );
 }));
+
+/** The class ids `narrating` adds. */
+const NARRATIVE = 'local:narrative';
+export const SCENE = 'local:scene';
+
+/**
+ * `collecting`, with a second abstract Entity, Narrative, above two concrete ones, Scene and Prop.
+ * Asset and Kit each list Narratives (About), a Scene has one Lead Narrative, and Narrative's own row is on every Scene and Prop. Two edges run
+ * from any Entity to any Entity, one each way.
+ */
+export const narrating = (() => {
+    const m = collecting();
+    const ROOT = m.version.entity;
+    const list = { minItems: 0, maxItems: null };
+    m.terms[NARRATIVE] = { label: 'Narrative', definition: 'Something in the story.' };
+    m.terms[SCENE] = { label: 'Scene', definition: 'A unit of story.' };
+    m.terms['local:prop'] = { label: 'Prop', definition: 'An object in the story.' };
+    m.terms['local:about'] = { label: 'About', definition: 'What it is about.' };
+    m.terms['local:lead'] = { label: 'Lead', definition: 'The one it follows.' };
+    m.terms['local:source'] = { label: 'Source', definition: 'Where it comes from.' };
+    m.terms['local:informs'] = { label: 'informs', definition: '' };
+    m.terms['local:informedBy'] = { label: 'informedBy', definition: '' };
+    m.classes[NARRATIVE] = { abstract: true, is_a: ROOT, properties: [{ property: 'local:source', types: ['class:mlv:c-000034'], required: false }] };
+    m.classes[SCENE] = { abstract: false, is_a: NARRATIVE, properties: [{ property: 'local:lead', types: [`class:${NARRATIVE}`], required: false }] };
+    m.classes['local:prop'] = { abstract: false, is_a: NARRATIVE, properties: [] };
+    m.classes['mlv:c-000034'].properties.push({
+        property: 'local:about', types: [`class:${NARRATIVE}`], required: false, cardinality: list,
+    });
+    m.classes['local:kit'].properties.push({
+        property: 'local:about', types: [`class:${NARRATIVE}`], required: false, cardinality: list,
+    });
+    m.verbs['local:informs'] = { pair: 'local:informedBy' };
+    m.verbs['local:informedBy'] = { pair: 'local:informs' };
+    m.edges.push(
+        { id: 'local:e3', domain: NARRATIVE, range: 'mlv:c-000034', forward: { path: ['local:source'] }, reverse: null },
+        { id: 'local:e4', domain: ROOT, range: ROOT, forward: { verb: 'local:informs' }, reverse: { verb: 'local:informedBy' } },
+    );
+    return m;
+});
 
 export const MATERIAL_SET = 'local:materialSet';
 

@@ -34,8 +34,38 @@ export function jsonNames(model) {
             Object.fromEntries(model.listedValues(id).map((value) => [value.term, json.valueName(id, value)]))])),
         // A direction is its verb's key under `edges`, or the keys leading to its property.
         ...edgeNames(model, ((one) => (one.end.verb ? json.verbKey(one.end.verb) : json.keysAlong(one.holder, one.end.path).join('.'))), json.verbKey),
+        notes: concreteClassNotes(model, json),
     };
 }
+
+/**
+ * What JSON writes in place of each abstract Entity, in words: on the class, and on each row naming
+ * one, by `<class>|<property>` of the class the row is written on.
+ *
+ * @param {object} model - From `openModel`
+ * @param {object} json - From `openJson`
+ * @returns {{classes: Object<string, string>, rows: Object<string, string>}}
+ */
+const concreteClassNotes = ((model, json) => {
+    const count = ((id) => {
+        const n = json.concreteClasses([id]).length;
+        return `${n} concrete class${n === 1 ? '' : 'es'}`;
+    });
+    const expanded = Object.keys(model.raw.classes).filter(json.isExpanded);
+    const rows = {};
+    Object.keys(model.raw.classes).forEach((classId) => model.ownRows(classId).forEach((row) => {
+        const named = model.classTypes(row).filter(json.isExpanded);
+        if (!named.length) return;
+        rows[`${classId}|${row.property}`] = json.isMapRow(row) && (row.types.length === 1)
+            ? `JSON writes it as ${json.mapName(named[0])}: an object keyed by each of the ${count(named[0])} of ${model.label(named[0])}.`
+            : `JSON writes ${named.map(model.label).join(', ')} as ${json.isMapRow(row) ? 'an object keyed by each of its concrete classes' : `one of its concrete classes (${named.map(json.oneOfName).join(', ')})`}.`;
+    }));
+    return {
+        classes: Object.fromEntries(expanded.map((id) => [id,
+            `JSON has no abstract classes, so it writes ${model.label(id)} as its ${count(id)}: a list as ${json.mapName(id)}, a single one as ${json.oneOfName(id)}.`])),
+        rows,
+    };
+});
 
 /**
  * @param {object} model - From `openModel`

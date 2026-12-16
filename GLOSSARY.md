@@ -133,6 +133,12 @@ A class that is only inherited from, never instantiated.
 _LinkML_: `abstract`
 _Avoid_: RDF-Abstract
 
+**Concrete classes**:
+The classes at or beneath a class that a document can hold. JSON has no classes, so it writes an
+abstract Entity as its concrete classes: a list as a map keyed by each (`entityMap` for Entity), a
+single one as one of them (`rootEntity`). Edges expand their ends the same way.
+_Avoid_: spread (the edge table's compact form of an every-pair edge), expanded classes
+
 **Subclass**:
 A narrower kind of another class, inheriting its rows.
 _LinkML_: `is_a`

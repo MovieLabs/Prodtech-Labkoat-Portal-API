@@ -141,6 +141,13 @@ const ENTITY_MAP_ROWS = [
 ];
 for (const [name, got, wanted] of ENTITY_MAP_ROWS) test(name, () => assert.deepStrictEqual(got(), wanted));
 
+test('the entity map setting goes from each property, and an empty json block with it', () => {
+    const marked = [...mapsDone.records, at('property', 'local:named', { json: { name: 'kept', entityMap: true } })];
+    const done = MIGRATIONS['drop-entity-map'].run(marked, { restamp: keep });
+    assert.deepStrictEqual([bodyOf(done, 'property', 'local:includes'), bodyOf(done, 'property', 'local:named'), done.changed.map((one) => one.key)],
+        [{}, { json: { name: 'kept' } }, ['local:includes', 'local:parts', 'local:named']]);
+});
+
 const LAID_OUT = [at('version', 'v', { json: { schemaVersion: 's', layout: { classes: { Asset: '#/$defs/Asset/properties/Asset' } } } })];
 
 test('the JSON layout goes from the Version, its other JSON settings kept', () => {

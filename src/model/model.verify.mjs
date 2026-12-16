@@ -185,7 +185,7 @@ test('a Property class no property holds is warned of, and one held through a cl
 
 test('one term used by two classes holding different things passes the check', () => assert.deepStrictEqual(said(sharedTerm(), 'error'), []));
 
-test('entity map rows over Entities, and Specializations of an inherited row, pass the check', () => assert.deepStrictEqual(said(specializing(), 'error'), []));
+test('rows over abstract and concrete Entities, and Specializations of an inherited row, pass the check', () => assert.deepStrictEqual(said(specializing(), 'error'), []));
 
 /** [what a Specialization does wrong, it, the finding's severity, what the finding says] */
 const SPECIALIZED_WRONG = [

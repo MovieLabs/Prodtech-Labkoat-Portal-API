@@ -21,6 +21,8 @@
  *   along the map.
  * - `drop-layout` takes `json.layout` off the Version: where the JSON Schema writes each definition
  *   follows from the model.
+ * - `drop-entity-map` takes `json.entityMap` off every property: a row is written as a map when its
+ *   range names an abstract Entity.
  *
  * `snapshot` rewrites the folder's files. `db` reads the Version from `model_records`, says what it
  * would change, and checks what it would load as a write does; only with `--write` does it write the
