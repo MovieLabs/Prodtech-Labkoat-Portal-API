@@ -197,6 +197,25 @@ const ENTITY_MAP_CHECKS = [
 ];
 for (const [name, got, wanted] of ENTITY_MAP_CHECKS) test(name, () => assert.deepStrictEqual(got(), wanted));
 
+test('a row holding a class a Type chooses holds its root\'s definition, with its Type or a Subclass\'s', () => {
+    const m = openModel(changed((copy) => {
+        copy.terms['local:held'] = { label: 'Held', definition: '' };
+        copy.classes[ASSET].properties.push({ property: 'local:held', types: ['class:mlv:c-000481'], required: false });
+    }));
+    const one = genJsonSchema(m);
+    const typeKey = openJson(m).typeKey(STRUCTURE);
+    const refs = [];
+    JSON.stringify(one, (key, value) => (key === '$ref' ? refs.push(value) && value : value));
+    assert.deepStrictEqual([
+        defIn(one, ASSET, m).properties.Held.items.anyOf.find((alternative) => alternative.allOf),
+        refs.filter((path) => pointerAt(one, path) === undefined),
+    ], [{
+        allOf: [{ $ref: openJson(m).definitionPath(STRUCTURE) }],
+        required: [typeKey],
+        properties: { [typeKey]: { enum: ['digital', 'digital.audio', 'digital.image', 'digital.geometry'] } },
+    }, []]);
+});
+
 // ---- the schema validates as the published one does ----
 
 const ajv = new Ajv2019({ allErrors: true, strict: true, allowUnionTypes: true });

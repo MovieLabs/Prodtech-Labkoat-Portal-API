@@ -98,7 +98,20 @@ const refsAgainst = ((id, schema) => {
  */
 export function genJsonSchema(model, { forClass = undefined } = {}) {
     const json = openJson(model);
-    const ref = ((classId) => ({ $ref: json.definitionPath(classId) }));
+    /**
+     * A class's definition. A class a Type chooses has none of its own: it is its Type root's, with the
+     * Type one of the values it or a class beneath it is written with.
+     */
+    const ref = ((classId) => {
+        if (!json.isTyped(classId)) return { $ref: json.definitionPath(classId) };
+        const rootId = json.typeRoot(classId);
+        const values = [classId, ...model.descendants(classId)].filter((id) => !model.cls(id).abstract).map(json.typeValue);
+        return {
+            allOf: [{ $ref: json.definitionPath(rootId) }],
+            required: [json.typeKey(rootId)],
+            properties: { [json.typeKey(rootId)]: values.length === 1 ? { const: values[0] } : { enum: values } },
+        };
+    });
     const REFERENCE = { $ref: FORMAT.reference };
 
     /** The schema for one value a row holds, before cardinality. */
