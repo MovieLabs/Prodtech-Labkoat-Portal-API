@@ -197,6 +197,16 @@ const ENTITY_MAP_CHECKS = [
 ];
 for (const [name, got, wanted] of ENTITY_MAP_CHECKS) test(name, () => assert.deepStrictEqual(got(), wanted));
 
+test('a row holding a Type-chosen class with no class to write holds its root\'s definition as it is', () => {
+    const leaf = openModel(slice()).descendants('mlv:c-000481').find((id) => !openModel(slice()).descendants(id).length);
+    const m = openModel(changed((copy) => {
+        copy.terms['local:held'] = { label: 'Held', definition: '' };
+        copy.classes[leaf].abstract = true;
+        copy.classes[ASSET].properties.push({ property: 'local:held', types: [`class:${leaf}`], required: false });
+    }));
+    assert.deepStrictEqual(defIn(genJsonSchema(m), ASSET, m).properties.Held.items.anyOf.at(-1), { $ref: openJson(m).definitionPath(STRUCTURE) });
+});
+
 test('a row holding a class a Type chooses holds its root\'s definition, with its Type or a Subclass\'s', () => {
     const m = openModel(changed((copy) => {
         copy.terms['local:held'] = { label: 'Held', definition: '' };

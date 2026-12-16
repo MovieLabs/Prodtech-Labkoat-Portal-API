@@ -175,7 +175,7 @@ _SKOS_: `skos:ConceptScheme`
 _Avoid_: ctrl-value, enum, value set
 
 **Local term**:
-A term a Version held that was not in the Vocabulary. None is made any more: a term the model needs
+A term a Version holds that is not in the Vocabulary. No term is made local: a term the model needs
 is made in the Vocabulary.
 _Avoid_: draft term, proposed term
 

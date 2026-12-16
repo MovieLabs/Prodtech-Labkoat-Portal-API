@@ -298,9 +298,9 @@ export function diffRecords(from, to) {
 }
 
 /**
- * Records with one term id replaced by another everywhere it appears, as a key or a value: for a
- * local term once the vocabulary holds it, or a term the Version makes its own local term. The
- * replaced term's own `term` record goes; a local term replacing it is held already.
+ * Records with one term id replaced by another everywhere it appears, as a key or a value: a
+ * vocabulary term in place of a term the Version names wrongly, or of a local term. The replaced
+ * term's own `term` record goes.
  *
  * @param {Array<object>} records - Every record of one Version
  * @param {string} from - e.g. `local:assetGroup`

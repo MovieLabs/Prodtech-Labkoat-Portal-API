@@ -2,7 +2,8 @@
  * `/api/model/v1` — the meta-model's Versions and their records.
  *
  * A record is addressed `/versions/:version/records/:kind/:key`, its kind one of `version`, `class`,
- * `property`, `vocabulary`, `datatype`, `edge` or `term` (a local term). A write names the modified time it
+ * `property`, `vocabulary`, `datatype`, `edge` or `term` (a frozen Version's copy of a vocabulary term, or
+ * a local term, read or deleted, never written). A write names the modified time it
  * read in `If-Match` (the record's `modified`); a stale one is answered 409 with the record as it stands, a
  * refused one 422 with every reason. A save answers with the model-check findings it introduced and
  * resolved. Readable with a machine token, as the vocabulary is; written only by a person.

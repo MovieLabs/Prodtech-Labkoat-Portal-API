@@ -100,12 +100,14 @@ export function genJsonSchema(model, { forClass = undefined } = {}) {
     const json = openJson(model);
     /**
      * A class's definition. A class a Type chooses has none of its own: it is its Type root's, with the
-     * Type one of the values it or a class beneath it is written with.
+     * Type one of the values it or a class beneath it is written with; with no such value (all of them
+     * abstract), the root's as it is.
      */
     const ref = ((classId) => {
         if (!json.isTyped(classId)) return { $ref: json.definitionPath(classId) };
         const rootId = json.typeRoot(classId);
         const values = [classId, ...model.descendants(classId)].filter((id) => !model.cls(id).abstract).map(json.typeValue);
+        if (!values.length) return { $ref: json.definitionPath(rootId) };
         return {
             allOf: [{ $ref: json.definitionPath(rootId) }],
             required: [json.typeKey(rootId)],
