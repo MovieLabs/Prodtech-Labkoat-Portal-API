@@ -63,13 +63,15 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 - **A record's only status is `deprecated`.** A term's status belongs to the vocabulary, and the
   release cut lists every vocabulary term that is not Published there (or Deprecated). A local
   term is the Version's own and is not listed.
-- **An entity map is JSON's way of writing a list of Entities**: an object keyed by entityType, an
-  array of references under each. The model holds an ordinary list row over Entities (Collection's
-  Includes holds the root Entity, so a new Entity is covered), recorded by one edge per class it
-  holds, and the property's `json.entityMap` says JSON writes it so. A row over every Entity a
-  document holds takes the schema's entity map (`$defs/entityMap`); a narrower one gets its own
-  object. The edge table writes each entityType as its own row (`includes.Asset`). Never hold an
-  entity map as a Property class: `entity-map-rows` makes one over.
+- **JSON writes an abstract Entity as its concrete classes**, decided by each row's range, with no
+  setting. A list row over one is a map: an object keyed by entityType, an array of references under
+  each, written once as a shared definition (`$defs/entityMap` for the root Entity, `<name>Map` for
+  another) and referred to. A single row over one is one of them (`rootEntity`, `root<Name>`). A row
+  over named concrete classes is an array, whatever the property's other rows are. A key follows
+  its row: Capitalised where the row holds references (omc-util reads a capital as a relationship),
+  not where it is a map. Collection's Includes holds the root Entity, so a new Entity is covered, and
+  is `includes`; Composition's names three classes and is the array `Includes`. The edge table writes each entityType of a map as its own row (`includes.Asset`). An
+  abstract Entity with no concrete class beneath it is a JSON check error.
 - **Where the JSON Schema writes a definition follows from the model**, never from a setting: a
   class at `$defs/<entities|propertyClasses>/properties/<group>/properties/<Name>`, its group its
   lowest-ranked subset or its nearest ancestor's (`openJson.groupOf`, which generalConfig's group

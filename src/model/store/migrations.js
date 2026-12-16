@@ -8,12 +8,10 @@
  * @module model/store/migrations
  */
 
-import { classType, openModel } from '../openModel.js';
 import { camel } from '../serializations/casing.js';
-import { openJson } from '../serializations/json/openJson.js';
 import { localId } from '../terms.js';
 
-import { canonical, fromRecords, record } from './records.js';
+import { canonical, record } from './records.js';
 
 /**
  * @typedef {object} Migrated
@@ -173,111 +171,6 @@ export function verbsCamelCase(records, restamp) {
 }
 
 /**
- * Make each entity map held as a Property class into a row over Entities, now JSON writes a row as
- * an entity map when its property's block says so. A map class is a Property class whose every row
- * holds one Entity, as a list. Each row holding one becomes a list over those Entities, or over the
- * root Entity where it has a row for every Entity a document holds, and its property is marked
- * `json.entityMap`. The map class goes, with its layout entry and the edges along it, and one edge
- * per Entity the row now holds records it. A local term nothing names any longer goes too. A map
- * class held other than as a row's only type is refused.
- *
- * @param {Array<object>} records
- * @param {function(object): object} restamp
- * @returns {Migrated}
- * @throws {Error} Naming each row that holds a map class beside another type
- */
-function entityMapRows(records, restamp) {
-    const version = records.find((one) => one.kind === 'version');
-    const model = openModel(fromRecords(records, new Map()).raw);
-    const { raw } = model;
-    const everyEntity = openJson(model).jsonEntities();
-    const isMap = ((id) => model.kindOf(id) === 'propertyClass' && raw.classes[id].properties?.length
-        && raw.classes[id].properties.every((row) => row.cardinality && model.classTypes(row).length === 1 && model.isEntity(model.classTypes(row)[0])));
-    const maps = new Set(Object.keys(raw.classes).filter((id) => isMap(id)
-        && model.everyRow().some((row) => model.classTypes(row).includes(id))));
-    if (!maps.size) return { records, changed: [] };
-    const mixed = Object.entries(raw.classes).flatMap(([id, c]) => (c.properties ?? [])
-        .filter((row) => model.classTypes(row).some((one) => maps.has(one)) && row.types.length > 1).map((row) => `${id}.${row.property}`));
-    if (mixed.length) throw new Error(`These rows hold an entity map beside another type: ${mixed.join(' ')}`);
-
-    /** What a row holding a map class holds now: the root Entity, or the map's Entities. */
-    const targetsOf = ((mapId) => {
-        const held = raw.classes[mapId].properties.map((row) => model.classTypes(row)[0]);
-        return everyEntity.every((id) => held.includes(id)) ? [raw.version.entity] : held;
-    });
-    const changed = [];
-    const mapped = [];
-    const classes = new Map();
-    Object.entries(raw.classes).filter(([id]) => !maps.has(id)).forEach(([id, c]) => {
-        let touched = false;
-        const properties = (c.properties ?? []).map((row) => {
-            const [mapId] = model.classTypes(row).filter((one) => maps.has(one));
-            if (!mapId) return row;
-            touched = true;
-            const targets = targetsOf(mapId);
-            mapped.push({ holder: id, property: row.property, mapId, targets });
-            return {
-                ...row, types: targets.map(classType), cardinality: row.cardinality ?? { minItems: row.required ? 1 : 0, maxItems: null },
-            };
-        });
-        if (touched) classes.set(id, { ...c, properties });
-    });
-
-    const along = ((edge) => mapped.some(({ holder, property }) => edge.domain === holder
-        && [edge.forward, edge.reverse].some((end) => end?.path?.[0] === property)));
-    let last = Math.max(0, ...records.filter((one) => one.kind === 'edge').map((one) => Number(/^local:e(\d+)$/.exec(one.key)?.[1] ?? 0)));
-    const madeEdges = mapped.flatMap(({ holder, property, targets }) => targets.map((range) => {
-        last += 1;
-        return record(version.key, 'edge', `local:e${last}`, { domain: holder, range, forward: { path: [property] }, reverse: null });
-    }));
-    const properties = new Map(records.filter((one) => one.kind === 'property').map((one) => [one.key, one]));
-
-    let after = records.flatMap((one) => {
-        if (one.kind === 'class' && maps.has(one.key)) {
-            changed.push({ kind: 'class', key: one.key, fields: ['dropped'] });
-            return [];
-        }
-        if (one.kind === 'class' && classes.has(one.key)) {
-            changed.push({ kind: 'class', key: one.key, fields: ['properties'] });
-            return [restamp({ ...one, body: classes.get(one.key) })];
-        }
-        if (one.kind === 'edge' && along(one.body)) {
-            changed.push({ kind: 'edge', key: one.key, fields: ['dropped'] });
-            return [];
-        }
-        return [one];
-    });
-    [...new Set(mapped.map(({ property }) => property))].forEach((key) => {
-        const held = properties.get(key);
-        const body = { ...(held?.body ?? {}), json: { ...(held?.body.json ?? {}), entityMap: true } };
-        changed.push({ kind: 'property', key, fields: held ? ['json'] : ['new'] });
-        const made = restamp(held ? { ...held, body } : record(version.key, 'property', key, body));
-        after = held ? after.map((one) => (one === held ? made : one)) : [...after, made];
-    });
-    madeEdges.forEach((one) => changed.push({ kind: 'edge', key: one.key, fields: ['new'] }));
-    after = [...after, ...madeEdges.map(restamp)];
-
-    // The class the layout kept at the entity map's pointer was the map; the schema now makes it there.
-    const layout = version.body.json?.layout;
-    const atMap = Object.entries(layout?.classes ?? {}).filter(([, pointer]) => pointer === layout.entityMap);
-    if (atMap.length) {
-        const classesLeft = Object.fromEntries(Object.entries(layout.classes).filter(([, pointer]) => pointer !== layout.entityMap));
-        const next = { ...layout, classes: classesLeft };
-        after = after.map((one) => (one.kind === 'version' ? restamp({ ...one, body: { ...one.body, json: { ...one.body.json, layout: next } } }) : one));
-        changed.push({ kind: 'version', key: version.key, fields: ['json.layout.classes'] });
-    }
-
-    // A map class's own local term goes once nothing else names it.
-    const named = JSON.stringify(after.filter((one) => one.kind !== 'term').map((one) => [one.key, one.body]));
-    after = after.filter((one) => {
-        if (one.kind !== 'term' || !maps.has(one.key) || named.includes(`"${one.key}"`) || named.includes(`:${one.key}"`)) return true;
-        changed.push({ kind: 'term', key: one.key, fields: ['dropped'] });
-        return false;
-    });
-    return { records: after, changed };
-}
-
-/**
  * Take the JSON layout off the Version: where the schema writes each definition follows from the model.
  *
  * @param {Array<object>} records
@@ -296,6 +189,26 @@ function dropLayout(records, restamp) {
 }
 
 /**
+ * Take `json.entityMap` off every property: JSON writes a row as a map when its range names an
+ * abstract Entity. A property left with an empty `json` block loses it.
+ *
+ * @param {Array<object>} records
+ * @param {function(object): object} restamp
+ * @returns {Migrated}
+ */
+function dropEntityMap(records, restamp) {
+    const changed = [];
+    const after = records.map((one) => {
+        if (one.kind !== 'property' || !one.body.json || !('entityMap' in one.body.json)) return one;
+        const { entityMap: _entityMap, ...json } = one.body.json;
+        const { json: _json, ...rest } = one.body;
+        changed.push({ kind: 'property', key: one.key, fields: ['json'] });
+        return restamp({ ...one, body: Object.keys(json).length ? { ...rest, json } : rest });
+    });
+    return { records: after, changed };
+}
+
+/**
  * Each migration, by name, and how it runs.
  *
  * @type {Object<string, {run: function(Array<object>, {restamp: function(object): object}): Migrated}>}
@@ -307,6 +220,6 @@ export const MIGRATIONS = {
     'drop-closed': { run: ((records, { restamp }) => dropClosed(records, restamp)) },
     'rows-hold-types': { run: ((records, { restamp }) => rowsHoldTypes(records, restamp)) },
     'type-always-required': { run: ((records, { restamp }) => typeAlwaysRequired(records, restamp)) },
-    'entity-map-rows': { run: ((records, { restamp }) => entityMapRows(records, restamp)) },
     'drop-layout': { run: ((records, { restamp }) => dropLayout(records, restamp)) },
+    'drop-entity-map': { run: ((records, { restamp }) => dropEntityMap(records, restamp)) },
 };

@@ -13,8 +13,9 @@
  * Depiction, written as a Realization; an Asset whose Asset Function is Script) it says so in
  * `narrowed`, which JSON Schema cannot check but a validator can.
  *
- * A direction from or to a class no document holds (the root Entity) reaches every entityType, and
- * is written as a spread group omc-util expands when its table is loaded, not as a row per pairing.
+ * A verb from or to a class no document holds (an abstract Entity) reaches each of its concrete
+ * classes, and is written as a spread group omc-util expands when its table is loaded, not as a row
+ * per pairing. A path is always written as rows.
  *
  * @module model/build/edgeRows
  */
@@ -59,13 +60,11 @@ export function genEdgeRows(model) {
      */
     const pathOf = ((one, classId, rangeType) => (one.end.verb
         ? `edges.${json.verbKey(one.end.verb)}.${rangeType}`
-        : json.storedKeys(json.jsonEntityOf(classId) ?? classId, one.end.path, rangeType).join('.')));
-    /** Whether a direction is a path ending in an entity map, so each entityType it reaches is a key of its own. */
-    const mapped = ((end) => Boolean(end.path) && json.isEntityMap(end.path[end.path.length - 1]));
-    /** A direction's predicate: the verb's key, the last property's, or the entityType an entity map keys it by. */
-    const predicateOf = ((end, rangeType) => {
+        : json.storedKeys(json.jsonEntityOf(classId) ?? classId, one.end.path, rangeType, classId).join('.')));
+    /** A direction's predicate: the verb's key, the last property's, or, where a class stores it in a map, the entityType the map keys it by. */
+    const predicateOf = ((end, rangeType, classId) => {
         if (end.verb) return json.verbKey(end.verb);
-        return mapped(end) ? rangeType : json.jsonKey(end.path[end.path.length - 1]);
+        return json.endsOnMap(classId, end.path) ? rangeType : json.keysAlong(classId, end.path).at(-1);
     });
     /** How many a direction may hold: a verb's own cardinality, or the last row's; absent, any number. */
     const maxItemsOf = ((end, classId) => {
@@ -89,12 +88,8 @@ export function genEdgeRows(model) {
         } = one;
         const other = ends.find((next) => next.edge === edge && next !== one) ?? null;
         const name = omc(rdf.endName(one));
-        // An entity map keys every entityType it reaches, so it is written as rows, never spread.
-        if (isSpread(edge, from) || (isSpread(edge, to) && !mapped(end))) {
-            if (!end.verb) {
-                problems.push(`${edge.id}: an intrinsic direction reaching every Entity cannot be stored`);
-                return;
-            }
+        // A path is written as rows, one for each entityType it starts from that has its property.
+        if (end.verb && (isSpread(edge, from) || isSpread(edge, to))) {
             const predicate = predicateOf(end);
             spread[predicate] ??= {
                 predicate, inverse: other?.end.verb ? predicateOf(other.end) : null, rdf: `const:${name}`, connects: [],
@@ -108,7 +103,12 @@ export function genEdgeRows(model) {
         entityTypesOf(edge, from).forEach((classIds, domainType) => {
             // The classes written as one entityType can store a direction at different paths.
             const byPath = new Map();
-            classIds.forEach((classId) => ranges.forEach((_, rangeType) => {
+            const holding = classIds.filter((classId) => {
+                if (end.verb || model.lastRows(classId, end.path).length) return true;
+                problems.push(`${edge.id}: ${model.label(classId)} is beneath ${model.label(edge[from])} but has no ${end.path.map(model.label).join(' › ')}, so cannot store it`);
+                return false;
+            });
+            holding.forEach((classId) => ranges.forEach((_, rangeType) => {
                 const path = pathOf(one, classId, rangeType);
                 const entry = byPath.get(path) ?? { ranges: [], classId };
                 entry.ranges = unique([...entry.ranges, rangeType]);
@@ -120,7 +120,7 @@ export function genEdgeRows(model) {
                     domain: domainType,
                     path,
                     bucket: end.verb ? 'edges' : 'intrinsic',
-                    predicate: predicateOf(end, allowed[0]),
+                    predicate: predicateOf(end, allowed[0], classId),
                     allowed: [],
                     maxItems: maxItemsOf(end, classId),
                     inverse: null,

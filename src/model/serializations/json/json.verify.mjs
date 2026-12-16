@@ -12,7 +12,7 @@ import Ajv2019 from 'ajv/dist/2019.js';
 import addFormats from 'ajv-formats';
 
 import {
-    ASSET_NAME_FULL, COLLECTION, changed, collecting, excepting, nested, presented, sharedTerm, slice,
+    ASSET_NAME_FULL, COLLECTION, SCENE, changed, collecting, excepting, narrating, nested, presented, sharedTerm, slice,
 } from '../../fixtures/slice.mjs';
 import { openModel } from '../../openModel.js';
 import { SERIALIZATIONS } from '../index.js';
@@ -164,18 +164,57 @@ for (const [name, got, wanted] of SCHEMA) test(name, () => assert.deepStrictEqua
 
 const collected = openModel(collecting());
 const collectedSchema = genJsonSchema(collected);
-const ENTITY_MAPS = [
-    ['an entity map row holding every Entity is the Version\'s entity map, under a key that is not a relationship\'s', () => defIn(collectedSchema, COLLECTION, collected).properties.includes.anyOf,
+const narrated = openModel(narrating());
+const narratedSchema = genJsonSchema(narrated);
+/** Every `$ref` inside a schema that leads nowhere in it. */
+const danglingRefs = ((one, node = one, found = []) => {
+    if (Array.isArray(node)) node.forEach((inner) => danglingRefs(one, inner, found));
+    else if (node && typeof node === 'object') {
+        if (typeof node.$ref === 'string' && !pointerAt(one, node.$ref)) found.push(node.$ref);
+        Object.values(node).forEach((inner) => danglingRefs(one, inner, found));
+    }
+    return found;
+});
+/** `narrating`, with Asset's About holding Kits as well as Narratives. */
+const mixed = (() => {
+    const m = narrating();
+    m.classes[ASSET].properties.at(-1).types.push('class:local:kit');
+    return openModel(m);
+})();
+const CONCRETE_CLASSES = [
+    ['a list over the root Entity is the Version\'s entity map, under a key that is not a relationship\'s', () => defIn(collectedSchema, COLLECTION, collected).properties.includes.anyOf,
         [{ $ref: '#/$defs/entityMap' }, { type: 'null' }]],
-    ['one holding fewer is its own object, keyed by the entityTypes it holds', () => {
-        const kit = defIn(collectedSchema, 'local:kit', collected).properties.includes;
-        return [kit.type, Object.keys(kit.properties), kit.properties.Asset.items.anyOf.length];
-    }, [['object', 'null'], ['Asset'], 2]],
+    ['a list over a named concrete class is an array under a relationship\'s key, where another row of its property is a map', () => {
+        const { properties } = defIn(collectedSchema, 'local:kit', collected);
+        return [Object.keys(properties).filter((key) => /includes/i.test(key)), properties.Includes.type, properties.Includes.items.anyOf.length];
+    }, [['Includes'], ['array', 'null'], 2]],
+    ['the property\'s keys are each its rows are written under', () => openJson(collected).keysOf('local:includes'), ['includes', 'Includes']],
+    ['the names give each row its own key', () => {
+        const { rows } = SERIALIZATIONS.find((one) => one.name === 'json').names(collected);
+        return [rows[`${COLLECTION}|local:includes`], rows['local:kit|local:includes']];
+    }, ['includes', 'Includes']],
     ['the Version\'s entity map has a key for every Entity a document holds', () => Object.keys(collectedSchema.$defs.entityMap.properties).sort(),
         ['Asset', 'AssetStructure', 'Collection', 'Kit']],
-    ['a target of an entity map is stored under its entityType\'s key', () => openJson(collected).storedKeys(COLLECTION, ['local:includes'], 'Asset'), ['includes', 'Asset']],
+    ['a target of a map is stored under its entityType\'s key, and of an array under the property', () => [
+        openJson(collected).storedKeys(COLLECTION, ['local:includes'], 'Asset'), openJson(collected).storedKeys('local:kit', ['local:includes'], 'Asset')],
+    [['includes', 'Asset'], ['Includes']]],
+    ['a list over another abstract Entity refers to its own map, written once with a key for each class beneath it', () => [
+        defIn(narratedSchema, ASSET, narrated).properties.about.anyOf[0], defIn(narratedSchema, 'local:kit', narrated).properties.about.anyOf[0],
+        Object.keys(narratedSchema.$defs.narrativeMap.properties).sort()],
+    [{ $ref: '#/$defs/narrativeMap' }, { $ref: '#/$defs/narrativeMap' }, ['Prop', 'Scene']]],
+    ['a single one is one of the classes beneath it', () => [
+        defIn(narratedSchema, SCENE, narrated).properties.Lead.items.anyOf[1], narratedSchema.$defs.rootNarrative.oneOf.length],
+    [{ $ref: '#/$defs/rootNarrative' }, 2]],
+    ['the abstract Entity\'s own rows are on each class beneath it', () => ['local:prop', SCENE].map((id) => 'Source' in defIn(narratedSchema, id, narrated).properties), [true, true]],
+    ['a list over an abstract and a concrete class is its own map, over the concrete classes of both', () => Object.keys(defIn(genJsonSchema(mixed), ASSET, mixed).properties.about.properties).sort(),
+        ['Kit', 'Prop', 'Scene']],
+    ['the names say what JSON writes for each abstract Entity, and for each row naming one', () => {
+        const { notes } = SERIALIZATIONS.find((one) => one.name === 'json').names(narrated);
+        return [Object.keys(notes.classes).sort(), Object.keys(notes.rows).sort(), /narrativeMap/.test(notes.rows[`${ASSET}|local:about`]), /rootNarrative/.test(notes.rows[`${SCENE}|local:lead`])];
+    }, [['local:narrative', 'mlv:c-000552'], ['local:collection|local:includes', 'local:kit|local:about', 'local:scene|local:lead', `${ASSET}|local:about`], true, true]],
+    ['every $ref in the schema leads somewhere', () => [danglingRefs(collectedSchema), danglingRefs(narratedSchema), danglingRefs(genJsonSchema(mixed))], [[], [], []]],
 ];
-for (const [name, got, wanted] of ENTITY_MAPS) test(name, () => assert.deepStrictEqual(got(), wanted));
+for (const [name, got, wanted] of CONCRETE_CLASSES) test(name, () => assert.deepStrictEqual(got(), wanted));
 
 /** The JSON check's errors on `collecting` changed by `change`. */
 const collectingErrors = ((change) => {
@@ -183,19 +222,31 @@ const collectingErrors = ((change) => {
     change(m);
     return checkJson(openModel(m)).filter((one) => one.severity === 'error').map((one) => one.message);
 });
-const KIT_ROW = ((m) => m.classes['local:kit'].properties[0]);
-const ENTITY_MAP_CHECKS = [
-    ['entity maps that hold Entities as unbounded lists pass', () => collectingErrors(() => {}), []],
-    ['an entity map row holding something not an Entity is an error', () => collectingErrors((m) => { KIT_ROW(m).types.push('string'); }),
-        ['Includes is written as an entity map, so its row must hold Entities and nothing else']],
-    ['an entity map row with an upper bound is an error', () => collectingErrors((m) => { KIT_ROW(m).cardinality = { minItems: 0, maxItems: 1 }; }),
-        ['Includes is written as an entity map, so its row must be a list with no upper bound']],
+const COLLECTING_CHECKS = [
+    ['rows and edges over abstract Entities with classes beneath them pass', () => collectingErrors(() => {}), []],
+    ['an abstract Entity with no concrete class beneath it is an error where a row or an edge names it', () => collectingErrors((m) => {
+        m.terms['local:empty'] = { label: 'Empty', definition: '' };
+        m.classes['local:empty'] = { abstract: true, is_a: m.version.entity, properties: [] };
+        m.classes['local:kit'].properties[0].types = ['class:local:empty'];
+        m.edges.find((edge) => edge.id === 'local:e2').range = 'local:empty';
+    }), ['Includes holds Empty, which has no concrete class beneath it for JSON to write', 'its range Empty has no concrete class beneath it for JSON to write']],
+    ['a list over an abstract Entity with an upper bound is an error: a map cannot hold one', () => collectingErrors((m) => {
+        m.classes[COLLECTION].properties[0].cardinality = { minItems: 0, maxItems: 3 };
+    }), ['Includes is a list over an abstract Entity, which JSON writes as a map: it can have no upper bound']],
+    ['classes under one Type that write a property under different keys are an error', () => collectingErrors((m) => {
+        const list = { minItems: 0, maxItems: null };
+        m.classes['mlv:c-000481'].properties.push({ property: 'local:includes', types: [`class:${m.version.entity}`], required: false, cardinality: list });
+        m.classes['mlv:c-00045a'].properties.push({ property: 'local:includes', types: ['class:local:kit'], required: false, cardinality: list });
+    }).filter((one) => /under/.test(one)), ['Includes is written Includes and includes by classes under Asset Structure\'s Type: give them all a map, or all an array']],
+    ['a key override joining a map row and an array of references is an error', () => collectingErrors((m) => {
+        m.properties['local:includes'] = { json: { name: 'includes' } };
+    }), ['name override includes puts a map row and an array of references under one key, where they are includes and Includes']],
     ['a class in no subset named as a subset of its kind is an error', () => collectingErrors((m) => {
         m.version.subsets = { ...m.version.subsets, Kit: {} };
         m.classes[ASSET].inSubset = ['Kit'];
     }).filter((one) => /subset/.test(one)), ['JSON name Kit is also a subset its kind is filed under: put the class in a subset, or rename one']],
 ];
-for (const [name, got, wanted] of ENTITY_MAP_CHECKS) test(name, () => assert.deepStrictEqual(got(), wanted));
+for (const [name, got, wanted] of COLLECTING_CHECKS) test(name, () => assert.deepStrictEqual(got(), wanted));
 
 test('a row holding a Type-chosen class with no class to write holds its root\'s definition as it is', () => {
     const leaf = openModel(slice()).descendants('mlv:c-000481').find((id) => !openModel(slice()).descendants(id).length);

@@ -1,8 +1,8 @@
 /**
  * The JSON check: what the model must give for OMC-JSON to write it. Its names must not collide
  * where JSON uses them, every class with Subclasses must have a Type to say which, the Version must
- * say what a reference holds, an Entity's merge key must reach values through its rows, and each
- * override is listed.
+ * say what a reference holds, an Entity's merge key must reach values through its rows, an abstract
+ * Entity a row or edge names must have a concrete class beneath it, and each override is listed.
  *
  * @module model/serializations/json/check
  */
@@ -23,6 +23,8 @@ export function checkJson(model) {
     const json = openJson(model);
     const { raw } = model;
     const { findings, add, clash } = findingsList();
+    /** An abstract Entity JSON writes as its concrete classes, with none beneath it. */
+    const empty = ((classId) => json.isExpanded(classId) && !json.concreteClasses([classId]).length);
 
     // A reference to an Entity is written {key: value}, holding a property every Entity JSON writes has.
     const { referenceProperty } = raw.version.json;
@@ -54,24 +56,33 @@ export function checkJson(model) {
         // Rows written in the properties object are the Type root's own (the shape holds it to having a Type field).
         (c.json?.inPropertiesObject ?? []).filter((propertyId) => !c.properties.some((row) => row.property === propertyId))
             .forEach((propertyId) => add('error', on('class', id), `${model.label(propertyId)} is in the properties object but is not one of its own rows`));
-        const keys = json.topRows(id).map((row) => [json.jsonKey(row.property), named('property', row.property)]);
+        const keys = json.topRows(id).map((row) => [json.rowKey(row), named('property', row.property)]);
         if (json.typeRoot(id) === id) {
             keys.push([json.typeKey(id), { said: `the Type field of ${id}` }], [json.bagKey(id), { said: `the properties object of ${id}` }]);
             clash(json.bagRows(id)
-                .map((row) => [json.jsonKey(row.property), named('property', row.property)]), on('class', id, `JSON keys of ${json.bagKey(id)} on ${id}`));
+                .map((row) => [json.rowKey(row), named('property', row.property)]), on('class', id, `JSON keys of ${json.bagKey(id)} on ${id}`));
             clash([id, ...model.descendants(id)].filter((one) => !model.cls(one).abstract)
                 .map((one) => [json.typeValue(one), named('class', one)]), on('class', id, `Type values of ${id}`));
+            // The properties object holds one key for each property, so every class it holds must write it alike.
+            const keysBelow = new Map();
+            [id, ...model.descendants(id)].flatMap(model.ownRows).forEach((row) => keysBelow.set(row.property, new Set([...(keysBelow.get(row.property) ?? []), json.rowKey(row)])));
+            keysBelow.forEach((written, propertyId) => {
+                if (written.size > 1) add('error', on('class', id), `${model.label(propertyId)} is written ${[...written].join(' and ')} by classes under ${model.label(id)}'s Type: give them all a map, or all an array`);
+            });
         }
         clash(keys, on('class', id, `JSON keys of ${id}`));
-        // An entity map is an object of arrays, one per entityType its row reaches.
-        c.properties.filter((row) => json.isEntityMap(row.property)).forEach((row) => {
-            const classes = model.classTypes(row);
-            if (!classes.length || classes.length !== (row.types ?? []).length || !classes.every(model.isEntity)) {
-                add('error', on('class', id), `${model.label(row.property)} is written as an entity map, so its row must hold Entities and nothing else`);
-            }
-            if (row.cardinality?.maxItems !== null) add('error', on('class', id), `${model.label(row.property)} is written as an entity map, so its row must be a list with no upper bound`);
+        // A map holds an array for each entityType, so no bound on the whole list can be written.
+        c.properties.filter((row) => json.isMapRow(row) && row.cardinality.maxItems !== null).forEach((row) => {
+            add('error', on('class', id), `${model.label(row.property)} is a list over an abstract Entity, which JSON writes as a map: it can have no upper bound`);
         });
+        // JSON writes an abstract Entity as its concrete classes, so a row naming one with none has nothing to hold.
+        c.properties.forEach((row) => model.classTypes(row).filter(empty).forEach((held) => {
+            add('error', on('class', id), `${model.label(row.property)} holds ${model.label(held)}, which has no concrete class beneath it for JSON to write`);
+        }));
     });
+    raw.edges.forEach((edge) => ['domain', 'range'].filter((at) => empty(edge[at])).forEach((at) => {
+        add('error', on('edge', edge.id, `edge ${edge.id}`), `its ${at} ${model.label(edge[at])} has no concrete class beneath it for JSON to write`);
+    }));
 
     // A class in no subset is filed beside its kind's groups, so it may not share a name with one.
     [json.jsonEntities(), json.jsonPropertyClasses()].forEach((ids) => {
@@ -83,6 +94,9 @@ export function checkJson(model) {
     model.propertyIds().forEach((id) => {
         const name = model.prop(id)?.json?.name;
         if (name) add('warning', on('property', id), `name override: JSON key ${name}`);
+        if (name && json.derivedKeysOf(id).length > 1) {
+            add('error', on('property', id), `name override ${name} puts a map row and an array of references under one key, where they are ${json.derivedKeysOf(id).join(' and ')}`);
+        }
         if (!KEY.test(json.jsonKey(id))) add('error', on('property', id), `JSON key ${json.jsonKey(id)} is not letters and digits starting with a letter`);
     });
 

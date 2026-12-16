@@ -2,8 +2,10 @@
  * How OMC-JSON writes a model: its names, and the structures JSON alone has. Every JSON name is
  * derived here from a model name, unless the record's `json` block overrides it.
  *
- * - **Keys.** A property's key is its model name in camelCase, Capitalised when its value is an
- *   Entity (an intrinsic edge): `Asset Name` → `assetName`, `Asset Structure` → `AssetStructure`.
+ * - **Keys.** A row's key is its property's model name in camelCase, Capitalised when it holds
+ *   references to Entities (an intrinsic edge): `Asset Name` → `assetName`, `Asset Structure` →
+ *   `AssetStructure`. A map's key is not Capitalised: its value is an object. So one property can
+ *   take two keys, `includes` where a row is a map and `Includes` where it is an array.
  * - **Definitions.** A class is named in PascalCase: `Asset Structure` → `AssetStructure`. An Entity's
  *   `entityType` is that name.
  * - **Type fields.** A class whose block sets `typeField` chooses among itself and its Subclasses
@@ -18,6 +20,10 @@
  * - **Values.** A value is written as its model name in camelCase, or as written where the name is a
  *   single code rather than words (`ADR`, `he/him`). A Version writing dotted values joins it to its
  *   broader values with dots: `organic.hair`. Only the values its vocabulary lists are written.
+ * - **Concrete classes.** JSON has no classes, so an abstract Entity is written as the Entities a
+ *   document holds beneath it. A list row over one is a map, an object keyed by entityType holding
+ *   an array of each (`entityMap` for the root Entity, `<name>Map` for another); anything else naming
+ *   one is one of them (`rootEntity`, `root<Name>`). A row over named concrete classes is an array.
  *
  * @module model/serializations/json/openJson
  */
@@ -67,20 +73,38 @@ export function openJson(model) {
         const group = groupOf(classId);
         return `#/$defs/${model.isEntity(classId) ? 'entities' : 'propertyClasses'}/properties/${group ? `${group}/properties/` : ''}${className(classId)}`;
     });
-    /** Whether a property's rows are written as an entity map, an object keyed by entityType, rather than an array of references. */
-    const isEntityMap = ((propertyId) => propertyBlock(propertyId).entityMap === true);
     /**
-     * Whether some row naming a property holds an Entity, so its key is written as a relationship's.
-     * An entity map's key is not: its value is an object, not references.
+     * Whether JSON writes a class as its concrete classes: an abstract Entity no Type field holds, so
+     * no definition of its own is written.
+     */
+    const isExpanded = ((classId) => model.isEntity(classId) && Boolean(model.cls(classId)?.abstract) && !typeRoot(classId));
+    /** Whether a row is written as a map of concrete classes: a list whose range names a class JSON expands. */
+    const isMapRow = ((row) => Boolean(row.cardinality) && model.classTypes(row).some(isExpanded));
+    /**
+     * Whether a property's own key, the one the editor names it by, is written as a relationship's:
+     * some row of it holds Entities and none is a map. Each row's key is `rowKey`.
      */
     let relationships;
     const isRelationship = ((propertyId) => {
-        relationships ??= new Set(model.everyRow().filter(model.isIntrinsic).map((row) => row.property));
-        return relationships.has(propertyId) && !isEntityMap(propertyId);
+        relationships ??= (() => {
+            const rows = model.everyRow().filter(model.isIntrinsic);
+            const mapped = new Set(rows.filter(isMapRow).map((row) => row.property));
+            return new Set(rows.map((row) => row.property).filter((id) => !mapped.has(id)));
+        })();
+        return relationships.has(propertyId);
     });
     /** The key a property's key override replaces. */
     const derivedKey = ((propertyId) => (isRelationship(propertyId) ? pascal : camel)(model.label(propertyId)));
     const jsonKey = ((propertyId) => propertyBlock(propertyId).name ?? derivedKey(propertyId));
+    /** The key an override on a row's property replaces: Capitalised where the row holds references to Entities. */
+    const derivedRowKey = ((row) => ((model.isIntrinsic(row) && !isMapRow(row)) ? pascal : camel)(model.label(row.property)));
+    /** The key a row is written under: its property's override, else `derivedRowKey`. */
+    const rowKey = ((row) => propertyBlock(row.property).name ?? derivedRowKey(row));
+    const rowsOf = ((propertyId) => model.everyRow().filter((row) => row.property === propertyId));
+    /** Every key a property's rows are written under, in the order first met. */
+    const keysOf = ((propertyId) => [...new Set(rowsOf(propertyId).map(rowKey))]);
+    /** Every key a property's rows would be written under without its override. */
+    const derivedKeysOf = ((propertyId) => [...new Set(rowsOf(propertyId).map(derivedRowKey))]);
     /** A verb's key in an `edges` object: its name in camelCase, `featuresIn`. */
     const derivedVerbKey = ((verbId) => camel(model.label(verbId)));
     const verbKey = ((verbId) => model.verb(verbId)?.json?.name ?? derivedVerbKey(verbId));
@@ -154,7 +178,7 @@ export function openJson(model) {
                 at = model.descendants(bag);
             } else {
                 const row = model.withSubclasses(at).flatMap(model.allRows)
-                    .find((one) => jsonKey(one.property) === key && !at.some((id) => typeRoot(id) === id && isBagged(id, one.property)));
+                    .find((one) => rowKey(one) === key && !at.some((id) => typeRoot(id) === id && isBagged(id, one.property)));
                 if (!row) return null;
                 ids.push(row.property);
                 at = model.heldAt(at, row.property);
@@ -169,34 +193,47 @@ export function openJson(model) {
      *
      * @param {string} from - Class id
      * @param {string[]} path - Property ids
+     * @param {string} [writing] - The class a document writes, where `from` is the Type root it is
+     *   written in: its row gives the first key
      * @returns {string[]}
      */
-    const keysAlong = ((from, path) => {
+    const keysAlong = ((from, path, writing = from) => {
         let at = [from];
-        return path.flatMap((propertyId) => {
+        return path.flatMap((propertyId, step) => {
             const direct = at.flatMap(topRows).some((row) => row.property === propertyId);
             const root = at.find((id) => typeRoot(id) === id);
+            const own = step === 0 ? model.allRows(writing) : at.flatMap(model.allRows);
+            const key = rowKey(own.find((row) => row.property === propertyId) ?? model.rowsAt(at, propertyId)[0]);
             at = model.heldAt(at, propertyId);
-            return !direct && root ? [bagKey(root), jsonKey(propertyId)] : [jsonKey(propertyId)];
+            return !direct && root ? [bagKey(root), key] : [key];
         });
     });
 
-    /** The Entities a document holds that an entity map row has a key for: each its classes reach, in `jsonEntities` order. */
-    const entityMapEntities = ((row) => {
-        const reached = new Set(model.withSubclasses(model.classTypes(row).filter(model.isEntity)).map(jsonEntityOf));
+    /** The concrete classes of some Entities: each Entity a document holds at or beneath them, in `jsonEntities` order. */
+    const concreteClasses = ((classIds) => {
+        const reached = new Set(model.withSubclasses(classIds.filter(model.isEntity)).map(jsonEntityOf));
         return jsonEntities().filter((id) => reached.has(id));
     });
+    const isRootEntity = ((classId) => classId === raw.version.entity);
+    /** The definition a map of a class's concrete classes is written as: `entityMap` for the root Entity, else `<name>Map`. */
+    const mapName = ((classId) => (isRootEntity(classId) ? 'entityMap' : `${camel(model.label(classId))}Map`));
+    /** The definition "one of a class's concrete classes" is written as: `rootEntity` for the root Entity, else `root<Name>`. */
+    const oneOfName = ((classId) => (isRootEntity(classId) ? 'rootEntity' : `root${pascal(model.label(classId))}`));
 
+    /** Whether a path from a class ends on a row written as a map of concrete classes. */
+    const endsOnMap = ((from, path) => model.lastRows(from, path).some(isMapRow));
     /**
-     * The JSON keys a document stores one target of a path at: `keysAlong`, then, where the last
-     * property is an entity map, the key of the entityType the target is written as.
+     * The JSON keys a document stores one target of a path at: `keysAlong`, then, where the path ends
+     * on a map row, the key of the entityType the target is written as.
      *
      * @param {string} from - Class id
      * @param {string[]} path - Property ids
      * @param {string} entityType - The target's entityType, as `className` names it
+     * @param {string} [at] - The class whose rows decide whether the path ends on a map; `from` unless
+     *   `from` is the Type root a Subclass is written in
      * @returns {string[]}
      */
-    const storedKeys = ((from, path, entityType) => [...keysAlong(from, path), ...(isEntityMap(path[path.length - 1]) ? [entityType] : [])]);
+    const storedKeys = ((from, path, entityType, at = from) => [...keysAlong(from, path, at), ...(endsOnMap(at, path) ? [entityType] : [])]);
 
     /**
      * The subclass table as JSON reads it: for each class a Type chooses, the value choosing it and
@@ -211,10 +248,10 @@ export function openJson(model) {
             class: id,
             generic: model.isGeneric(id),
             keys: model.allRows(id).map((row) => ({
-                key: jsonKey(row.property),
+                key: rowKey(row),
                 required: row.required,
-                // An entity map is one object, whatever the row's cardinality.
-                cardinality: isEntityMap(row.property) ? null : row.cardinality ?? null,
+                // A map is one object, whatever the row's cardinality.
+                cardinality: isMapRow(row) ? null : row.cardinality ?? null,
                 inherited: row.inherited,
                 inPropertiesObject: isBagged(rootId, row.property) || !model.allRows(rootId).some((one) => one.property === row.property),
             })),
@@ -222,8 +259,8 @@ export function openJson(model) {
     })));
 
     return {
-        typeRoot, isTyped, className, derivedClassName, groupOf, definitionPath, jsonKey, derivedKey, verbKey, derivedVerbKey, typeValue, typeKey, bagKey, typeValues, typeRoots, valueName,
+        typeRoot, isTyped, className, derivedClassName, groupOf, definitionPath, jsonKey, rowKey, keysOf, derivedKeysOf, derivedKey, verbKey, derivedVerbKey, typeValue, typeKey, bagKey, typeValues, typeRoots, valueName,
         isBagged, topRows, bagRows, jsonEntities, jsonPropertyClasses, jsonEntityOf, resolvePath, keysAlong, subclassTable,
-        isEntityMap, entityMapEntities, storedKeys,
+        isExpanded, isMapRow, concreteClasses, mapName, oneOfName, endsOnMap, storedKeys,
     };
 }

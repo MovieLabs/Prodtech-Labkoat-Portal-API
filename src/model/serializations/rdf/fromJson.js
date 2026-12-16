@@ -87,7 +87,7 @@ export function jsonToRdf(model, document) {
         const rows = [...model.allRows(classId), ...(root ? model.subclassOnlyRows(root) : [])];
         const byKey = new Map();
         rows.forEach((row) => {
-            if (!byKey.has(json.jsonKey(row.property))) byKey.set(json.jsonKey(row.property), row);
+            if (!byKey.has(json.rowKey(row))) byKey.set(json.rowKey(row), row);
         });
         const pairs = [
             ...Object.entries(object),

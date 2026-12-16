@@ -16,11 +16,10 @@
  * - `draft-to-local` writes every term and edge the Version holds itself as `local:` where it is
  *   written `draft:`, and takes the `status` off a local term's record.
  * - `verbs-camel-case` writes each verb's name in camelCase (`Features In` → `featuresIn`).
- * - `entity-map-rows` makes each entity map held as a Property class into a list row over Entities,
- *   its property marked `json.entityMap`, with one edge per Entity it holds in place of the edges
- *   along the map.
  * - `drop-layout` takes `json.layout` off the Version: where the JSON Schema writes each definition
  *   follows from the model.
+ * - `drop-entity-map` takes `json.entityMap` off every property: a row is written as a map when its
+ *   range names an abstract Entity.
  *
  * `snapshot` rewrites the folder's files. `db` reads the Version from `model_records`, says what it
  * would change, and checks what it would load as a write does; only with `--write` does it write the

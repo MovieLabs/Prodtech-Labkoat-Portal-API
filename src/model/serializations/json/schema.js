@@ -4,15 +4,17 @@
  * The rules: every optional property also accepts null, required ones do not; a property with a
  * cardinality is an array, its minItems and maxItems from it, a required one holding at least one;
  * an intrinsic edge is always an array of references, of at most one where it has no cardinality,
- * unless its property's block makes it an entity map (an object of such arrays, one per entityType). A
- * class with a Type field (its `json` block says so)
+ * unless it is a list over an abstract Entity: a map of its concrete classes (an object of such
+ * arrays, one per entityType), written once and referred to. A class with a Type field (its `json`
+ * block says so)
  * gets `<name>Type`, listing itself and its Subclasses, and an open `<name>Properties` holding the
  * properties only some Subclasses have; no if/then. Every class is closed.
  *
  * Where a definition sits follows from the model: a class at
  * `$defs/<entities|propertyClasses>/properties/<group>/properties/<Name>`, its group the subset
  * `groupOf` gives; the format's own definitions (reference, any one Entity, the entity map, the
- * edges object every Entity shares) at `$defs/<name>`. A document's top level is an entity map, one
+ * edges object every Entity shares) at `$defs/<name>`, and beside them the map and the "one of" of
+ * any other abstract Entity a definition names. A document's top level is an entity map, one
  * Entity, or an array.
  *
  * @module model/serializations/json/schema
@@ -98,12 +100,19 @@ const refsAgainst = ((id, schema) => {
  */
 export function genJsonSchema(model, { forClass = undefined } = {}) {
     const json = openJson(model);
+    /** The abstract Entities a definition names, by the form JSON writes them in. */
+    const expanded = { map: new Set(), oneOf: new Set() };
+    const formatPath = ((name) => `#/$defs/${name}`);
     /**
      * A class's definition. A class a Type chooses has none of its own: it is its Type root's, with the
      * Type one of the values it or a class beneath it is written with; with no such value (all of them
-     * abstract), the root's as it is.
+     * abstract), the root's as it is. An abstract Entity has none either: it is one of its concrete classes.
      */
     const ref = ((classId) => {
+        if (json.isExpanded(classId)) {
+            expanded.oneOf.add(classId);
+            return { $ref: formatPath(json.oneOfName(classId)) };
+        }
         if (!json.isTyped(classId)) return { $ref: json.definitionPath(classId) };
         const rootId = json.typeRoot(classId);
         const values = [classId, ...model.descendants(classId)].filter((id) => !model.cls(id).abstract).map(json.typeValue);
@@ -148,10 +157,14 @@ export function genJsonSchema(model, { forClass = undefined } = {}) {
         }])),
         additionalProperties: false,
     }));
-    /** A row JSON writes as an entity map: the shared `entityMap` definition where it reaches every Entity, otherwise its own object. */
-    const entityMapRow = ((row) => {
-        const reached = json.entityMapEntities(row);
-        return reached.length === json.jsonEntities().length ? { $ref: FORMAT.entityMap } : entityMapOf(reached);
+    /** A map row: the shared map of the one class it ranges over, otherwise its own object over the concrete classes of them all. */
+    const mapRowSchema = ((row) => {
+        const classes = model.classTypes(row);
+        if (classes.length === 1 && row.types.length === 1) {
+            expanded.map.add(classes[0]);
+            return { $ref: formatPath(json.mapName(classes[0])) };
+        }
+        return entityMapOf(json.concreteClasses(classes));
     });
 
     /** The schema for a property on a class row, cardinality and nullability applied. */
@@ -163,8 +176,8 @@ export function genJsonSchema(model, { forClass = undefined } = {}) {
         const least = Math.max(row.required ? 1 : 0, range?.minItems ?? 0);
         const most = range ? range.maxItems : 1;
         let schema;
-        if (json.isEntityMap(row.property)) {
-            schema = entityMapRow(row);
+        if (json.isMapRow(row)) {
+            schema = mapRowSchema(row);
         } else if (model.isIntrinsic(row)) {
             const targets = model.classTypes(row).filter(model.isEntity);
             schema = { type: 'array', items: { anyOf: [REFERENCE, ...targets.map(ref)] } };
@@ -185,8 +198,8 @@ export function genJsonSchema(model, { forClass = undefined } = {}) {
         const properties = {};
         const required = [];
         rows.forEach((row) => {
-            properties[json.jsonKey(row.property)] = rowSchema(row);
-            if (row.required) required.push(json.jsonKey(row.property));
+            properties[json.rowKey(row)] = rowSchema(row);
+            if (row.required) required.push(json.rowKey(row));
         });
         return { properties, required };
     });
@@ -309,7 +322,7 @@ export function genJsonSchema(model, { forClass = undefined } = {}) {
     // A reference holds the row every Entity has that the Version's JSON settings name: in OMC, the identifier.
     const referenceRow = json.jsonEntities().map((id) => model.allRows(id).find((row) => row.property === model.raw.version.json.referenceProperty))
         .find(Boolean);
-    const referenceKey = referenceRow && json.jsonKey(referenceRow.property);
+    const referenceKey = referenceRow && json.rowKey(referenceRow);
     const entities = json.jsonEntities();
     const anyEntity = { oneOf: entities.map(ref) };
     // The format's own definitions first, then each class's, filed by kind and group.
@@ -332,6 +345,18 @@ export function genJsonSchema(model, { forClass = undefined } = {}) {
         ...[...json.jsonPropertyClasses(), ...entities].map((id) => [json.definitionPath(id), classDef(id)]),
     ];
     placements.forEach(([path, value]) => place(schema, path, value));
+    // Every other abstract Entity a definition names, written once. Their keys and alternatives name only concrete classes.
+    const rootId = model.raw.version.entity;
+    [...expanded.map].filter((id) => id !== rootId).forEach((id) => place(schema, formatPath(json.mapName(id)), {
+        title: `${model.label(id)} Map`,
+        description: `An object keyed by entity type, each property holding an array of entities of that type or references to them: one for each concrete class of ${model.label(id)}.`,
+        ...entityMapOf(json.concreteClasses([id])),
+    }));
+    [...expanded.oneOf].filter((id) => id !== rootId).forEach((id) => place(schema, formatPath(json.oneOfName(id)), {
+        title: model.label(id),
+        description: `One of the concrete classes of ${model.label(id)}.`,
+        oneOf: json.concreteClasses([id]).map(ref),
+    }));
     // Each kind and group a definition is filed under is titled, for a reader of the schema.
     const subsets = model.raw.version.subsets ?? {};
     Object.entries(KINDS).forEach(([kind, title]) => {

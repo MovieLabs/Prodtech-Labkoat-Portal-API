@@ -83,11 +83,6 @@ export const blocks = {
             additionalProperties: false,
             properties: {
                 name: { ...NAME, title: 'Key override', description: 'Overrides the JSON key. Listed by the JSON check.' },
-                entityMap: {
-                    type: 'boolean',
-                    title: 'Entity map',
-                    description: 'A row of it holding Entities is written as an entity map, an object keyed by entityType with an array of references under each, rather than an array of references. Every row of it must hold Entities.',
-                },
             },
         },
     },

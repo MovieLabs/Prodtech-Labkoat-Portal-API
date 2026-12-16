@@ -19,7 +19,8 @@ const rowsOf = lastMade(genEdgeRows);
  * Every JSON name in the model, by record, for a tree drawn in JSON's names.
  *
  * @param {object} model - From `openModel`
- * @returns {{classes: object, datatypes: object, properties: object, vocabularies: object, values: object}}
+ * @returns {{classes: object, datatypes: object, properties: object, rows: object, vocabularies: object, values: object,
+ *   edges: object, verbs: object, notes: {classes: Object<string, string>, rows: Object<string, string>}}}
  */
 export function jsonNames(model) {
     const json = openJson(model);
@@ -29,13 +30,45 @@ export function jsonNames(model) {
         classes: Object.fromEntries(Object.keys(raw.classes).map((id) => [id, json.isTyped(id) ? json.typeValue(id) : json.className(id)])),
         datatypes: {},
         properties: Object.fromEntries(model.propertyIds().map((id) => [id, json.jsonKey(id)])),
+        // Each row by `<class>|<property>` of the class it is the own row of: one property's rows can take different keys.
+        rows: Object.fromEntries(Object.keys(raw.classes).flatMap((id) => model.ownRows(id).map((row) => [`${id}|${row.property}`, json.rowKey(row)]))),
         vocabularies: {},
         values: Object.fromEntries(Object.keys(raw.vocabularies).map((id) => [id,
             Object.fromEntries(model.listedValues(id).map((value) => [value.term, json.valueName(id, value)]))])),
         // A direction is its verb's key under `edges`, or the keys leading to its property.
         ...edgeNames(model, ((one) => (one.end.verb ? json.verbKey(one.end.verb) : json.keysAlong(one.holder, one.end.path).join('.'))), json.verbKey),
+        notes: concreteClassNotes(model, json),
     };
 }
+
+/**
+ * What JSON writes in place of each abstract Entity, in words: on the class, and on each row naming
+ * one, by `<class>|<property>` of the class the row is written on.
+ *
+ * @param {object} model - From `openModel`
+ * @param {object} json - From `openJson`
+ * @returns {{classes: Object<string, string>, rows: Object<string, string>}}
+ */
+const concreteClassNotes = ((model, json) => {
+    const count = ((id) => {
+        const n = json.concreteClasses([id]).length;
+        return `${n} concrete class${n === 1 ? '' : 'es'}`;
+    });
+    const expanded = Object.keys(model.raw.classes).filter(json.isExpanded);
+    const rows = {};
+    Object.keys(model.raw.classes).forEach((classId) => model.ownRows(classId).forEach((row) => {
+        const named = model.classTypes(row).filter(json.isExpanded);
+        if (!named.length) return;
+        rows[`${classId}|${row.property}`] = json.isMapRow(row) && (row.types.length === 1)
+            ? `JSON writes it as ${json.mapName(named[0])}: an object keyed by each of the ${count(named[0])} of ${model.label(named[0])}.`
+            : `JSON writes ${named.map(model.label).join(', ')} as ${json.isMapRow(row) ? 'an object keyed by each of its concrete classes' : `one of its concrete classes (${named.map(json.oneOfName).join(', ')})`}.`;
+    }));
+    return {
+        classes: Object.fromEntries(expanded.map((id) => [id,
+            `JSON has no abstract classes, so it writes ${model.label(id)} as its ${count(id)}: a list as ${json.mapName(id)}, a single one as ${json.oneOfName(id)}.`])),
+        rows,
+    };
+});
 
 /**
  * @param {object} model - From `openModel`
@@ -99,23 +132,27 @@ export function jsonView(model, kind, key) {
 
     if (kind === 'property') {
         const on = model.holders(key).filter((id) => !json.isTyped(id));
-        const holder = on.find((id) => defOf(id)?.properties?.[json.jsonKey(key)]);
+        const keys = json.keysOf(key);
+        const keyOn = ((def) => keys.find((one) => def?.properties?.[one]));
+        const holder = on.find((id) => keyOn(defOf(id)));
         const typedHolder = model.holders(key).find((id) => json.isTyped(id));
-        let fragment = holder ? defOf(holder).properties[json.jsonKey(key)] : null;
-        if (!fragment && typedHolder) fragment = defOf(json.typeRoot(typedHolder))?.properties?.[json.bagKey(json.typeRoot(typedHolder))]?.properties?.[json.jsonKey(key)];
+        const bagOf = typedHolder && defOf(json.typeRoot(typedHolder))?.properties?.[json.bagKey(json.typeRoot(typedHolder))];
+        const shownKey = holder ? keyOn(defOf(holder)) : keyOn(bagOf);
+        let fragment = holder ? defOf(holder).properties[shownKey] : null;
+        if (!fragment && shownKey) fragment = bagOf.properties[shownKey];
         if (fragment?.$ref) fragment = { $ref: fragment.$ref, ...pointerAt(schema, fragment.$ref) };
         return {
             facts: [
-                { label: 'Key', value: json.jsonKey(key) },
+                { label: keys.length > 1 ? 'Keys' : 'Key', value: keys.join(', ') || json.jsonKey(key) },
                 { label: 'On', value: model.holders(key).map((id) => (json.isTyped(id) ? json.typeValue(id) : json.className(id))).join(', ') || 'no class' },
             ],
-            derived: { name: json.derivedKey(key) },
-            snippet: fragment ? text({ [json.jsonKey(key)]: fragment }) : null,
+            derived: { name: json.derivedKeysOf(key).join(', ') || json.derivedKey(key) },
+            snippet: fragment ? text({ [shownKey]: fragment }) : null,
         };
     }
 
     if (kind === 'datatype') {
-        const users = [...new Set(model.rowsOfDatatype(key).map((row) => json.jsonKey(row.property)))];
+        const users = [...new Set(model.rowsOfDatatype(key).map(json.rowKey))];
         return {
             facts: [{ label: 'Written inline at', value: users.join(', ') || 'no property' }],
             derived: {},
@@ -126,7 +163,7 @@ export function jsonView(model, kind, key) {
     if (kind === 'vocabulary') {
         const vocabulary = raw.vocabularies[key];
         const names = model.listedValues(key).map((value) => json.valueName(key, value));
-        const keys = [...new Set(model.rowsUsing(key).map((row) => json.jsonKey(row.property)))];
+        const keys = [...new Set(model.rowsUsing(key).map(json.rowKey))];
         return {
             facts: [{ label: 'Used by', value: keys.join(', ') || 'no property' }],
             derived: {},
