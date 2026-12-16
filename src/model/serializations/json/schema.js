@@ -87,9 +87,10 @@ const refsAgainst = ((id, schema) => {
  * The schema, or, given `forClass`, the schema for one Entity or one value of a Type field: its
  * definition (a Type root's, for a class a Type chooses), by `$ref` into the published schema. A
  * Type is fixed to that value and the properties object closed to the keys that class allows,
- * inherited ones included, each required where its row is; an Entity's `edges` are narrowed to the
- * edges that class has, where the published schema shares one object among every Entity. It is made
- * on request for a validator and the editor, and never published.
+ * inherited ones included, each required where its row is; an Entity's `edges` name the edges that
+ * class has, where the published schema shares one object among every Entity. The edges objects are
+ * open, so this names what is expected without refusing other edges. It is made on request for a
+ * validator and the editor, and never published.
  *
  * @param {object} model - From `openModel`
  * @param {{forClass?: string}} [options] - `forClass`: an Entity, or a class a Type field chooses
@@ -132,7 +133,7 @@ export function genJsonSchema(model, { forClass = undefined } = {}) {
         }])),
         additionalProperties: false,
     }));
-    /** A row JSON writes as an entity map: the Version's own where it reaches every Entity, otherwise its own object. */
+    /** A row JSON writes as an entity map: the shared `entityMap` definition where it reaches every Entity, otherwise its own object. */
     const entityMapRow = ((row) => {
         const reached = json.entityMapEntities(row);
         return reached.length === json.jsonEntities().length ? { $ref: FORMAT.entityMap } : entityMapOf(reached);

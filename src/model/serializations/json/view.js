@@ -83,7 +83,9 @@ export function jsonView(model, kind, key) {
                 facts.push({ label: 'Properties object', value: json.bagKey(key) });
             }
             const def = defOf(key);
-            snippet = def ? text(def) : null;
+            // An Entity's definition refers to the edges every Entity shares; shown with its own.
+            const edges = def && json.jsonEntities().includes(key) ? genJsonSchema(model, { forClass: key }).properties.edges : null;
+            snippet = def ? text(edges ? { ...def, properties: { ...def.properties, edges } } : def) : null;
             if (!def) facts.push({ label: 'Not written', value: 'No definition: an abstract class.' });
         }
         // Each row path in the block, as JSON writes it: the merge key's parts as dotted keys.

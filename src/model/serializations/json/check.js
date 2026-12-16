@@ -63,6 +63,21 @@ export function checkJson(model) {
                 .map((one) => [json.typeValue(one), named('class', one)]), on('class', id, `Type values of ${id}`));
         }
         clash(keys, on('class', id, `JSON keys of ${id}`));
+        // An entity map is an object of arrays, one per entityType its row reaches.
+        c.properties.filter((row) => json.isEntityMap(row.property)).forEach((row) => {
+            const classes = model.classTypes(row);
+            if (!classes.length || classes.length !== (row.types ?? []).length || !classes.every(model.isEntity)) {
+                add('error', on('class', id), `${model.label(row.property)} is written as an entity map, so its row must hold Entities and nothing else`);
+            }
+            if (row.cardinality?.maxItems !== null) add('error', on('class', id), `${model.label(row.property)} is written as an entity map, so its row must be a list with no upper bound`);
+        });
+    });
+
+    // A class in no subset is filed beside its kind's groups, so it may not share a name with one.
+    [json.jsonEntities(), json.jsonPropertyClasses()].forEach((ids) => {
+        const groups = new Set(ids.map(json.groupOf).filter(Boolean));
+        ids.filter((id) => !json.groupOf(id) && groups.has(json.className(id)))
+            .forEach((id) => add('error', on('class', id), `JSON name ${json.className(id)} is also a subset its kind is filed under: put the class in a subset, or rename one`));
     });
 
     model.propertyIds().forEach((id) => {

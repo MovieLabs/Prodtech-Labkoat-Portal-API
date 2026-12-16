@@ -18,7 +18,7 @@ const RECORDS = [
     at('version', 'v', { entity: 'root', json: { schemaVersion: 'x:' } }),
     at('class', 'root', { abstract: true, is_a: null, properties: [] }),
     at('class', 'asset', { abstract: false, is_a: 'root', properties: [row('local:place2', ['class:local:place']), row('local:size', ['string'])] }),
-    at('class', 'kit', { abstract: false, is_a: 'root', properties: [row('local:size2', ['string'])] }),
+    at('class', 'kit', { abstract: false, is_a: 'root', properties: [row('local:size2', ['string']), row('local:weight', ['string']), row('local:weight2', ['integer'])] }),
     at('class', 'local:place', { abstract: false, is_a: null, properties: [] }),
     at('verb', 'local:has', { pair: 'local:had' }),
     at('verb', 'local:had', { pair: 'local:has' }),
@@ -26,7 +26,9 @@ const RECORDS = [
     term('local:place', 'Place', 'Where it is.'),
     term('local:place2', 'Place'),
     term('local:size', 'Size'),
-    term('local:size2', 'Size'),
+    term('local:size2', 'Size', 'How big it is.'),
+    term('local:weight', 'Weight', 'How heavy it is.'),
+    term('local:weight2', 'Weight', 'What it counts for.'),
     term('local:has', 'has'),
     term('local:had', 'has'),
     term('local:unused', 'Unused'),
@@ -40,9 +42,11 @@ const CASES = [
         [['local:place', ['local:place2']], ['local:size', ['local:size2']]]],
     ['the merged row names the kept term, which takes the property record', () => [bodyOf(plan.records, 'class', 'asset').properties[0].property, bodyOf(plan.records, 'property', 'local:place')],
         ['local:place', { json: { name: 'place' } }]],
-    ['terms that cannot be merged are left, with why', () => plan.refused.map(({ ids, reason }) => [ids, /is a verb/.test(reason)]), [[['local:has', 'local:had'], true]]],
+    ['terms that cannot be merged are left, with why', () => plan.refused.map(({ ids, reason }) => [ids, reason.replace(/:.*/, '')]),
+        [[['local:weight', 'local:weight2'], 'they are defined differently'], [['local:has', 'local:had'], 'local']]],
+    ['the kept term takes the definition the one merged into it had', () => plan.toMint.find(({ id }) => id === 'local:size').definition, 'How big it is.'],
     ['the rest are minted, with their wording', () => plan.toMint.map(({ id, definition }) => [id, definition]),
-        [['local:place', 'Where it is.'], ['local:size', ''], ['local:has', ''], ['local:had', '']]],
+        [['local:place', 'Where it is.'], ['local:size', 'How big it is.'], ['local:weight', 'How heavy it is.'], ['local:weight2', 'What it counts for.'], ['local:has', ''], ['local:had', '']]],
 ];
 for (const [name, got, wanted] of CASES) test(name, () => assert.deepStrictEqual(got(), wanted));
 

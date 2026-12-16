@@ -9,6 +9,6 @@ export const KNOWN_VIEWS = Object.freeze({
     controlledVocabularies: 'view:omc-controlled-vocabularies',
     /** The whole Media Creation vocabulary: the SKOS check's default. */
     mediaCreation: 'view:media-creation',
-    /** The class hierarchy the edges and the model seed read. */
+    /** The class hierarchy. */
     entityStructure: 'view:entity-structure',
 });

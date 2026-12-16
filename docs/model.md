@@ -15,7 +15,7 @@ attributes tables. The `*.verify.mjs` beside each check them.
   the arrays it answers with are shared: copy one before changing it.
 - **A property type is made and read by `classType`, `datatypeType`, `classIdOf` and `datatypeIdOf`**
   (`openModel.js`), never by writing or slicing `class:` and `datatype:` by hand. The base datatypes
-  are `BASE_DATATYPES` and `NARROWABLE`.
+  are `BASE_DATATYPES`.
 - **A local term is known by its id** (`terms.isLocal`, the format's `local:`), and a term's
   status is the vocabulary's, carried exactly as it names it. A local term has no status, and
   nor has an edge. `isSettled` is the one test of a status a release may
@@ -72,8 +72,9 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 - **Where the JSON Schema writes a definition follows from the model**, never from a setting: a
   class at `$defs/<entities|propertyClasses>/properties/<group>/properties/<Name>`, its group its
   lowest-ranked subset or its nearest ancestor's (`openJson.groupOf`, which generalConfig's group
-  also reads). The schema has one `edges` object every Entity shares; a schema asked for one
-  Entity or Type value (`genJsonSchema(model, { forClass })`) narrows it to that class's own edges.
+  also reads), so moving a class to another subset moves its published path. The schema has one
+  `edges` object every Entity shares; a schema asked for one Entity or Type value
+  (`genJsonSchema(model, { forClass })`) names that class's own edges, without refusing others.
 - **A Specialization is documentation, never a restriction**: a class's `specializations` list a
   narrower range (`range`, optionally `narrow`ed as an edge end is, with a `note`) for a row it has,
   own or inherited, which is not restated. Only the documents write them (`openDocs`: the row once

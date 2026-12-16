@@ -278,7 +278,7 @@ function entityMapRows(records, restamp) {
 }
 
 /**
- * Take the JSON layout off the Version: where the schema writes each definition now follows from the model.
+ * Take the JSON layout off the Version: where the schema writes each definition follows from the model.
  *
  * @param {Array<object>} records
  * @param {function(object): object} restamp

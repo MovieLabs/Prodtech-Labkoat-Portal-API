@@ -18,7 +18,8 @@ import { fromRecords, reidentify, termIdsIn } from './records.js';
 const byPlainId = ((a, b) => Number(/\d$/.test(a)) - Number(/\d$/.test(b)) || a.localeCompare(b));
 
 /**
- * Drop the local terms nothing names, and merge those that share a label.
+ * Drop the local terms nothing names, and merge those that share a label. The kept term takes the
+ * one definition among them where it has none; terms giving two different definitions are not merged.
  *
  * @param {Array<object>} records - A Version's records
  * @param {function(object): object} restamp
@@ -33,6 +34,7 @@ export function planLocalTerms(records, restamp) {
     const classes = new Set(records.filter((one) => one.kind === 'class').map((one) => one.key));
     const byLabel = new Map();
     terms.forEach((one) => byLabel.set(one.body.label, [...(byLabel.get(one.body.label) ?? []), one.key]));
+    const definitionOf = ((id) => terms.find((one) => one.key === id)?.body.definition ?? '');
 
     let now = records.filter((one) => !(one.kind === 'term' && dropped.includes(one.key)));
     const merged = [];
@@ -41,8 +43,14 @@ export function planLocalTerms(records, restamp) {
         const held = ids.filter((id) => classes.has(id));
         const into = held.length === 1 ? held[0] : [...ids].sort(byPlainId)[0];
         const from = ids.filter((id) => id !== into);
+        const definitions = [...new Set(ids.map(definitionOf).filter(Boolean))];
+        if (definitions.length > 1) {
+            refused.push({ label, ids, reason: 'they are defined differently' });
+            return;
+        }
+        const wording = definitions.length && !definitionOf(into) ? { definition: definitions[0] } : {};
         try {
-            now = mergeTerms(now, into, from, restamp).records;
+            now = mergeTerms(now, into, from, restamp, wording).records;
             merged.push({ into, from, label });
         } catch (err) {
             refused.push({ label, ids, reason: err.message.replace(/^The merge is refused:\n\s*/, '').replace(/\n\s*/g, '; ') });

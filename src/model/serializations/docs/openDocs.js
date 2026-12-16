@@ -175,8 +175,13 @@ export function openDocs(model) {
 
     /** A Specialization's range, narrowed as an edge's end is: `Asset[Material]`. */
     const specializedType = ((one) => endCell({ range: one.range, narrow: one.narrow ? { range: one.narrow } : undefined }, 'range'));
-    /** Its notes: that it is practice, what the row allows, and its own note. */
-    const specializedNotes = ((row, one) => [`Suggested; any ${type(row)} is valid.`, one.note].filter(Boolean).join(' '));
+    /** Its notes: what the row requires, that this is practice and what the row allows, and its own note. */
+    const specializedNotes = ((row, one) => [
+        model.prop(row.property)?.deprecated && 'Deprecated.',
+        requirement(row),
+        `Suggested; any ${type(row)} is valid.`,
+        one.note,
+    ].filter(Boolean).join(' '));
 
     /**
      * The cells of a class's attributes table: each own row, and each inherited row it specializes,

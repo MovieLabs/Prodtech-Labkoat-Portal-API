@@ -71,7 +71,7 @@
         },
         "subsets": {
           "type": "object",
-          "description": "LinkML's subsets: the groups the model's parts are filed in for readers and for organising it (a document and its sections, a UI's accordions), by name. A subset may sit inside another. A subset says nothing about what an instance is, and nothing a schema or ontology states depends on it.",
+          "description": "LinkML's subsets: the groups the model's parts are filed in for readers and for organising it (a document and its sections, a UI's accordions), by name. A subset may sit inside another. A subset says nothing about what an instance is. The JSON Schema files a class's definition under its subset, so moving a class to another subset moves its published path.",
           "propertyNames": {
             "$ref": "#/$defs/subsetName"
           },
@@ -592,7 +592,7 @@
       "items": {
         "$ref": "#/$defs/subsetName"
       },
-      "description": "The Version's subsets this is filed in (LinkML's in_subset), any number of them. Each part names its own: a subset does not pass down is_a."
+      "description": "The Version's subsets this is filed in (LinkML's in_subset), any number of them. Each part names its own: a subset does not pass down is_a, except that the JSON Schema files a class in no subset under its nearest ancestor's."
     },
     "cardinality": {
       "type": "object",

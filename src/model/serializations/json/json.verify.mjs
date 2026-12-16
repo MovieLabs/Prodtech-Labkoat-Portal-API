@@ -17,6 +17,7 @@ import {
 import { openModel } from '../../openModel.js';
 import { SERIALIZATIONS } from '../index.js';
 
+import { checkJson } from './check.js';
 import { pointerAt } from './schema.js';
 
 import {
@@ -175,6 +176,26 @@ const ENTITY_MAPS = [
     ['a target of an entity map is stored under its entityType\'s key', () => openJson(collected).storedKeys(COLLECTION, ['local:includes'], 'Asset'), ['includes', 'Asset']],
 ];
 for (const [name, got, wanted] of ENTITY_MAPS) test(name, () => assert.deepStrictEqual(got(), wanted));
+
+/** The JSON check's errors on `collecting` changed by `change`. */
+const collectingErrors = ((change) => {
+    const m = collecting();
+    change(m);
+    return checkJson(openModel(m)).filter((one) => one.severity === 'error').map((one) => one.message);
+});
+const KIT_ROW = ((m) => m.classes['local:kit'].properties[0]);
+const ENTITY_MAP_CHECKS = [
+    ['entity maps that hold Entities as unbounded lists pass', () => collectingErrors(() => {}), []],
+    ['an entity map row holding something not an Entity is an error', () => collectingErrors((m) => { KIT_ROW(m).types.push('string'); }),
+        ['Includes is written as an entity map, so its row must hold Entities and nothing else']],
+    ['an entity map row with an upper bound is an error', () => collectingErrors((m) => { KIT_ROW(m).cardinality = { minItems: 0, maxItems: 1 }; }),
+        ['Includes is written as an entity map, so its row must be a list with no upper bound']],
+    ['a class in no subset named as a subset of its kind is an error', () => collectingErrors((m) => {
+        m.version.subsets = { ...m.version.subsets, Kit: {} };
+        m.classes[ASSET].inSubset = ['Kit'];
+    }).filter((one) => /subset/.test(one)), ['JSON name Kit is also a subset its kind is filed under: put the class in a subset, or rename one']],
+];
+for (const [name, got, wanted] of ENTITY_MAP_CHECKS) test(name, () => assert.deepStrictEqual(got(), wanted));
 
 // ---- the schema validates as the published one does ----
 
