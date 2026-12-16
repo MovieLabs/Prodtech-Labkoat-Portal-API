@@ -6,8 +6,8 @@
  *     node tools/model/local-terms.mjs <version> [--write]
  *
  * A dry run writes nothing: it says what it would do in `.scratchpad/local-terms/<version>.md` and
- * checks the dropped and merged records with the store. `--write` mints, then loads the Version back
- * replacing it, so nobody should be saving to that Version while it runs. Every id minted is kept in
+ * checks the dropped and merged records with the store. `--write` makes the same check, then mints,
+ * then loads the Version back replacing it, so nobody should be saving to that Version while it runs. Every id minted is kept in
  * `.scratchpad/local-terms/minted.json`, local id to vocabulary id, before the Version is written:
  * a second run, of this Version after a refusal or of a fork holding the same local terms, takes the
  * ids already minted rather than minting again.
@@ -71,8 +71,9 @@ try {
     const dictionaries = dictionaryMap(await vocabCollection(VOCAB_FACETS).find({ _id: DICTIONARY_FACET_ID }).toArray());
     if (!dictionaries.has(DICTIONARY)) throw new Error(`The vocabulary has no ${DICTIONARY} Dictionary`);
 
+    // Checked before anything is minted, so a Version the store would refuse mints nothing.
+    await store.checkSnapshot(toSnapshot(plan.records));
     if (!write) {
-        await store.checkSnapshot(toSnapshot(plan.records));
         console.log('the dropped and merged records pass the store\'s check; dry run: add --write to mint and write');
     } else {
         const fresh = plan.toMint.filter((one) => !minted.has(one.id));
