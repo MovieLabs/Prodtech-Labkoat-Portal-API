@@ -198,8 +198,8 @@ export function genJsonSchema(model, { forClass = undefined } = {}) {
         const properties = {};
         const required = [];
         rows.forEach((row) => {
-            properties[json.jsonKey(row.property)] = rowSchema(row);
-            if (row.required) required.push(json.jsonKey(row.property));
+            properties[json.rowKey(row)] = rowSchema(row);
+            if (row.required) required.push(json.rowKey(row));
         });
         return { properties, required };
     });
@@ -322,7 +322,7 @@ export function genJsonSchema(model, { forClass = undefined } = {}) {
     // A reference holds the row every Entity has that the Version's JSON settings name: in OMC, the identifier.
     const referenceRow = json.jsonEntities().map((id) => model.allRows(id).find((row) => row.property === model.raw.version.json.referenceProperty))
         .find(Boolean);
-    const referenceKey = referenceRow && json.jsonKey(referenceRow.property);
+    const referenceKey = referenceRow && json.rowKey(referenceRow);
     const entities = json.jsonEntities();
     const anyEntity = { oneOf: entities.map(ref) };
     // The format's own definitions first, then each class's, filed by kind and group.

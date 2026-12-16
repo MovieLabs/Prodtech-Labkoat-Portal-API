@@ -64,7 +64,7 @@ export function genEdgeRows(model) {
     /** A direction's predicate: the verb's key, the last property's, or, where a class stores it in a map, the entityType the map keys it by. */
     const predicateOf = ((end, rangeType, classId) => {
         if (end.verb) return json.verbKey(end.verb);
-        return json.endsOnMap(classId, end.path) ? rangeType : json.jsonKey(end.path[end.path.length - 1]);
+        return json.endsOnMap(classId, end.path) ? rangeType : json.keysAlong(classId, end.path).at(-1);
     });
     /** How many a direction may hold: a verb's own cardinality, or the last row's; absent, any number. */
     const maxItemsOf = ((end, classId) => {

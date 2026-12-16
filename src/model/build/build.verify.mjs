@@ -76,7 +76,7 @@ const CONCRETE_CLASS_ROWS = [
     ['a map reaching every Entity is written with no problem, not as a spread', () => [mapped.problems, Object.keys(mapped.document.spread).includes('includes')], [[], false]],
     ['it is a row per entityType, at its key under the property, named by it', () => ['Asset', 'AssetStructure', 'Collection', 'Kit'].map((type) => mappedAt('Collection', `includes.${type}`)?.predicate),
         ['Asset', 'AssetStructure', 'Collection', 'Kit']],
-    ['an array over named classes is one row at the property', () => mapped.document.rows.filter((one) => one.domain === 'Kit').map((one) => [one.path, one.predicate]), [['includes', 'includes']]],
+    ['an array over named classes is one row at the property', () => mapped.document.rows.filter((one) => one.domain === 'Kit').map((one) => [one.path, one.predicate]), [['Includes', 'Includes']]],
     ['a path from an abstract Entity is a row on each class beneath it', () => [narrated.problems, ['Scene', 'Prop'].map((domain) => narratedAt(domain, 'Source')?.allowed)],
         [[], [['Asset'], ['Asset']]]],
     ['a path from an abstract Entity that a class beneath it does not have is a problem there, not a row', () => {

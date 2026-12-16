@@ -184,15 +184,16 @@ const mixed = (() => {
 const CONCRETE_CLASSES = [
     ['a list over the root Entity is the Version\'s entity map, under a key that is not a relationship\'s', () => defIn(collectedSchema, COLLECTION, collected).properties.includes.anyOf,
         [{ $ref: '#/$defs/entityMap' }, { type: 'null' }]],
-    ['a list over a named concrete class is an array, its key a map\'s where another row of it is one', () => {
+    ['a list over a named concrete class is an array under a relationship\'s key, where another row of its property is a map', () => {
         const { properties } = defIn(collectedSchema, 'local:kit', collected);
-        return [Object.keys(properties).includes('includes'), properties.includes.type, properties.includes.items.anyOf.length];
-    }, [true, ['array', 'null'], 2]],
+        return [Object.keys(properties).filter((key) => /includes/i.test(key)), properties.Includes.type, properties.Includes.items.anyOf.length];
+    }, [['Includes'], ['array', 'null'], 2]],
+    ['the property\'s keys are each its rows are written under', () => openJson(collected).keysOf('local:includes'), ['includes', 'Includes']],
     ['the Version\'s entity map has a key for every Entity a document holds', () => Object.keys(collectedSchema.$defs.entityMap.properties).sort(),
         ['Asset', 'AssetStructure', 'Collection', 'Kit']],
     ['a target of a map is stored under its entityType\'s key, and of an array under the property', () => [
         openJson(collected).storedKeys(COLLECTION, ['local:includes'], 'Asset'), openJson(collected).storedKeys('local:kit', ['local:includes'], 'Asset')],
-    [['includes', 'Asset'], ['includes']]],
+    [['includes', 'Asset'], ['Includes']]],
     ['a list over another abstract Entity refers to its own map, written once with a key for each class beneath it', () => [
         defIn(narratedSchema, ASSET, narrated).properties.about.anyOf[0], defIn(narratedSchema, 'local:kit', narrated).properties.about.anyOf[0],
         Object.keys(narratedSchema.$defs.narrativeMap.properties).sort()],

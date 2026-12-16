@@ -130,23 +130,27 @@ export function jsonView(model, kind, key) {
 
     if (kind === 'property') {
         const on = model.holders(key).filter((id) => !json.isTyped(id));
-        const holder = on.find((id) => defOf(id)?.properties?.[json.jsonKey(key)]);
+        const keys = json.keysOf(key);
+        const keyOn = ((def) => keys.find((one) => def?.properties?.[one]));
+        const holder = on.find((id) => keyOn(defOf(id)));
         const typedHolder = model.holders(key).find((id) => json.isTyped(id));
-        let fragment = holder ? defOf(holder).properties[json.jsonKey(key)] : null;
-        if (!fragment && typedHolder) fragment = defOf(json.typeRoot(typedHolder))?.properties?.[json.bagKey(json.typeRoot(typedHolder))]?.properties?.[json.jsonKey(key)];
+        const bagOf = typedHolder && defOf(json.typeRoot(typedHolder))?.properties?.[json.bagKey(json.typeRoot(typedHolder))];
+        const shownKey = holder ? keyOn(defOf(holder)) : keyOn(bagOf);
+        let fragment = holder ? defOf(holder).properties[shownKey] : null;
+        if (!fragment && shownKey) fragment = bagOf.properties[shownKey];
         if (fragment?.$ref) fragment = { $ref: fragment.$ref, ...pointerAt(schema, fragment.$ref) };
         return {
             facts: [
-                { label: 'Key', value: json.jsonKey(key) },
+                { label: keys.length > 1 ? 'Keys' : 'Key', value: keys.join(', ') || json.jsonKey(key) },
                 { label: 'On', value: model.holders(key).map((id) => (json.isTyped(id) ? json.typeValue(id) : json.className(id))).join(', ') || 'no class' },
             ],
             derived: { name: json.derivedKey(key) },
-            snippet: fragment ? text({ [json.jsonKey(key)]: fragment }) : null,
+            snippet: fragment ? text({ [shownKey]: fragment }) : null,
         };
     }
 
     if (kind === 'datatype') {
-        const users = [...new Set(model.rowsOfDatatype(key).map((row) => json.jsonKey(row.property)))];
+        const users = [...new Set(model.rowsOfDatatype(key).map(json.rowKey))];
         return {
             facts: [{ label: 'Written inline at', value: users.join(', ') || 'no property' }],
             derived: {},
@@ -157,7 +161,7 @@ export function jsonView(model, kind, key) {
     if (kind === 'vocabulary') {
         const vocabulary = raw.vocabularies[key];
         const names = model.listedValues(key).map((value) => json.valueName(key, value));
-        const keys = [...new Set(model.rowsUsing(key).map((row) => json.jsonKey(row.property)))];
+        const keys = [...new Set(model.rowsUsing(key).map(json.rowKey))];
         return {
             facts: [{ label: 'Used by', value: keys.join(', ') || 'no property' }],
             derived: {},

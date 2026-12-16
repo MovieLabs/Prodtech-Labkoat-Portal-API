@@ -56,11 +56,11 @@ export function checkJson(model) {
         // Rows written in the properties object are the Type root's own (the shape holds it to having a Type field).
         (c.json?.inPropertiesObject ?? []).filter((propertyId) => !c.properties.some((row) => row.property === propertyId))
             .forEach((propertyId) => add('error', on('class', id), `${model.label(propertyId)} is in the properties object but is not one of its own rows`));
-        const keys = json.topRows(id).map((row) => [json.jsonKey(row.property), named('property', row.property)]);
+        const keys = json.topRows(id).map((row) => [json.rowKey(row), named('property', row.property)]);
         if (json.typeRoot(id) === id) {
             keys.push([json.typeKey(id), { said: `the Type field of ${id}` }], [json.bagKey(id), { said: `the properties object of ${id}` }]);
             clash(json.bagRows(id)
-                .map((row) => [json.jsonKey(row.property), named('property', row.property)]), on('class', id, `JSON keys of ${json.bagKey(id)} on ${id}`));
+                .map((row) => [json.rowKey(row), named('property', row.property)]), on('class', id, `JSON keys of ${json.bagKey(id)} on ${id}`));
             clash([id, ...model.descendants(id)].filter((one) => !model.cls(one).abstract)
                 .map((one) => [json.typeValue(one), named('class', one)]), on('class', id, `Type values of ${id}`));
         }
