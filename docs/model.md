@@ -96,13 +96,16 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   of its own; both directions may be paths. A missing `reverse` is the forward verb's `pair`, and
   `null` is none, which the check warns of. Ask `openModel` for an edge's directions (`edgeEnds`,
   `reverseOf`), never read `reverse` yourself.
-- **An Entity's own row to an Entity is an edge, so an edge always records it** (`intrinsicLinks`,
-  `recordedLinks`, `linkEdges`, `unrecordedLinks`, `rowInverses`): one whose direction from that
-  class is the row alone. An edge whose two directions are rows records both. Saving a class makes
-  the edge for each of its links no edge records, taking as its inverse the verb the row's other
-  edges agree on (none where they have none or differ), and deletes the edges of a row it loses,
-  unless the edge's other direction is a row too; the save's answer lists both under `also`.
-  Deleting such an edge on its own is refused, and the check reports a row no edge records.
+- **A row reached from an Entity that holds an Entity is an edge, so an edge always records it**
+  (`intrinsicLinks`, `recordedLinks`, `linkEdges`, `unrecordedLinks`, `rowInverses`). A link is an
+  Entity reaching an Entity along a path of rows: one of its own, then a row of each Property class a
+  row holds, the last holding the Entity. A direct row is a path of one; a row in a Property class
+  makes a link from each Entity holding the class, and the edge recording it runs between the two
+  Entities, its direction that path. An edge whose two directions are paths records both. Saving a
+  class makes the edge for each link through its rows that no edge records, taking as its inverse the
+  verb the row's other edges agree on (none where they have none or differ), and deletes the edges of
+  a link it loses, unless the edge's other direction is a path too; the save's answer lists both under
+  `also`. Deleting such an edge on its own is refused, and the check reports a link no edge records.
 - **An edge reaches the Subclasses of its ends**, less `except` and the classes beneath them, and an
   end may be `narrow`ed to one value of a Controlled Vocabulary its class holds. `edgeCover` is the
   one answer to which classes an end is stated over, and both JSON and RDF take it, so the two never

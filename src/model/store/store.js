@@ -120,9 +120,10 @@ export function modelStore({
     });
 
     /**
-     * The edge records a class's save brings with it: a new edge for each link of its rows that no
-     * edge records, taking the inverse the row's other edges agree on, and the edges recording a link
-     * its rows lose. An edge whose other end is a row too stays, since that row still holds it.
+     * The edge records a class's save brings with it: a new edge for each link through its rows that
+     * no edge records, taking the inverse the row's other edges agree on, and the edges recording a
+     * link through its rows that goes. An edge whose other end is a row too stays, since that row
+     * still holds it.
      *
      * @returns {Promise<{added: object[], gone: object[]}>} Edge records to insert, and to delete
      */
@@ -132,14 +133,14 @@ export function modelStore({
         let last = Math.max(0, ...before.filter((one) => one.kind === 'edge').map((one) => Number(EDGE_KEY.exec(one.key)?.[1] ?? 0)));
         /** The verb a new edge for a row takes: the one every edge recording the row has as its inverse. */
         const inverseOf = ((link) => {
-            const inverses = now.rowInverses(link.holder, link.property);
+            const inverses = now.rowInverses(link.owner, link.property);
             return inverses.length === 1 && !['', 'path'].includes(inverses[0]) ? inverses[0] : null;
         });
-        const added = now.unrecordedLinks().filter((link) => link.holder === next.key).map((link) => {
+        const added = now.unrecordedLinks().filter((link) => link.owners.includes(next.key)).map((link) => {
             last += 1;
             const inverse = inverseOf(link);
             return stamp(record(next.version, 'edge', `local:e${last}`, {
-                domain: link.holder, range: link.target, forward: { path: [link.property] }, ...(inverse ? { reverse: { verb: inverse } } : {}),
+                domain: link.holder, range: link.target, forward: { path: link.path }, ...(inverse ? { reverse: { verb: inverse } } : {}),
             }), actor);
         });
         const goneKeys = new Set(was.intrinsicLinks(next.key).filter((link) => !has.has(was.linkKey(link)))
@@ -419,7 +420,7 @@ export function modelStore({
                 const unrecorded = new Set(was.unrecordedLinks().map(was.linkKey));
                 const lost = now.unrecordedLinks().filter((link) => !unrecorded.has(now.linkKey(link)));
                 if (lost.length) {
-                    throw new ValidationError(lost.map((link) => `${now.label(link.holder)}'s ${now.label(link.property)} row holds ${now.label(link.target)}, and this edge records it: remove the row to remove the edge`));
+                    throw new ValidationError(lost.map((link) => `${now.label(link.owner)}'s ${now.label(link.property)} row holds ${now.label(link.target)}, and this edge records it from ${now.label(link.holder)}: remove the row to remove the edge`));
                 }
             }
             const verdict = await judge(before, after, { kind, key });

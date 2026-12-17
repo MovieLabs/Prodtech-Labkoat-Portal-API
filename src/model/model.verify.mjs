@@ -317,6 +317,33 @@ const LINKS = [
 ];
 for (const [name, got, wanted] of LINKS) test(name, () => assert.deepStrictEqual(got(), wanted));
 
+// A Property class's row to an Entity: Asset and Asset Structure each hold Details, whose Revision Of holds an Asset.
+const [, , , d1, d2, d3] = unused;
+const DETAILS = 'local:details';
+const throughDetails = { id: 'x:revision', domain: ASSET, range: ASSET, forward: { path: [d1, d3] }, reverse: { verb: 'local:for' } };
+/** The slice with Details on Asset (d1) and Asset Structure (d2), Details holding an Asset (d3), and these edges. */
+const detailed = ((more, ...edges) => openModel(changed((m) => {
+    m.terms[DETAILS] = { label: 'Details', definition: '' };
+    m.classes[DETAILS] = { is_a: null, properties: [rowTo(d3, ASSET)] };
+    m.classes[ASSET].properties.push(rowTo(d1, DETAILS));
+    m.classes[STRUCTURE].properties.push(rowTo(d2, DETAILS));
+    more(m);
+    m.edges.push(...edges);
+})));
+const asLinks = ((links) => links.map((one) => `${one.holder === ASSET ? 'asset' : 'structure'} ${one.path.length} ${one.owner === DETAILS ? 'details' : one.owner}`));
+
+const NESTED_LINKS = [
+    ['a Property class\'s row to an Entity is a link from each Entity holding the class, the row its last step',
+        () => asLinks(detailed(() => {}).unrecordedLinks().filter((one) => one.property === d3)), ['asset 2 details', 'structure 2 details']],
+    ['an edge along the path records it from the Entity it starts at, and its other direction is the row\'s inverse',
+        () => [asLinks(detailed(() => {}, throughDetails).unrecordedLinks().filter((one) => one.property === d3)), detailed(() => {}, throughDetails).rowInverses(DETAILS, d3)],
+        [['structure 2 details'], ['local:for']]],
+    ['the links through a class are those its rows start, carry or end', () => asLinks(detailed(() => {}).intrinsicLinks(DETAILS)), ['asset 2 details', 'structure 2 details']],
+    ['a Property class holding itself is not entered again from its own row', () => asLinks(detailed((m) => m.classes[DETAILS].properties.push(rowTo(d2, DETAILS)))
+        .unrecordedLinks().filter((one) => one.property === d3)), ['asset 2 details', 'structure 2 details']],
+];
+for (const [name, got, wanted] of NESTED_LINKS) test(name, () => assert.deepStrictEqual(got(), wanted));
+
 // A class holds a term once. Digital Object is an Asset Structure, and inherits its Asset Structure Name.
 const DIGITAL_OBJECT = 'mlv:c-000481';
 const inheritedRow = raw.classes[STRUCTURE].properties[0];

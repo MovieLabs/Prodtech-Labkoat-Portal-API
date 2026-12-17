@@ -268,9 +268,12 @@ export function checkModel(model) {
     });
 
     // Edges: between two Entities, each direction held by its start as an intrinsic property it reaches or a verb.
-    // An Entity's own row to an Entity is an edge, so an edge records it.
-    model.unrecordedLinks().forEach(({ holder, property, target }) => {
-        add('error', on('class', holder), `${model.label(property)} holds ${model.label(target)}, an Entity, and no edge records it`);
+    // A row reached from an Entity that holds an Entity is an edge between the two, so an edge records it.
+    model.unrecordedLinks().forEach(({
+        holder, path, owner, property, target,
+    }) => {
+        const from = path.length > 1 ? ` from ${model.label(holder)} (${path.map(model.label).join(' › ')})` : '';
+        add('error', on('class', owner), `${model.label(property)} holds ${model.label(target)}, an Entity, and no edge records it${from}`);
     });
     const edgeIds = new Set();
     raw.edges.forEach((edge) => {
