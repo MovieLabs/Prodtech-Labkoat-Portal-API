@@ -393,10 +393,10 @@ test('a renamed property is renamed where a serialization names it, and a rename
     assert.deepStrictEqual(body(reidentify(held, 'local:sync', 'mlv:c-0009fd', 'value'), 'edge').narrow.range, 'local:sync');
 });
 
-test('a term already naming a class, vocabulary, datatype, verb or value is not put in place of another\'s', async () => {
+test('two classes never share a term: a new one on a class\'s term, or a class given another\'s, is refused', async () => {
     const { store } = await fresh();
-    const [vocabulary] = Object.keys(raw.vocabularies);
-    await refused(store.reidentifyTerm(version, ASSET, vocabulary, 'class', 'a'), /is already a vocabulary of this Version: a class's term must be its own/);
+    await refused(store.saveRecord(version, 'class', STRUCTURE, { abstract: false, is_a: null, properties: [] }, 'a'), /exists; send the modified time/, 'a second record on the term');
+    await refused(store.reidentifyTerm(version, STRUCTURE, ASSET, 'class', 'a'), /are both a class of this Version/, 'a class given another class\'s term');
 });
 
 // ---- Controlled Vocabularies imported from a view ----

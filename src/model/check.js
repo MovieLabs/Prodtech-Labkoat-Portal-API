@@ -102,16 +102,6 @@ export function checkModel(model) {
         if (!isSettled(raw.terms[id].status)) add('release', where, `the term for ${model.label(id)} is ${raw.terms[id].status} in the vocabulary, not published`);
     });
 
-    // A reference names its record by term id alone, so two records it could mean are a conflict.
-    Object.keys(raw.terms).forEach((id) => {
-        const records = model.referencedAs(id);
-        if (records.length < 2) return;
-        const words = records.map((one) => (one.kind === 'value' ? `a value of ${model.label(one.vocabulary)}` : `a ${one.kind === 'vocabulary' ? 'Controlled Vocabulary' : one.kind}`));
-        const first = records[0];
-        add('error', first.kind === 'value' ? on('vocabulary', first.vocabulary) : on(first.kind, id),
-            `the term ${model.label(id)} (${id}) is ${words.join(' and ')}: references name a record by its term alone, so each needs a term of its own`);
-    });
-
     const root = raw.version.entity;
     if (!raw.classes[root]) add('error', on('version'), `its root Entity ${root} is not a class`);
     else if (raw.classes[root].is_a) add('error', on('version'), `its root Entity ${model.label(root)} has a parent`);

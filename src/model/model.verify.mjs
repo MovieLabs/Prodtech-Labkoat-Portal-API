@@ -344,21 +344,8 @@ const NESTED_LINKS = [
         });
         return [m.heldClasses().includes(DETAILS), m.heldClasses().includes('local:loose')];
     }, [true, false]],
-    ['a term is referenced as each class, vocabulary, datatype, verb and value it names, not as a property', () => {
-        const m = detailed(() => {});
-        return [m.referencedAs(DETAILS).map((one) => one.kind), m.referencedAs(REVISION_OF)];
-    }, [['class'], []]],
 ];
 for (const [name, got, wanted] of NESTED_LINKS) test(name, () => assert.deepStrictEqual(got(), wanted));
-
-test('a term naming a class and a value is an error, and one a property shares is not', () => {
-    const m = openModel(detailing((one) => {
-        const [vocabulary] = Object.entries(one.vocabularies).filter(([, v]) => v.values?.length).map(([id]) => id);
-        one.vocabularies[vocabulary].values.push({ term: DETAILS, broader: null });
-    }));
-    assert.deepStrictEqual(checkModel(m).filter((f) => /references name a record/.test(f.message)).map((f) => f.message.replace(/ of [^:]*:/, ' of …:')),
-        ['the term Details (local:details) is a class and a value of …: references name a record by its term alone, so each needs a term of its own']);
-});
 
 // A class holds a term once. Digital Object is an Asset Structure, and inherits its Asset Structure Name.
 const DIGITAL_OBJECT = 'mlv:c-000481';

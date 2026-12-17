@@ -291,19 +291,6 @@ export function openModel(raw) {
         })();
         return allLinks;
     });
-    /**
-     * The records a term is the term of that are referenced by it: a class, a Controlled Vocabulary, a
-     * named datatype, a verb, and each vocabulary it is a value of. References name a record by its
-     * term id alone, so a term should name one of these; a property, which a row names, may share it.
-     *
-     * @param {string} id
-     * @returns {Array<{kind: string, vocabulary?: string}>}
-     */
-    const referencedAs = ((id) => [
-        ...['classes', 'vocabularies', 'datatypes', 'verbs'].filter((section) => raw[section]?.[id])
-            .map((section) => ({ kind: { classes: 'class', vocabularies: 'vocabulary', datatypes: 'datatype', verbs: 'verb' }[section] })),
-        ...Object.entries(raw.vocabularies).filter(([, v]) => (v.values ?? []).some((value) => value.term === id)).map(([vocabulary]) => ({ kind: 'value', vocabulary })),
-    ]);
     /** The Property classes an Entity holds, through its own rows and the Property classes they hold: where a row can make an edge. */
     const heldClasses = (() => {
         const held = new Set();
@@ -442,7 +429,7 @@ export function openModel(raw) {
     return {
         raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows, heldTwice,
-        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, reverseOf, edgeEnds, everyLink, intrinsicLinks, heldClasses, referencedAs, linkKey, recordedLinks, linkEdges, unrecordedLinks, rowInverses, edgeReach, edgeCover, edgeFacts, narrowingOf,
+        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, reverseOf, edgeEnds, everyLink, intrinsicLinks, heldClasses, linkKey, recordedLinks, linkEdges, unrecordedLinks, rowInverses, edgeReach, edgeCover, edgeFacts, narrowingOf,
         reachableProperties, holders, listedValues, valuePath, rowOf, rowsAt, heldAt, lastRows, everyRow, usedProperties, propertyIds,
         rowsOfDatatype, rowsUsing,
     };

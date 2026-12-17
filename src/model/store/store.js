@@ -435,8 +435,8 @@ export function modelStore({
          * names wrongly with the one it means, or a local term with the vocabulary term it becomes. The
          * record and every record naming it take the new term; another kind of record sharing the old
          * term keeps it, and the old term's local record goes once nothing names it. Refused where the
-         * new term is already a record of that kind, or a class, vocabulary, datatype, verb or value
-         * other than a property's, or a class has a row for each, its inherited rows counted.
+         * new term is already a record of that kind, or a class has a row for each, its inherited rows
+         * counted.
          *
          * @param {string} version
          * @param {string} from - A term the Version names
@@ -457,10 +457,6 @@ export function modelStore({
             const named = ((id) => `${model.label(id)} (${id})`);
             const held = { class: raw.classes, vocabulary: raw.vocabularies, datatype: raw.datatypes }[kind];
             if (held ? !held[from] : !model.propertyIds().includes(from)) throw new ValidationError([`${named(from)} is not a ${kind} of Version ${version}`]);
-            const clash = kind === 'property' ? [] : model.referencedAs(to).filter((one) => one.kind !== kind || one.kind === 'value');
-            if (clash.length) {
-                throw new ValidationError(clash.map((one) => `${named(to)} is already ${one.kind === 'value' ? `a value of ${model.label(one.vocabulary)}` : `a ${one.kind}`} of this Version: a ${kind}'s term must be its own, since references name a record by its term`));
-            }
             const after = reidentify(before, from, to, kind);
             const rewritten = openModel(fromRecords(after.records, new Map()).raw);
             const doubled = doubledBy(model, rewritten, to);
