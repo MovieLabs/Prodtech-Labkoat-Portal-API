@@ -22,6 +22,7 @@ export const blocks = {
                 referenceProperty: {
                     type: 'string',
                     pattern: TERM_ID.source,
+                    allOf: [{ $ref: '#/$defs/propertyId' }],
                     title: 'Reference property',
                     description: 'The term id of the row every Entity has that a reference to an Entity holds, written {key: value}: in OMC, Identifier.',
                 },

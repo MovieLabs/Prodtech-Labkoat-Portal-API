@@ -291,10 +291,41 @@ export function openModel(raw) {
         })();
         return allLinks;
     });
+    /**
+     * The records a term is the term of that are referenced by it: a class, a Controlled Vocabulary, a
+     * named datatype, a verb, and each vocabulary it is a value of. References name a record by its
+     * term id alone, so a term should name one of these; a property, which a row names, may share it.
+     *
+     * @param {string} id
+     * @returns {Array<{kind: string, vocabulary?: string}>}
+     */
+    const referencedAs = ((id) => [
+        ...['classes', 'vocabularies', 'datatypes', 'verbs'].filter((section) => raw[section]?.[id])
+            .map((section) => ({ kind: { classes: 'class', vocabularies: 'vocabulary', datatypes: 'datatype', verbs: 'verb' }[section] })),
+        ...Object.entries(raw.vocabularies).filter(([, v]) => (v.values ?? []).some((value) => value.term === id)).map(([vocabulary]) => ({ kind: 'value', vocabulary })),
+    ]);
+    /** The Property classes an Entity holds, through its own rows and the Property classes they hold: where a row can make an edge. */
+    const heldClasses = (() => {
+        const held = new Set();
+        const walk = ((ids) => ids.forEach((id) => {
+            [...ancestors(id), ...withSubclasses([id])].filter((one) => !held.has(one)).forEach((one) => {
+                held.add(one);
+                walk(ownRows(one).flatMap(classTypes).filter((type) => !isEntity(type)));
+            });
+        }));
+        walk(Object.keys(raw.classes).filter(isEntity).flatMap((id) => ownRows(id).flatMap(classTypes)).filter((type) => !isEntity(type)));
+        return [...held];
+    });
     /** The links whose path runs through a class's own rows: those its rows make or carry. */
     const intrinsicLinks = ((classId) => everyLink().filter((link) => link.owners.includes(classId)));
-    /** A link as one string, to compare links by. */
+    /** A link as one string, to compare links by. Two routes through different Subclasses along the same rows are one link. */
     const linkKey = (({ holder, path, target }) => `${holder} ${path.join('/')} ${target}`);
+    let byKey;
+    /** The first link with a key, or undefined. */
+    const linkAt = ((key) => {
+        byKey ??= new Map([...everyLink()].reverse().map((link) => [linkKey(link), link]));
+        return byKey.get(key);
+    });
     /**
      * The links an edge records: each direction whose path a link takes from the Entity at its start
      * to the Entity at its end, with `side`, the direction that is the path, and `inverse`, the
@@ -308,7 +339,7 @@ export function openModel(raw) {
         .flatMap(({
             holder, end, target, side,
         }) => {
-            const link = everyLink().find((one) => linkKey(one) === linkKey({ holder, path: end.path, target }));
+            const link = linkAt(linkKey({ holder, path: end.path, target }));
             if (!link) return [];
             const other = side === 'forward' ? reverseOf(edge) : edge.forward;
             return [{ ...link, side, inverse: other?.verb ?? (other?.path ? 'path' : '') }];
@@ -398,19 +429,20 @@ export function openModel(raw) {
      * What a client needs of the edge rules without holding them: `reach`, each edge's reach at both
      * ends by id, as `edgeReach`; `reverseByVerb`, the reverse an edge named by each verb takes when
      * it states none, as `reverseOf`; `recorded`, the links each edge records, by id, as
-     * `recordedLinks`, where it records any; `unrecorded`, as `unrecordedLinks`.
+     * `recordedLinks`, where it records any; `unrecorded`, as `unrecordedLinks`; `held`, as `heldClasses`.
      */
     const edgeFacts = (() => ({
         reach: Object.fromEntries(raw.edges.map((edge) => [edge.id, { domain: edgeReach(edge, 'domain'), range: edgeReach(edge, 'range') }])),
         reverseByVerb: Object.fromEntries(Object.keys(raw.verbs ?? {}).map((id) => [id, reverseOf({ forward: { verb: id } })])),
         recorded: Object.fromEntries(raw.edges.map((edge) => [edge.id, recordedLinks(edge)]).filter(([, links]) => links.length)),
         unrecorded: unrecordedLinks(),
+        held: heldClasses(),
     }));
 
     return {
         raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows, heldTwice,
-        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, reverseOf, edgeEnds, intrinsicLinks, linkKey, recordedLinks, linkEdges, unrecordedLinks, rowInverses, edgeReach, edgeCover, edgeFacts, narrowingOf,
+        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, reverseOf, edgeEnds, everyLink, intrinsicLinks, heldClasses, referencedAs, linkKey, recordedLinks, linkEdges, unrecordedLinks, rowInverses, edgeReach, edgeCover, edgeFacts, narrowingOf,
         reachableProperties, holders, listedValues, valuePath, rowOf, rowsAt, heldAt, lastRows, everyRow, usedProperties, propertyIds,
         rowsOfDatatype, rowsUsing,
     };

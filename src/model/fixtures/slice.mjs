@@ -128,6 +128,21 @@ export const narrating = (() => {
     return m;
 });
 
+export const DETAILS = 'local:details';
+export const REVISION_OF = 'local:revisionOf';
+
+/**
+ * The slice with Details, a Property class whose Revision Of holds an Asset, held by Asset's row of
+ * the same term, Details; then `change`.
+ */
+export const detailing = ((change = (() => {})) => changed((m) => {
+    m.terms[DETAILS] = { label: 'Details', definition: '' };
+    m.terms[REVISION_OF] = { label: 'Revision Of', definition: 'The Asset of which this is a Revision.' };
+    m.classes[DETAILS] = { abstract: false, is_a: null, properties: [{ property: REVISION_OF, types: ['class:mlv:c-000034'], required: false }] };
+    m.classes['mlv:c-000034'].properties.push({ property: DETAILS, types: [`class:${DETAILS}`], required: false });
+    change(m);
+}));
+
 export const MATERIAL_SET = 'local:materialSet';
 
 /**

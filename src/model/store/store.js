@@ -129,14 +129,15 @@ export function modelStore({
      */
     const edgesFollowing = (async (before, next, actor) => {
         const [now, was] = (await assembled([...before.filter((one) => one._id !== next._id), next], before)).map(({ raw }) => openModel(raw));
-        const has = new Set(now.intrinsicLinks(next.key).map(now.linkKey));
+        const has = new Set(now.everyLink().map(now.linkKey));
         let last = Math.max(0, ...before.filter((one) => one.kind === 'edge').map((one) => Number(EDGE_KEY.exec(one.key)?.[1] ?? 0)));
         /** The verb a new edge for a row takes: the one every edge recording the row has as its inverse. */
         const inverseOf = ((link) => {
             const inverses = now.rowInverses(link.owner, link.property);
             return inverses.length === 1 && !['', 'path'].includes(inverses[0]) ? inverses[0] : null;
         });
-        const added = now.unrecordedLinks().filter((link) => link.owners.includes(next.key)).map((link) => {
+        const making = new Map(now.unrecordedLinks().filter((link) => link.owners.includes(next.key)).map((link) => [now.linkKey(link), link]));
+        const added = [...making.values()].map((link) => {
             last += 1;
             const inverse = inverseOf(link);
             return stamp(record(next.version, 'edge', `local:e${last}`, {
@@ -430,10 +431,12 @@ export function modelStore({
         },
 
         /**
-         * Replace a term with a vocabulary term in every record of a Version: a term the Version names
-         * wrongly with the one it means, or a local term with the vocabulary term it becomes. The
-         * replaced term's own record goes, if it has one. Refused where the Version holds a record under
-         * both terms, or a class has a row for each, its inherited rows counted.
+         * Put a vocabulary term in place of one record's term, the record of `kind`: a term the Version
+         * names wrongly with the one it means, or a local term with the vocabulary term it becomes. The
+         * record and every record naming it take the new term; another kind of record sharing the old
+         * term keeps it, and the old term's local record goes once nothing names it. Refused where the
+         * new term is already a record of that kind, or a class, vocabulary, datatype, verb or value
+         * other than a property's, or a class has a row for each, its inherited rows counted.
          *
          * @param {string} version
          * @param {string} from - A term the Version names
@@ -454,6 +457,10 @@ export function modelStore({
             const named = ((id) => `${model.label(id)} (${id})`);
             const held = { class: raw.classes, vocabulary: raw.vocabularies, datatype: raw.datatypes }[kind];
             if (held ? !held[from] : !model.propertyIds().includes(from)) throw new ValidationError([`${named(from)} is not a ${kind} of Version ${version}`]);
+            const clash = kind === 'property' ? [] : model.referencedAs(to).filter((one) => one.kind !== kind || one.kind === 'value');
+            if (clash.length) {
+                throw new ValidationError(clash.map((one) => `${named(to)} is already ${one.kind === 'value' ? `a value of ${model.label(one.vocabulary)}` : `a ${one.kind}`} of this Version: a ${kind}'s term must be its own, since references name a record by its term`));
+            }
             const after = reidentify(before, from, to, kind);
             const rewritten = openModel(fromRecords(after.records, new Map()).raw);
             const doubled = doubledBy(model, rewritten, to);

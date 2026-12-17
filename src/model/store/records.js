@@ -314,10 +314,11 @@ export function diffRecords(from, to) {
  */
 export function reidentify(records, from, to, kind) {
     const changed = [];
+    const fromIsClass = records.some((one) => one.kind === 'class' && one.key === from);
     const rewritten = records.map((one) => {
         if (one.kind === 'term') return one;
         const key = one.kind === kind && one.key === from ? to : one.key;
-        const body = renamedIn(one.kind, one.body, kind, from, to);
+        const body = renamedIn(one.kind, one.body, kind, from, to, fromIsClass);
         if (key === one.key && body === one.body) return one;
         const next = { ...one, ...record(one.version, one.kind, key, body) };
         changed.push({ was: one, now: next });

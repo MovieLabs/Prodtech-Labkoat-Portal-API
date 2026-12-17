@@ -16,9 +16,9 @@ import { record, reidentify } from './records.js';
  * @typedef {object} VocabularyMapping
  * @property {string} model - The vocabulary record's key in the Version
  * @property {string} head - The term the view places, whose arrangement is its values
- * @property {boolean} [sameTerm] - The head is the model's own term become the vocabulary's: it takes
- *   that term's place everywhere, the property sharing it included, rather than the property being
- *   pointed at another term
+ * @property {boolean} [sameTerm] - The head is the model's own term become the vocabulary's: the
+ *   vocabulary and the property sharing the term both take it, rather than the property being pointed
+ *   at another term; any other record sharing it keeps it
  * @property {Array<{model: string, term: string, json?: object}>} values - Each value the record held,
  *   the vocabulary term it is now, and any JSON setting it needs to keep its published name
  */

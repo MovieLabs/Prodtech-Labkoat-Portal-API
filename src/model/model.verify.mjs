@@ -11,7 +11,7 @@ import { test } from 'node:test';
 
 import { checkModel, checkShape } from './check.js';
 import {
-    changed, excepting, nested, presented, rowsNaming, sharedTerm, slice, specializing,
+    DETAILS, REVISION_OF, changed, detailing, excepting, nested, presented, rowsNaming, sharedTerm, slice, specializing,
 } from './fixtures/slice.mjs';
 import { editingFormat, formatSchema, withRowListsInStep } from './format.js';
 import { openModel } from './openModel.js';
@@ -318,18 +318,14 @@ const LINKS = [
 for (const [name, got, wanted] of LINKS) test(name, () => assert.deepStrictEqual(got(), wanted));
 
 // A Property class's row to an Entity: Asset and Asset Structure each hold Details, whose Revision Of holds an Asset.
-const [, , , d1, d2, d3] = unused;
-const DETAILS = 'local:details';
-const throughDetails = { id: 'x:revision', domain: ASSET, range: ASSET, forward: { path: [d1, d3] }, reverse: { verb: 'local:for' } };
-/** The slice with Details on Asset (d1) and Asset Structure (d2), Details holding an Asset (d3), and these edges. */
-const detailed = ((more, ...edges) => openModel(changed((m) => {
-    m.terms[DETAILS] = { label: 'Details', definition: '' };
-    m.classes[DETAILS] = { is_a: null, properties: [rowTo(d3, ASSET)] };
-    m.classes[ASSET].properties.push(rowTo(d1, DETAILS));
-    m.classes[STRUCTURE].properties.push(rowTo(d2, DETAILS));
+const throughDetails = { id: 'x:revision', domain: ASSET, range: ASSET, forward: { path: [DETAILS, REVISION_OF] }, reverse: { verb: 'local:for' } };
+/** `detailing`, Asset Structure holding Details too, changed by `more`, with these edges. */
+const detailed = ((more, ...edges) => openModel(detailing((m) => {
+    m.classes[STRUCTURE].properties.push(rowTo(DETAILS, DETAILS));
     more(m);
     m.edges.push(...edges);
 })));
+const d3 = REVISION_OF;
 const asLinks = ((links) => links.map((one) => `${one.holder === ASSET ? 'asset' : 'structure'} ${one.path.length} ${one.owner === DETAILS ? 'details' : one.owner}`));
 
 const NESTED_LINKS = [
@@ -339,10 +335,30 @@ const NESTED_LINKS = [
         () => [asLinks(detailed(() => {}, throughDetails).unrecordedLinks().filter((one) => one.property === d3)), detailed(() => {}, throughDetails).rowInverses(DETAILS, d3)],
         [['structure 2 details'], ['local:for']]],
     ['the links through a class are those its rows start, carry or end', () => asLinks(detailed(() => {}).intrinsicLinks(DETAILS)), ['asset 2 details', 'structure 2 details']],
-    ['a Property class holding itself is not entered again from its own row', () => asLinks(detailed((m) => m.classes[DETAILS].properties.push(rowTo(d2, DETAILS)))
+    ['a Property class holding itself is not entered again from its own row', () => asLinks(detailed((m) => m.classes[DETAILS].properties.push(rowTo(DETAILS, DETAILS)))
         .unrecordedLinks().filter((one) => one.property === d3)), ['asset 2 details', 'structure 2 details']],
+    ['an Entity holds the Property classes its rows reach, and no other', () => {
+        const m = detailed((one) => {
+            one.terms['local:loose'] = { label: 'Loose', definition: '' };
+            one.classes['local:loose'] = { abstract: false, is_a: null, properties: [rowTo(d3, ASSET)] };
+        });
+        return [m.heldClasses().includes(DETAILS), m.heldClasses().includes('local:loose')];
+    }, [true, false]],
+    ['a term is referenced as each class, vocabulary, datatype, verb and value it names, not as a property', () => {
+        const m = detailed(() => {});
+        return [m.referencedAs(DETAILS).map((one) => one.kind), m.referencedAs(REVISION_OF)];
+    }, [['class'], []]],
 ];
 for (const [name, got, wanted] of NESTED_LINKS) test(name, () => assert.deepStrictEqual(got(), wanted));
+
+test('a term naming a class and a value is an error, and one a property shares is not', () => {
+    const m = openModel(detailing((one) => {
+        const [vocabulary] = Object.entries(one.vocabularies).filter(([, v]) => v.values?.length).map(([id]) => id);
+        one.vocabularies[vocabulary].values.push({ term: DETAILS, broader: null });
+    }));
+    assert.deepStrictEqual(checkModel(m).filter((f) => /references name a record/.test(f.message)).map((f) => f.message.replace(/ of [^:]*:/, ' of …:')),
+        ['the term Details (local:details) is a class and a value of …: references name a record by its term alone, so each needs a term of its own']);
+});
 
 // A class holds a term once. Digital Object is an Asset Structure, and inherits its Asset Structure Name.
 const DIGITAL_OBJECT = 'mlv:c-000481';

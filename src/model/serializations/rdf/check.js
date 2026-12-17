@@ -39,6 +39,11 @@ export function checkRdf(model) {
         ...Object.keys(raw.vocabularies).map((id) => [rdf.vocabularyName(id), named('vocabulary', id, `vocabulary ${id}`)]),
         ...Object.keys(raw.datatypes).map((id) => [rdf.datatypeName(id), named('datatype', id, `datatype ${id}`)]),
     ], across('RDF class names'));
-    clash(model.propertyIds().map((id) => [rdf.propertyName(id), named('property', id)]), across('RDF property names'));
+    clash([
+        ...model.propertyIds().map((id) => [rdf.propertyName(id), named('property', id)]),
+        // A path through a Property class is a property of its own; edges giving one name share it, as several chains.
+        ...new Map(model.edgeEnds().filter(({ end }) => end.path?.length > 1).reverse()
+            .map((at) => [rdf.endName(at), named('edge', at.edge.id, `edge ${at.edge.id}`)])).entries(),
+    ], across('RDF property names'));
     return findings;
 }

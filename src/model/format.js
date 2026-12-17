@@ -101,9 +101,10 @@ const NAMES = {
  * @param {string} named - The kind of the record being renamed: class, property, vocabulary, datatype, verb or value
  * @param {string} from - Its id
  * @param {string} to - The id it takes
+ * @param {boolean} [fromIsClass] - Whether `from` is also a class's: a narrowing then names the class, not a value
  * @returns {object} The body, or a copy where something changed
  */
-export function renamedIn(recordKind, body, named, from, to) {
+export function renamedIn(recordKind, body, named, from, to, fromIsClass = false) {
     const schema = formatSchema();
     const names = ((node) => {
         const definition = node?.$ref?.startsWith('#/$defs/') ? node.$ref.slice('#/$defs/'.length) : null;
@@ -114,6 +115,7 @@ export function renamedIn(recordKind, body, named, from, to) {
     const swapText = ((node, text) => {
         const role = names(node);
         if (!role?.kinds.includes(named)) return text;
+        if (role === NAMES.narrowId && named === 'value' && fromIsClass) return text;
         const prefix = role.prefix ?? '';
         return text === `${prefix}${from}` ? `${prefix}${to}` : text;
     });
@@ -123,7 +125,7 @@ export function renamedIn(recordKind, body, named, from, to) {
             const swapped = swapText(node, value);
             if (swapped !== value) return swapped;
             const shape = resolved(node);
-            return [...(shape.anyOf ?? []), ...(shape.oneOf ?? [])].reduce((text, branch) => (text === value ? swapText(branch, text) : text), value);
+            return [...(shape.anyOf ?? []), ...(shape.oneOf ?? []), ...(shape.allOf ?? [])].reduce((text, branch) => (text === value ? swapText(branch, text) : text), value);
         }
         const shape = resolved(node);
         const branches = [...(shape.anyOf ?? []), ...(shape.oneOf ?? []), ...(shape.allOf ?? [])];
