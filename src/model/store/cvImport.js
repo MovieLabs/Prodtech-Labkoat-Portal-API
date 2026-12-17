@@ -76,12 +76,14 @@ export function cvImport(records, mapping, restamp) {
     });
 
     // A local value is the vocabulary's term wherever else the Version names it: an edge's narrowing, say.
-    const swaps = new Map([
-        ...mapping.vocabularies.filter((entry) => entry.sameTerm && entry.head !== entry.model).map((entry) => [entry.model, entry.head]),
-        ...mapping.vocabularies.flatMap((entry) => entry.values).filter((value) => value.model !== value.term).map((value) => [value.model, value.term]),
-    ]);
-    swaps.forEach((to, from) => {
-        const done = reidentify(now, from, to);
+    const swaps = [
+        // The model's own term become the vocabulary's: the vocabulary and the property sharing the term both take it.
+        ...mapping.vocabularies.filter((entry) => entry.sameTerm && entry.head !== entry.model)
+            .flatMap((entry) => ['vocabulary', 'property'].map((kind) => [entry.model, entry.head, kind])),
+        ...mapping.vocabularies.flatMap((entry) => entry.values).filter((value) => value.model !== value.term).map((value) => [value.model, value.term, 'value']),
+    ];
+    swaps.forEach(([from, to, kind]) => {
+        const done = reidentify(now, from, to, kind);
         const restamped = new Map(done.changed.map(({ now: one }) => [one, restamp(one)]));
         now = done.records.map((one) => restamped.get(one) ?? one);
         done.changed.forEach(({ now: one }) => note(one.kind, one.key, 'term'));

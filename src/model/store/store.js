@@ -46,6 +46,8 @@ import {
 } from './records.js';
 
 const VERSION_ID = new RegExp(formatSchema().$defs.versionId.pattern);
+/** The kinds of record whose term the editor replaces. */
+const RENAMED_KINDS = ['class', 'property', 'vocabulary', 'datatype'];
 /** How many keys a create tries before it gives up on a race. */
 const CREATE_ATTEMPTS = 5;
 /** A new edge's key: `local:e` and a number. */
@@ -435,11 +437,13 @@ export function modelStore({
          * @param {string} version
          * @param {string} from - A term the Version names
          * @param {string} to - A vocabulary term
+         * @param {string} kind - The kind of record whose term it is: class, property, vocabulary or datatype
          * @param {string} actor
          * @returns {Promise<{changed: number, introduced: Array<object>, resolved: Array<object>}>}
          */
-        async reidentifyTerm(version, from, to, actor) {
+        async reidentifyTerm(version, from, to, kind, actor) {
             if (from === to) throw new ValidationError([`${from} is already the term`]);
+            if (!RENAMED_KINDS.includes(kind)) throw new ValidationError([`a term is replaced on a ${RENAMED_KINDS.join(', ')}, not on ${kind || 'nothing'}`]);
             const before = await needRecords(version);
             if (!termIdsIn(fromRecords(before, new Map()).raw).has(from)) throw new ValidationError([`Version ${version} names no term ${from}`]);
             if (versionOf(before).body.frozen) throw new ValidationError([`Version ${version} is frozen`]);
@@ -447,7 +451,9 @@ export function modelStore({
             const [{ raw }] = await assembled(before);
             const model = openModel(raw);
             const named = ((id) => `${model.label(id)} (${id})`);
-            const after = reidentify(before, from, to);
+            const held = { class: raw.classes, vocabulary: raw.vocabularies, datatype: raw.datatypes }[kind];
+            if (held ? !held[from] : !model.propertyIds().includes(from)) throw new ValidationError([`${named(from)} is not a ${kind} of Version ${version}`]);
+            const after = reidentify(before, from, to, kind);
             const rewritten = openModel(fromRecords(after.records, new Map()).raw);
             const doubled = doubledBy(model, rewritten, to);
             if (doubled.length) throw new ValidationError(doubled.map((id) => `${model.label(id)} has a row for ${named(from)} and for ${named(to)}: remove one first`));
