@@ -39,7 +39,7 @@ export function rdfNames(model) {
         datatypes: Object.fromEntries(Object.keys(raw.datatypes).map((id) => [id, rdf.datatypeName(id)])),
         values: Object.fromEntries([...vocabularies.values()].map((vocabulary) => [vocabulary.id,
             Object.fromEntries(vocabulary.values.map((value) => [value.term, value.local]))])),
-        ...edgeNames(model, rdf.endName, rdf.verbName),
+        ...edgeNames(model, rdf.endName, rdf.verbName, rdf.derivedEndName),
     };
 }
 
@@ -81,6 +81,8 @@ export function rdfView(model, kind, key) {
         return {
             facts: ends.map((one) => ({ label: one.side === 'forward' ? 'Forward' : 'Reverse', value: `omc:${rdf.endName(one)}` })),
             derived: Object.fromEntries(ends.map((one) => [one.side, { name: rdf.derivedEndName(one) }])),
+            // Each override group by the direction it renames, as the model names it.
+            titles: Object.fromEntries(ends.map((one) => [one.side, `Override: ${one.end.verb ? model.label(one.end.verb) : model.pathLabel(one.end.path)}`])),
             snippet,
         };
     }

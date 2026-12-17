@@ -67,3 +67,13 @@ const VIEWS = [
     ['the documents show a verb with the relationships rows using it', () => factsOf(viewOf('docs', 'verb', 'local:for')), ['for', '1']],
 ];
 for (const [name, got, wanted] of VIEWS) test(name, () => assert.deepStrictEqual(got(), wanted));
+
+test('RDF lists the directions an override names, and titles each override by the direction it renames', () => {
+    const edge = raw.edges.find((one) => one.id === 'mlv:e-000001');
+    const overridden = openModel({ ...raw, edges: raw.edges.map((one) => (one === edge ? { ...one, rdf: { reverse: { name: 'servesAsset' } } } : one)) });
+    const rdf = serialization('rdf');
+    assert.deepStrictEqual(
+        [rdf.names(model).overridden, rdf.names(overridden).overridden, rdf.view(overridden, 'edge', edge.id).titles.reverse],
+        [{}, { [edge.id]: ['reverse'] }, 'Override: for'],
+    );
+});

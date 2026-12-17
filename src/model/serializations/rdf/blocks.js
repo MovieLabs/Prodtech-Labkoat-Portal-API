@@ -16,7 +16,11 @@ const named = ((what) => ({
     },
 }));
 
-const direction = named('edge direction').schema;
+const direction = {
+    type: 'object',
+    additionalProperties: false,
+    properties: { name: { ...NAME, title: 'Name', description: 'The RDF name the direction takes in place of its generated one. Listed by the RDF check.' } },
+};
 
 export const blocks = {
     verb: named('verb'),
@@ -25,8 +29,8 @@ export const blocks = {
             type: 'object',
             additionalProperties: false,
             properties: {
-                forward: { ...direction, title: 'Name the forward direction', description: 'Overrides the forward direction\'s generated name ({verb}{Range}).' },
-                reverse: { ...direction, title: 'Name the reverse direction', description: 'Overrides the reverse direction\'s generated name ({verb}{Range}).' },
+                forward: { ...direction, title: 'Override the forward direction', description: 'Overrides the forward direction\'s generated name ({verb}{Range}).' },
+                reverse: { ...direction, title: 'Override the reverse direction', description: 'Overrides the reverse direction\'s generated name ({verb}{Range}).' },
             },
         },
     },
