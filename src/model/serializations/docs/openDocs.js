@@ -23,11 +23,12 @@
  *   only, and Notes saying it is suggested, what the row allows, then its own note.
  *
  * A class's relationships table, `Relationships for Narrative Scene`, has the columns Domain,
- * Relationship, Range and Notes, a row for each edge from it:
+ * Relationship, Range and Notes, a row for each edge from it, grouped as the model groups them
+ * (`classEdges`), the groups an editor lists too:
  *
- * - **A verb edge**, `features→<br>←featuresIn`, `[…]` after a verb that may reach more than one.
  * - **An intrinsic edge's back edge**, on the class it reaches: `for→`, noted as the inverse of the
  *   attribute. So one edge record is written in both places it is read.
+ * - **Then each verb edge**, `features→<br>←featuresIn`, `[…]` after a verb that may reach more than one.
  * - **An end narrowed** to a Controlled Vocabulary value is written `Asset[Script]`, or
  *   `Asset<Digital Moving Image>` where the vocabulary's docs block says so.
  *
@@ -207,32 +208,38 @@ export function openDocs(model) {
     ].filter(Boolean).join(' '));
 
     /**
-     * The rows of a class's relationships table: each verb edge it is the domain of, then each
-     * intrinsic edge's back edge to it.
+     * The rows of every class's relationships table, as the model groups a class's edges
+     * (`classEdges`): each intrinsic edge's reverse to it, then each verb edge it is the domain of.
+     * Its intrinsic edges are its attributes, in the attributes table.
      */
-    const relationshipRows = (() => model.edgeEnds().flatMap(({
-        edge, side, end,
-    }) => {
-        const reverse = model.reverseOf(edge);
-        if (side === 'forward' && end.verb) {
-            const back = reverse ? `<br>←${directionWord(reverse)}${reachesMany(reverse) ? '[…]' : ''}` : '';
-            return [{
-                edge: edge.id,
-                classId: edge.domain,
-                verbs: [end.verb, reverse?.verb].filter(Boolean),
-                cells: [endCell(edge, 'domain'), `${verbWord(end.verb)}→${reachesMany(end) ? '[…]' : ''}${back}`, endCell(edge, 'range'), edgeNotes(edge)],
-            }];
-        }
-        if (side === 'reverse' && end.verb && edge.forward.path) {
-            const inverse = `The inverse of ${model.label(edge.domain)}'s ${model.label(edge.forward.path[edge.forward.path.length - 1])} attribute.`;
-            return [{
-                edge: edge.id,
-                classId: edge.range,
-                verbs: [end.verb],
-                cells: [endCell(edge, 'range'), `${verbWord(end.verb)}→${reachesMany(end) ? '[…]' : ''}`, endCell(edge, 'domain'), edgeNotes(edge, inverse)],
-            }];
-        }
-        return [];
+    const relationshipRows = (() => Object.keys(raw.classes).flatMap((classId) => {
+        const { reverses, verbs } = model.classEdges(classId);
+        const edgeOf = ((id) => raw.edges.find((one) => one.id === id));
+        return [
+            ...reverses.map(({ edge: id }) => {
+                const edge = edgeOf(id);
+                const end = model.reverseOf(edge);
+                const inverse = `The inverse of ${model.label(edge.domain)}'s ${model.label(edge.forward.path[edge.forward.path.length - 1])} attribute.`;
+                return {
+                    edge: id,
+                    classId,
+                    verbs: [end.verb],
+                    cells: [endCell(edge, 'range'), `${verbWord(end.verb)}→${reachesMany(end) ? '[…]' : ''}`, endCell(edge, 'domain'), edgeNotes(edge, inverse)],
+                };
+            }),
+            ...verbs.map(({ edge: id }) => {
+                const edge = edgeOf(id);
+                const end = edge.forward;
+                const reverse = model.reverseOf(edge);
+                const back = reverse ? `<br>←${directionWord(reverse)}${reachesMany(reverse) ? '[…]' : ''}` : '';
+                return {
+                    edge: id,
+                    classId,
+                    verbs: [end.verb, reverse?.verb].filter(Boolean),
+                    cells: [endCell(edge, 'domain'), `${verbWord(end.verb)}→${reachesMany(end) ? '[…]' : ''}${back}`, endCell(edge, 'range'), edgeNotes(edge)],
+                };
+            }),
+        ];
     }));
     /** The rows of a class's relationships table. */
     const relationships = ((classId) => relationshipRows().filter((row) => row.classId === classId).map((row) => row.cells));

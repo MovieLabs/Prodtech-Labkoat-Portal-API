@@ -424,10 +424,31 @@ export function openModel(raw) {
     /** A value and the values broader than it, from the top of its vocabulary down to it. */
     const valuePath = ((vocabularyId, value) => pathTo(raw.vocabularies[vocabularyId]?.values ?? [], value));
     /**
+     * The edges a class lists, as each direction starting at it, `{edge, side}` (`side` being
+     * `forward` or `reverse`), in three groups: `intrinsic`, held in one of its rows, in the order of
+     * its rows; `reverses`, the verb back to it of an intrinsic edge from another class; `verbs`, named
+     * by a verb, the reverse said with it. The last two are in the order the edges are stored.
+     *
+     * @param {string} classId
+     * @returns {{intrinsic: object[], reverses: object[], verbs: object[]}}
+     */
+    const classEdges = ((classId) => {
+        const starting = edgeEnds().filter((one) => one.holder === classId);
+        const rowAt = ((one) => (cls(classId)?.properties ?? []).findIndex((row) => row.property === one.end.path[0]));
+        const direction = ((one) => ({ edge: one.edge.id, side: one.side }));
+        return {
+            intrinsic: starting.filter((one) => one.end.path).sort((a, b) => rowAt(a) - rowAt(b)).map(direction),
+            reverses: starting.filter((one) => one.side === 'reverse' && one.end.verb && one.edge.forward.path).map(direction),
+            verbs: starting.filter((one) => one.side === 'forward' && one.end.verb).map(direction),
+        };
+    });
+
+    /**
      * What a client needs of the edge rules without holding them: `reach`, each edge's reach at both
      * ends by id, as `edgeReach`; `reverseByVerb`, the reverse an edge named by each verb takes when
      * it states none, as `reverseOf`; `recorded`, the links each edge records, by id, as
-     * `recordedLinks`, where it records any; `unrecorded`, as `unrecordedLinks`; `held`, as `heldClasses`.
+     * `recordedLinks`, where it records any; `unrecorded`, as `unrecordedLinks`; `held`, as
+     * `heldClasses`; `byClass`, the edges each class lists, as `classEdges`, for a class listing any.
      */
     const edgeFacts = (() => ({
         reach: Object.fromEntries(raw.edges.map((edge) => [edge.id, { domain: edgeReach(edge, 'domain'), range: edgeReach(edge, 'range') }])),
@@ -435,12 +456,14 @@ export function openModel(raw) {
         recorded: Object.fromEntries(raw.edges.map((edge) => [edge.id, recordedLinks(edge)]).filter(([, links]) => links.length)),
         unrecorded: unrecordedLinks(),
         held: heldClasses(),
+        byClass: Object.fromEntries(Object.keys(raw.classes).map((id) => [id, classEdges(id)])
+            .filter(([, groups]) => Object.values(groups).some((list) => list.length))),
     }));
 
     return {
         raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows, heldTwice,
-        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, reverseOf, edgeEnds, everyLink, intrinsicLinks, heldClasses, referencedAs, linkKey, recordedLinks, linkEdges, unrecordedLinks, rowInverses, edgeReach, edgeCover, edgeFacts, narrowingOf,
+        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, reverseOf, edgeEnds, everyLink, intrinsicLinks, heldClasses, referencedAs, linkKey, recordedLinks, linkEdges, unrecordedLinks, rowInverses, edgeReach, edgeCover, classEdges, edgeFacts, narrowingOf,
         reachableProperties, holders, listedValues, valuePath, rowOf, rowsAt, heldAt, lastRows, everyRow, usedProperties, propertyIds,
         rowsOfDatatype, rowsUsing,
     };

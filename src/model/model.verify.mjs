@@ -76,6 +76,25 @@ test('the edge facts a client is given are each edge\'s reach at both ends, and 
     );
 });
 
+const named = changed((m) => {
+    m.verbs['local:shows'] = {};
+    m.edges.push({
+        id: 'mlv:e-000002', domain: ASSET, range: STRUCTURE, forward: { verb: 'local:shows' }, reverse: null,
+    });
+});
+const EDGE_GROUPS = [
+    ['an intrinsic edge is listed by the class whose row holds it', ASSET, model, { intrinsic: [{ edge: 'mlv:e-000001', side: 'forward' }], reverses: [], verbs: [] }],
+    ['its verb back is listed by the class it reaches, as a reverse', STRUCTURE, model, { intrinsic: [], reverses: [{ edge: 'mlv:e-000001', side: 'reverse' }], verbs: [] }],
+    ['an edge a verb names is listed by its domain after its intrinsic edges', ASSET, openModel(named), {
+        intrinsic: [{ edge: 'mlv:e-000001', side: 'forward' }], reverses: [], verbs: [{ edge: 'mlv:e-000002', side: 'forward' }],
+    }],
+];
+for (const [name, classId, m, wanted] of EDGE_GROUPS) test(name, () => assert.deepStrictEqual(m.classEdges(classId), wanted));
+
+test('the edge facts give each class listing edges its groups, and no other class', () => {
+    assert.deepStrictEqual(Object.keys(model.edgeFacts().byClass), [ASSET, STRUCTURE]);
+});
+
 const rowOf = ((property) => ({ property, required: false }));
 const listing = { properties: [rowOf('mlv:c-000001')], json: { typeField: {}, inPropertiesObject: ['mlv:c-000001', 'local:moved'] } };
 const inStep = { ...listing, json: { typeField: {}, inPropertiesObject: ['mlv:c-000001'] } };
