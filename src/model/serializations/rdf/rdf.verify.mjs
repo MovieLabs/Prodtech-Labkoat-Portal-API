@@ -50,6 +50,29 @@ test('an edge verb is a property beneath the generic verb, inverse of the intrin
     assert.match(ontology, /omc:forAsset\n[^.]*rdfs:subPropertyOf omc:for[^.]*owl:inverseOf omc:hasAssetStructure/s);
 });
 
+// Asset holds Details, a Property class of the same term, whose Revision Of holds an Asset.
+const detailed = (() => changed((m) => {
+    const asset = Object.keys(m.classes).find((id) => m.terms[id]?.label === 'Asset');
+    m.terms['local:details'] = { label: 'Details', definition: '' };
+    m.terms['local:revisionOf'] = { label: 'Revision Of', definition: 'The Asset of which this is a Revision.' };
+    m.classes['local:details'] = { is_a: null, properties: [{ property: 'local:revisionOf', types: [`class:${asset}`], required: false }] };
+    m.classes[asset].properties.push({ property: 'local:details', types: ['class:local:details'], required: false });
+    m.edges.push({
+        id: 'local:e9', domain: asset, range: asset, forward: { path: ['local:details', 'local:revisionOf'] }, reverse: { verb: 'local:for' },
+    });
+}));
+
+test('an edge end through a Property class is a property between the Entities, defined by the path and inverse of the other end', () => {
+    const m = openModel(detailed());
+    const turtle = genOntology(m);
+    const blockNamed = ((name) => turtle.split('\n\n').find((one) => one.startsWith(`omc:${name}\n`)) ?? '');
+    assert.deepStrictEqual(checkTurtle(turtle, genShapes(m), m.raw.version.rdf.namespace).problems, [], 'it parses, and nothing dangles');
+    assert.match(blockNamed('isRevisionOfAsset'), /schema:domainIncludes omc:Asset ;.*?owl:propertyChainAxiom \( omc:hasDetails omc:isRevisionOf \) ;\s+owl:inverseOf omc:forAsset/s);
+    assert.match(blockNamed('forAsset'), /owl:inverseOf [^.]*omc:isRevisionOfAsset/);
+    assert.deepStrictEqual([/inverseOf/.test(blockNamed('isRevisionOf')), /isRevisionOfAsset(Usage|Value)Shape/.test(genShapes(m))], [false, false],
+        'the row\'s own property, whose subject is Details, is no inverse; and the path\'s property, never written, has no shape');
+});
+
 test('an optional list holding at least two when given is, in SHACL, none or at least two', () => {
     const optional = openModel(changed((m) => Object.assign(m.classes['mlv:c-000034'].properties.find((row) => row.property === 'local:assetName'), {
         required: false, cardinality: { minItems: 2, maxItems: null },

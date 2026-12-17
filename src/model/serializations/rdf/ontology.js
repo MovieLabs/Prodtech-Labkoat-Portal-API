@@ -13,8 +13,11 @@
  *   with the value-set class, in the shapes' `sh:in`, and given as `skos:notation` the string OMC-JSON
  *   writes for them.
  * - **Edges.** A verb in the edges object is a property per verb (`omc:has`) with the specific ones
- *   beneath it (`omc:hasNarrativeScene`). An intrinsic end is the intrinsic property itself. The two
- *   ends of an edge are each other's `owl:inverseOf`, stated both ways.
+ *   beneath it (`omc:hasNarrativeScene`). An intrinsic end of one row is that row's property. An end
+ *   whose path runs through a Property class is a property between the two Entities, defined by the
+ *   path (`owl:propertyChainAxiom`): its last row's property has the Property class as its subject,
+ *   so it cannot be the inverse of the edge's other end. The two ends of an edge are each other's
+ *   `owl:inverseOf`, stated both ways.
  * - **Shapes.** A usage shape per property: where it may be used and what it points at, an untyped
  *   reference passing. A shape per class for cardinality and for keys it does not
  *   have. The Subclass table: a generic class is advice, and a property not allowed on the Subclass a
@@ -99,7 +102,7 @@ export function declarations(model) {
                 name, object: false, labels: new Set(), definitions: new Set(), domains: new Set(), ranges: new Set(),
                 datatypes: new Set(), subPropertyOf: null, inverseOf: new Set(), vocabulary: null, minimum: undefined,
                 maximum: undefined, deprecated: false, ids: new Set(), edges: new Set(), verbs: new Set(), edgeTargets: new Set(), generic: false, patterns: new Set(), named: new Set(),
-                plain: false, holdings: new Map(),
+                plain: false, holdings: new Map(), chains: new Set(),
             });
         }
         return properties.get(name);
@@ -174,6 +177,16 @@ export function declarations(model) {
         const one = property(name);
         one.object = true;
         one.edges.add(edge.id);
+        if (end.path?.length > 1) {
+            // Inferred from the path, never written itself: from the Entity holding it to the one it reaches.
+            one.chains.add(list(end.path.map((id) => omc(rdf.propertyName(id)))));
+            statedOver(edge, from).forEach((classId) => one.domains.add(classIri(classId)));
+            statedOver(edge, to).forEach((classId) => one.ranges.add(classIri(classId)));
+            one.entityRange = true;
+            const last = end.path[end.path.length - 1];
+            one.labels.add(`${rdf.propertyLabel(last)} ${model.label(target).toLowerCase()}`);
+            if (model.term(last)?.definition) one.definitions.add(model.term(last).definition);
+        }
         if (end.verb) {
             statedOver(edge, from).forEach((classId) => one.domains.add(classIri(classId)));
             statedOver(edge, to).forEach((classId) => {
@@ -314,6 +327,7 @@ export function ontologyParts(model, declared = declarations(model)) {
             range && ['rdfs:range', range],
             ['rdfs:label', lit(sorted(one.labels)[0] ?? one.name)],
             one.definitions.size && ['skos:definition', lit(sorted(one.definitions)[0])],
+            one.chains.size && ['owl:propertyChainAxiom', sorted(one.chains).join(', ')],
             one.inverseOf.size && ['owl:inverseOf', sorted(one.inverseOf).map(omc).join(', ')],
             one.deprecated && ['owl:deprecated', 'true'],
         ], propertyAbout(one)));
@@ -409,7 +423,8 @@ export function shapeParts(model, declared = declarations(model)) {
         return shapes;
     });
 
-    [...properties.values()].filter((one) => !one.generic).sort((a, b) => a.name.localeCompare(b.name)).forEach((one) => {
+    // A property defined by a path is never written, so data holds nothing for a shape to check.
+    [...properties.values()].filter((one) => !one.generic && !one.chains.size).sort((a, b) => a.name.localeCompare(b.name)).forEach((one) => {
         const path = omc(one.name);
         // Where it may be used. A property only some Subclasses have, used on another Subclass,
         // is a warning (the default severities); anywhere else, a violation.
