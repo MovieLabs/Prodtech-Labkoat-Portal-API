@@ -102,6 +102,16 @@ export function checkModel(model) {
         if (!isSettled(raw.terms[id].status)) add('release', where, `the term for ${model.label(id)} is ${raw.terms[id].status} in the vocabulary, not published`);
     });
 
+    // The model refers to a class, vocabulary, datatype or verb by its term alone, so a term naming two could mean either.
+    const KIND_WORDS = {
+        class: 'a class', vocabulary: 'a Controlled Vocabulary', datatype: 'a datatype', verb: 'a verb',
+    };
+    Object.keys(raw.terms).forEach((id) => {
+        const kinds = model.referencedAs(id);
+        if (kinds.length < 2) return;
+        add('error', on(kinds[0], id), `the term ${model.label(id)} (${id}) is ${kinds.map((kind) => KIND_WORDS[kind]).join(' and ')}: the model refers to each by its term, so each needs a term of its own`);
+    });
+
     const root = raw.version.entity;
     if (!raw.classes[root]) add('error', on('version'), `its root Entity ${root} is not a class`);
     else if (raw.classes[root].is_a) add('error', on('version'), `its root Entity ${model.label(root)} has a parent`);

@@ -393,10 +393,12 @@ test('a renamed property is renamed where a serialization names it, and a rename
     assert.deepStrictEqual(body(reidentify(held, 'local:sync', 'mlv:c-0009fd', 'value'), 'edge').narrow.range, 'local:sync');
 });
 
-test('two classes never share a term: a new one on a class\'s term, or a class given another\'s, is refused', async () => {
+test('a class never shares a term with another class or a vocabulary: a new one on its term, or one given theirs, is refused', async () => {
     const { store } = await fresh();
     await refused(store.saveRecord(version, 'class', STRUCTURE, { abstract: false, is_a: null, properties: [] }, 'a'), /exists; send the modified time/, 'a second record on the term');
     await refused(store.reidentifyTerm(version, STRUCTURE, ASSET, 'class', 'a'), /are both a class of this Version/, 'a class given another class\'s term');
+    const [vocabulary] = Object.keys(raw.vocabularies);
+    await refused(store.reidentifyTerm(version, STRUCTURE, vocabulary, 'class', 'a'), /is already a vocabulary of this Version/, 'nor a vocabulary\'s');
 });
 
 // ---- Controlled Vocabularies imported from a view ----

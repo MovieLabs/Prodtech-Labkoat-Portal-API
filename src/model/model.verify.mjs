@@ -347,6 +347,18 @@ const NESTED_LINKS = [
 ];
 for (const [name, got, wanted] of NESTED_LINKS) test(name, () => assert.deepStrictEqual(got(), wanted));
 
+test('a term naming a class and a vocabulary is an error; one shared with a property or a value is not', () => {
+    const m = openModel(detailing((one) => {
+        const [vocabulary] = Object.entries(one.vocabularies).filter(([, v]) => v.values?.length).map(([id]) => id);
+        one.vocabularies[vocabulary].values.push({ term: DETAILS, broader: null });
+        one.vocabularies[REVISION_OF] = { strictness: 'suggested', values: [] };
+        one.classes[REVISION_OF] = { abstract: false, is_a: null, properties: [] };
+    }));
+    assert.deepStrictEqual(checkModel(m).filter((f) => /refers to each by its term/.test(f.message)).map((f) => f.message), [
+        'the term Revision Of (local:revisionOf) is a class and a Controlled Vocabulary: the model refers to each by its term, so each needs a term of its own',
+    ]);
+});
+
 // A class holds a term once. Digital Object is an Asset Structure, and inherits its Asset Structure Name.
 const DIGITAL_OBJECT = 'mlv:c-000481';
 const inheritedRow = raw.classes[STRUCTURE].properties[0];

@@ -154,9 +154,13 @@ the Version's records.
   `kind` and every record naming it take the new term, as `format.schema.json` says where each kind
   is named; another kind of record sharing the old term keeps it, and the local term's record goes
   once nothing names it. It is refused where the new term is already a record of that kind, or a
-  class has a row for each, its inherited rows counted. Records of one kind are keyed by term, so
-  two classes never share one; records of different kinds may, since every reference says which
-  kind it names.
+  class has a row for each, its inherited rows counted.
+- **A term names one record the model refers to.** Classes, Controlled Vocabularies, named datatypes
+  and verbs are referred to by term id, so one term naming two of them is a check error
+  (`referencedAs`), and replacing one's term with another's is refused; two of one kind never share
+  a term, since records are keyed by kind and term. A property and a vocabulary's value are never
+  referred to, so either may share a term with anything (Version Info the class and the property;
+  Annotation the class and Purpose's value).
 - **A Version imports Controlled Vocabularies from the view it names** (`vocabularyView`,
   `store/viewVocabularies.js`): each scheme the view places is one, assembled into model.json with
   `imported: true` and its values read from the vocabulary; its record, if any, holds only settings, and

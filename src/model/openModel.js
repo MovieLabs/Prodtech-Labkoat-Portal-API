@@ -291,6 +291,17 @@ export function openModel(raw) {
         })();
         return allLinks;
     });
+    /**
+     * The kinds of record the model refers to by id that a term is the term of: class, vocabulary,
+     * datatype, verb. A term should be one of them at most, or a reference to it could mean either.
+     * A property and a vocabulary's value are never referred to, so they may share a term with any.
+     *
+     * @param {string} id
+     * @returns {string[]}
+     */
+    const referencedAs = ((id) => Object.entries({
+        class: raw.classes, vocabulary: raw.vocabularies, datatype: raw.datatypes, verb: raw.verbs,
+    }).filter(([, section]) => section?.[id]).map(([kind]) => kind));
     /** The Property classes an Entity holds, through its own rows and the Property classes they hold: where a row can make an edge. */
     const heldClasses = (() => {
         const held = new Set();
@@ -429,7 +440,7 @@ export function openModel(raw) {
     return {
         raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows, heldTwice,
-        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, reverseOf, edgeEnds, everyLink, intrinsicLinks, heldClasses, linkKey, recordedLinks, linkEdges, unrecordedLinks, rowInverses, edgeReach, edgeCover, edgeFacts, narrowingOf,
+        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, reverseOf, edgeEnds, everyLink, intrinsicLinks, heldClasses, referencedAs, linkKey, recordedLinks, linkEdges, unrecordedLinks, rowInverses, edgeReach, edgeCover, edgeFacts, narrowingOf,
         reachableProperties, holders, listedValues, valuePath, rowOf, rowsAt, heldAt, lastRows, everyRow, usedProperties, propertyIds,
         rowsOfDatatype, rowsUsing,
     };
