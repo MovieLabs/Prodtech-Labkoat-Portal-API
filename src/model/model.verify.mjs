@@ -11,7 +11,7 @@ import { test } from 'node:test';
 
 import { checkModel, checkShape } from './check.js';
 import {
-    changed, excepting, nested, presented, rowsNaming, sharedTerm, slice, specializing,
+    DETAILS, REVISION_OF, changed, detailing, excepting, nested, presented, rowsNaming, sharedTerm, slice, specializing,
 } from './fixtures/slice.mjs';
 import { editingFormat, formatSchema, withRowListsInStep } from './format.js';
 import { openModel } from './openModel.js';
@@ -316,6 +316,48 @@ const LINKS = [
     ['a row whose edges disagree has each inverse, so a new edge for it takes none', () => linked(bothRows, fromReverse, otherVerb).rowInverses(ASSET, p3), ['local:for', 'local:has']],
 ];
 for (const [name, got, wanted] of LINKS) test(name, () => assert.deepStrictEqual(got(), wanted));
+
+// A Property class's row to an Entity: Asset and Asset Structure each hold Details, whose Revision Of holds an Asset.
+const throughDetails = { id: 'x:revision', domain: ASSET, range: ASSET, forward: { path: [DETAILS, REVISION_OF] }, reverse: { verb: 'local:for' } };
+/** `detailing`, Asset Structure holding Details too, changed by `more`, with these edges. */
+const detailed = ((more, ...edges) => openModel(detailing((m) => {
+    m.classes[STRUCTURE].properties.push(rowTo(DETAILS, DETAILS));
+    more(m);
+    m.edges.push(...edges);
+})));
+const d3 = REVISION_OF;
+const asLinks = ((links) => links.map((one) => `${one.holder === ASSET ? 'asset' : 'structure'} ${one.path.length} ${one.owner === DETAILS ? 'details' : one.owner}`));
+
+const NESTED_LINKS = [
+    ['a Property class\'s row to an Entity is a link from each Entity holding the class, the row its last step',
+        () => asLinks(detailed(() => {}).unrecordedLinks().filter((one) => one.property === d3)), ['asset 2 details', 'structure 2 details']],
+    ['an edge along the path records it from the Entity it starts at, and its other direction is the row\'s inverse',
+        () => [asLinks(detailed(() => {}, throughDetails).unrecordedLinks().filter((one) => one.property === d3)), detailed(() => {}, throughDetails).rowInverses(DETAILS, d3)],
+        [['structure 2 details'], ['local:for']]],
+    ['the links through a class are those its rows start, carry or end', () => asLinks(detailed(() => {}).intrinsicLinks(DETAILS)), ['asset 2 details', 'structure 2 details']],
+    ['a Property class holding itself is not entered again from its own row', () => asLinks(detailed((m) => m.classes[DETAILS].properties.push(rowTo(DETAILS, DETAILS)))
+        .unrecordedLinks().filter((one) => one.property === d3)), ['asset 2 details', 'structure 2 details']],
+    ['an Entity holds the Property classes its rows reach, and no other', () => {
+        const m = detailed((one) => {
+            one.terms['local:loose'] = { label: 'Loose', definition: '' };
+            one.classes['local:loose'] = { abstract: false, is_a: null, properties: [rowTo(d3, ASSET)] };
+        });
+        return [m.heldClasses().includes(DETAILS), m.heldClasses().includes('local:loose')];
+    }, [true, false]],
+];
+for (const [name, got, wanted] of NESTED_LINKS) test(name, () => assert.deepStrictEqual(got(), wanted));
+
+test('a term naming a class and a vocabulary is an error; one shared with a property or a value is not', () => {
+    const m = openModel(detailing((one) => {
+        const [vocabulary] = Object.entries(one.vocabularies).filter(([, v]) => v.values?.length).map(([id]) => id);
+        one.vocabularies[vocabulary].values.push({ term: DETAILS, broader: null });
+        one.vocabularies[REVISION_OF] = { strictness: 'suggested', values: [] };
+        one.classes[REVISION_OF] = { abstract: false, is_a: null, properties: [] };
+    }));
+    assert.deepStrictEqual(checkModel(m).filter((f) => /refers to each by its term/.test(f.message)).map((f) => f.message), [
+        'the term Revision Of (local:revisionOf) is a class and a Controlled Vocabulary: the model refers to each by its term, so each needs a term of its own',
+    ]);
+});
 
 // A class holds a term once. Digital Object is an Asset Structure, and inherits its Asset Structure Name.
 const DIGITAL_OBJECT = 'mlv:c-000481';

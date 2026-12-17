@@ -17,7 +17,7 @@ import { genJsonSchema } from '../serializations/json/index.js';
 import { isLocal, vocabTermOf } from '../terms.js';
 
 import {
-    canonical, diffRecords, fromRecords, fromSnapshot, termIdsIn, toRecords, toSnapshot,
+    canonical, diffRecords, fromRecords, fromSnapshot, record, reidentify, termIdsIn, toRecords, toSnapshot,
 } from './records.js';
 import { BASE_FOLDER, modelStore } from './store.js';
 import { vocabulariesIn } from './viewVocabularies.js';
@@ -243,6 +243,24 @@ test('an Entity\'s row to an Entity and the edges recording it are kept in step'
     assert.equal(await store.getRecord(version, 'edge', edge.key), null);
 });
 
+test('a link two Subclasses of a held Property class both make is one edge, which goes only when neither makes it', async () => {
+    const { store, vocab } = await fresh();
+    const [held, first, second, holds, made] = ['mlv:c-0009e1', 'mlv:c-0009e2', 'mlv:c-0009e3', 'mlv:c-0009e4', 'mlv:c-0009e5'];
+    ['Held', 'First Kind', 'Second Kind', 'Holds', 'Made'].forEach((label, at) => addTerm(vocab, [held, first, second, holds, made][at], label));
+    const toAsset = { property: made, types: [`class:${ASSET}`], required: false };
+    await store.saveRecord(version, 'class', held, { abstract: false, is_a: null, properties: [] }, 'a');
+    const one = await store.saveRecord(version, 'class', first, { abstract: false, is_a: held, properties: [toAsset] }, 'a');
+    await store.saveRecord(version, 'class', second, { abstract: false, is_a: held, properties: [toAsset] }, 'a');
+    const structure = await store.getRecord(version, 'class', STRUCTURE);
+    const gained = await store.saveRecord(version, 'class', STRUCTURE, {
+        ...structure.body, properties: [...structure.body.properties, { property: holds, types: [`class:${held}`], required: false }],
+    }, 'a', structure.modified);
+    const edges = (gained.also ?? []).filter((also) => also.kind === 'edge' && also.entry?.forward?.path?.join() === [holds, made].join());
+    assert.equal(edges.length, 1, 'one edge for the one link');
+    const lost = await store.saveRecord(version, 'class', first, { abstract: false, is_a: held, properties: [] }, 'a', (await store.getRecord(version, 'class', first)).modified);
+    assert.deepStrictEqual([one.record.key, (lost.also ?? []).some((also) => also.key === edges[0].key)], [first, false], 'the other Subclass still makes it, so it stays');
+});
+
 // ---- a frozen release, and a Patch of it ----
 
 /** A fresh store holding `r3.0`, a fork of the slice, frozen. */
@@ -301,8 +319,8 @@ test('a local term or datatype given a vocabulary term\'s id is rewritten in eve
     addTerm(vocab, 'mlv:c-0009ff', raw.terms[LOCAL_TERM].label, raw.terms[LOCAL_TERM].definition);
     addTerm(vocab, 'mlv:c-0009fe', raw.terms[DATATYPE].label, raw.terms[DATATYPE].definition);
     const before = (await store.modelJson(version)).raw;
-    assert.ok((await store.reidentifyTerm(version, LOCAL_TERM, 'mlv:c-0009ff', 'a')).changed >= 1, 'records were rewritten');
-    await store.reidentifyTerm(version, DATATYPE, 'mlv:c-0009fe', 'a');
+    assert.ok((await store.reidentifyTerm(version, LOCAL_TERM, 'mlv:c-0009ff', 'property', 'a')).changed >= 1, 'records were rewritten');
+    await store.reidentifyTerm(version, DATATYPE, 'mlv:c-0009fe', 'datatype', 'a');
     const after = (await store.modelJson(version)).raw;
     assert.deepStrictEqual(genJsonSchema(openModel(after)), genJsonSchema(openModel(before)), 'the schema it generates is unchanged');
     assert.deepStrictEqual([JSON.stringify(after).includes(`"${LOCAL_TERM}"`), JSON.stringify(after).includes(DATATYPE)], [false, false], 'nothing names either');
@@ -317,10 +335,12 @@ test('a local term or datatype given a vocabulary term\'s id is rewritten in eve
 test('a vocabulary term the Version names wrongly is replaced by the one it means', async () => {
     const { store, vocab } = await fresh();
     addTerm(vocab, 'mlv:c-0009fd', 'The Right Name');
-    await refused(store.reidentifyTerm(version, 'mlv:c-0009aa', ASSET, 'a'), /names no term/, 'a term the Version does not name');
-    await refused(store.reidentifyTerm(version, VOCABULARY_TERM, LOCAL_TERM, 'a'), /not in the vocabulary/, 'a term the vocabulary does not hold');
+    await refused(store.reidentifyTerm(version, 'mlv:c-0009aa', ASSET, 'class', 'a'), /names no term/, 'a term the Version does not name');
+    await refused(store.reidentifyTerm(version, VOCABULARY_TERM, LOCAL_TERM, 'property', 'a'), /not in the vocabulary/, 'a term the vocabulary does not hold');
+    await refused(store.reidentifyTerm(version, VOCABULARY_TERM, 'mlv:c-0009fd', 'class', 'a'), /is not a class of Version/, 'a term not of the kind given');
+    await refused(store.reidentifyTerm(version, VOCABULARY_TERM, 'mlv:c-0009fd', 'verb', 'a'), /not on verb/, 'a kind the editor does not replace');
     const replaced = (async (from, to) => {
-        await store.reidentifyTerm(version, from, to, 'a');
+        await store.reidentifyTerm(version, from, to, 'property', 'a');
         const after = (await store.modelJson(version)).raw;
         return [rowsIn(after).some((row) => row.property === to), JSON.stringify(after).includes(`"${from}"`), after.terms[to].label];
     });
@@ -335,8 +355,50 @@ test('a term is not replaced by one a class has a row for too, its inherited row
     await store.saveRecord(version, 'class', 'mlv:c-000481', {
         ...child.body, properties: [...child.body.properties, { property: 'mlv:c-0009fd', types: ['string'], required: false }],
     }, 'a', child.modified);
-    await refused(store.reidentifyTerm(version, 'local:assetStructureName', 'mlv:c-0009fd', 'a'),
+    await refused(store.reidentifyTerm(version, 'local:assetStructureName', 'mlv:c-0009fd', 'property', 'a'),
         /Digital Object has a row for Asset Structure Name \(local:assetStructureName\) and for The Right Name \(mlv:c-0009fd\): remove one first/);
+});
+
+test('a term shared by a property and a class is replaced on the one record given, and on what names that record', () => {
+    // Asset's row Revision holds the Property class of the same term, whose Revision Of an edge reaches.
+    const held = [
+        record('t', 'class', 'local:asset', { properties: [{ property: 'local:rev', types: ['class:local:rev'], required: false }] }),
+        record('t', 'class', 'local:rev', { properties: [{ property: 'local:revOf', types: ['class:local:asset'], required: false }] }),
+        record('t', 'edge', 'local:e1', { domain: 'local:asset', range: 'local:asset', forward: { path: ['local:rev', 'local:revOf'] }, reverse: null }),
+        record('t', 'term', 'local:rev', { label: 'Revision Details', definition: '' }),
+    ];
+    const seen = ((done) => {
+        const body = ((kind, key) => done.records.find((one) => one.kind === kind && one.key === key)?.body);
+        return [body('class', 'local:asset').properties[0], Object.keys(Object.fromEntries(done.records.filter((one) => one.kind === 'class').map((one) => [one.key, 1]))),
+            body('edge', 'local:e1').forward.path, done.removed.map((one) => one.key)];
+    });
+    assert.deepStrictEqual(seen(reidentify(held, 'local:rev', 'mlv:c-0009fd', 'property')), [
+        { property: 'mlv:c-0009fd', types: ['class:local:rev'], required: false }, ['local:asset', 'local:rev'], ['mlv:c-0009fd', 'local:revOf'], [],
+    ], 'as a property: the row and the edge\'s path, the class and the local term kept');
+    assert.deepStrictEqual(seen(reidentify(held, 'local:rev', 'mlv:c-0009fd', 'class')), [
+        { property: 'local:rev', types: ['class:mlv:c-0009fd'], required: false }, ['local:asset', 'mlv:c-0009fd'], ['local:rev', 'local:revOf'], [],
+    ], 'as a class: the class and the row\'s type, the property and the path kept');
+    const both = reidentify(reidentify(held, 'local:rev', 'mlv:c-0009fd', 'class').records, 'local:rev', 'mlv:c-0009fc', 'property');
+    assert.deepStrictEqual(both.removed.map((one) => one.key), ['local:rev'], 'the local term goes once nothing names it');
+});
+
+test('a renamed property is renamed where a serialization names it, and a renamed value leaves a narrowing that names a class', () => {
+    const held = [
+        record('t', 'version', 't', { json: { schemaVersion: 'https://example.com/s', referenceProperty: 'local:ident' } }),
+        record('t', 'class', 'local:sync', { properties: [] }),
+        record('t', 'edge', 'local:e1', { domain: 'local:asset', range: 'local:asset', forward: { verb: 'local:has' }, narrow: { range: 'local:sync' } }),
+    ];
+    const body = ((done, kind) => done.records.find((one) => one.kind === kind).body);
+    assert.deepStrictEqual(body(reidentify(held, 'local:ident', 'mlv:c-0009fd', 'property'), 'version').json.referenceProperty, 'mlv:c-0009fd');
+    assert.deepStrictEqual(body(reidentify(held, 'local:sync', 'mlv:c-0009fd', 'value'), 'edge').narrow.range, 'local:sync');
+});
+
+test('a class never shares a term with another class or a vocabulary: a new one on its term, or one given theirs, is refused', async () => {
+    const { store } = await fresh();
+    await refused(store.saveRecord(version, 'class', STRUCTURE, { abstract: false, is_a: null, properties: [] }, 'a'), /exists; send the modified time/, 'a second record on the term');
+    await refused(store.reidentifyTerm(version, STRUCTURE, ASSET, 'class', 'a'), /are both a class of this Version/, 'a class given another class\'s term');
+    const [vocabulary] = Object.keys(raw.vocabularies);
+    await refused(store.reidentifyTerm(version, STRUCTURE, vocabulary, 'class', 'a'), /is already a vocabulary of this Version/, 'nor a vocabulary\'s');
 });
 
 // ---- Controlled Vocabularies imported from a view ----

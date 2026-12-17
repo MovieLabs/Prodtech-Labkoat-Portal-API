@@ -96,13 +96,16 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   of its own; both directions may be paths. A missing `reverse` is the forward verb's `pair`, and
   `null` is none, which the check warns of. Ask `openModel` for an edge's directions (`edgeEnds`,
   `reverseOf`), never read `reverse` yourself.
-- **An Entity's own row to an Entity is an edge, so an edge always records it** (`intrinsicLinks`,
-  `recordedLinks`, `linkEdges`, `unrecordedLinks`, `rowInverses`): one whose direction from that
-  class is the row alone. An edge whose two directions are rows records both. Saving a class makes
-  the edge for each of its links no edge records, taking as its inverse the verb the row's other
-  edges agree on (none where they have none or differ), and deletes the edges of a row it loses,
-  unless the edge's other direction is a row too; the save's answer lists both under `also`.
-  Deleting such an edge on its own is refused, and the check reports a row no edge records.
+- **A row reached from an Entity that holds an Entity is an edge, so an edge always records it**
+  (`intrinsicLinks`, `recordedLinks`, `linkEdges`, `unrecordedLinks`, `rowInverses`). A link is an
+  Entity reaching an Entity along a path of rows: one of its own, then a row of each Property class a
+  row holds, the last holding the Entity. A direct row is a path of one; a row in a Property class
+  makes a link from each Entity holding the class, and the edge recording it runs between the two
+  Entities, its direction that path. An edge whose two directions are paths records both. Saving a
+  class makes the edge for each link through its rows that no edge records, taking as its inverse the
+  verb the row's other edges agree on (none where they have none or differ), and deletes the edges of
+  a link it loses, unless the edge's other direction is a path too; the save's answer lists both under
+  `also`. Deleting such an edge on its own is refused, and the check reports a link no edge records.
 - **An edge reaches the Subclasses of its ends**, less `except` and the classes beneath them, and an
   end may be `narrow`ed to one value of a Controlled Vocabulary its class holds. `edgeCover` is the
   one answer to which classes an end is stated over, and both JSON and RDF take it, so the two never
@@ -146,10 +149,18 @@ the Version's records.
   Its forks keep the copies, so a patch builds as its release did; deleting a copy makes the fork read
   that term from the vocabulary again, and a copy is never saved with new wording. Every other term
   comes from the vocabulary when model.json is assembled, so a vocabulary edit reaches every Version
-  that is not frozen. `POST /versions/:version/reidentify` puts one term in another's place in
-  every record, a vocabulary term in place of a term the Version names wrongly or a local term. It is
-  refused where both terms are records of one kind, or a class
-  has a row for each, its inherited rows counted.
+  that is not frozen. `POST /versions/:version/reidentify` (`{from, to, kind}`) puts a vocabulary
+  term in place of one record's term, a term the Version names wrongly or a local term: the record of
+  `kind` and every record naming it take the new term, as `format.schema.json` says where each kind
+  is named; another kind of record sharing the old term keeps it, and the local term's record goes
+  once nothing names it. It is refused where the new term is already a record of that kind, or a
+  class has a row for each, its inherited rows counted.
+- **A term names one record the model refers to.** Classes, Controlled Vocabularies, named datatypes
+  and verbs are referred to by term id, so one term naming two of them is a check error
+  (`referencedAs`), and replacing one's term with another's is refused; two of one kind never share
+  a term, since records are keyed by kind and term. A property and a vocabulary's value are never
+  referred to, so either may share a term with anything (Version Info the class and the property;
+  Annotation the class and Purpose's value).
 - **A Version imports Controlled Vocabularies from the view it names** (`vocabularyView`,
   `store/viewVocabularies.js`): each scheme the view places is one, assembled into model.json with
   `imported: true` and its values read from the vocabulary; its record, if any, holds only settings, and

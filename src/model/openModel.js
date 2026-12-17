@@ -17,10 +17,8 @@ const NARROWABLE = ['string', 'integer', 'number', 'boolean'];
 /** The base datatypes a property may hold: those a named datatype narrows, and any. @public */
 export const BASE_DATATYPES = [...NARROWABLE, 'any'];
 
-/** A property type naming a class, as model.json writes it. */
-export const classType = ((classId) => `class:${classId}`);
 /** A property type naming a named datatype, as model.json writes it. */
-export const datatypeType = ((datatypeId) => `datatype:${datatypeId}`);
+const datatypeType = ((datatypeId) => `datatype:${datatypeId}`);
 /** The class a property type names, or null. */
 export const classIdOf = ((type) => (type.startsWith('class:') ? type.slice('class:'.length) : null));
 /** The named datatype a property type names, or null. */
@@ -262,45 +260,98 @@ export function openModel(raw) {
     });
     const edgeEnds = (() => raw.edges.flatMap(endsOf));
     /**
-     * An Entity's own rows to Entities, one link for each Entity a row holds: what an edge records.
+     * Every link: an Entity reaching an Entity along a path of rows, what an edge records. The path
+     * starts at one of the Entity's own rows and goes through the Property classes rows hold, each
+     * step a row of the class it is on (`owners`); the last row holds the Entity reached. A direct
+     * row is a path of one. The link's row is its last: `owner` and `property`. A Property class
+     * already on the path is not walked again.
      *
-     * @param {string} classId
-     * @returns {Array<{holder: string, property: string, target: string}>}
+     * @returns {Array<{holder: string, path: string[], owners: string[], owner: string, property: string, target: string}>}
      */
-    const intrinsicLinks = ((classId) => (isEntity(classId)
-        ? ownRows(classId).flatMap((row) => classTypes(row).filter(isEntity).map((target) => ({ holder: classId, property: row.property, target })))
-        : []));
-    /** A link as one string, to compare links by. */
-    const linkKey = (({ holder, property, target }) => `${holder} ${property} ${target}`);
+    let allLinks;
+    const everyLink = (() => {
+        allLinks ??= (() => {
+            const found = [];
+            const walk = ((holder, rows, owners) => {
+                const row = rows[rows.length - 1];
+                const path = rows.map((one) => one.property);
+                classTypes(row).forEach((held) => {
+                    if (isEntity(held)) {
+                        found.push({
+                            holder, path, owners, owner: owners[owners.length - 1], property: row.property, target: held,
+                        });
+                        return;
+                    }
+                    [...new Set([...ancestors(held), ...withSubclasses([held])])].filter((id) => !owners.includes(id))
+                        .forEach((id) => ownRows(id).forEach((next) => walk(holder, [...rows, next], [...owners, id])));
+                });
+            });
+            Object.keys(raw.classes).filter(isEntity).forEach((holder) => ownRows(holder).forEach((row) => walk(holder, [row], [holder])));
+            return found;
+        })();
+        return allLinks;
+    });
     /**
-     * The links an edge records: each direction leading from an Entity by its own row alone to a class
-     * that row holds, with `side`, the direction that is the row, and `inverse`, the other direction:
-     * a verb id, `'path'`, or `''` for none.
+     * The kinds of record the model refers to by id that a term is the term of: class, vocabulary,
+     * datatype, verb. A term should be one of them at most, or a reference to it could mean either.
+     * A property and a vocabulary's value are never referred to, so they may share a term with any.
+     *
+     * @param {string} id
+     * @returns {string[]}
+     */
+    const referencedAs = ((id) => Object.entries({
+        class: raw.classes, vocabulary: raw.vocabularies, datatype: raw.datatypes, verb: raw.verbs,
+    }).filter(([, section]) => section?.[id]).map(([kind]) => kind));
+    /** The Property classes an Entity holds, through its own rows and the Property classes they hold: where a row can make an edge. */
+    const heldClasses = (() => {
+        const held = new Set();
+        const walk = ((ids) => ids.forEach((id) => {
+            [...ancestors(id), ...withSubclasses([id])].filter((one) => !held.has(one)).forEach((one) => {
+                held.add(one);
+                walk(ownRows(one).flatMap(classTypes).filter((type) => !isEntity(type)));
+            });
+        }));
+        walk(Object.keys(raw.classes).filter(isEntity).flatMap((id) => ownRows(id).flatMap(classTypes)).filter((type) => !isEntity(type)));
+        return [...held];
+    });
+    /** The links whose path runs through a class's own rows: those its rows make or carry. */
+    const intrinsicLinks = ((classId) => everyLink().filter((link) => link.owners.includes(classId)));
+    /** A link as one string, to compare links by. Two routes through different Subclasses along the same rows are one link. */
+    const linkKey = (({ holder, path, target }) => `${holder} ${path.join('/')} ${target}`);
+    let byKey;
+    /** The first link with a key, or undefined. */
+    const linkAt = ((key) => {
+        byKey ??= new Map([...everyLink()].reverse().map((link) => [linkKey(link), link]));
+        return byKey.get(key);
+    });
+    /**
+     * The links an edge records: each direction whose path a link takes from the Entity at its start
+     * to the Entity at its end, with `side`, the direction that is the path, and `inverse`, the
+     * other direction: a verb id, `'path'`, or `''` for none.
      *
      * @param {object} edge
-     * @returns {Array<{holder: string, property: string, target: string, side: string, inverse: string}>}
+     * @returns {Array<{holder: string, path: string[], owners: string[], owner: string, property: string, target: string, side: string, inverse: string}>}
      */
     const recordedLinks = ((edge) => endsOf(edge)
-        .filter(({ holder, end, target }) => end.path?.length === 1 && isEntity(holder)
-            && ownRows(holder).some((row) => row.property === end.path[0] && classTypes(row).includes(target)))
-        .map(({
+        .filter(({ end }) => end.path?.length)
+        .flatMap(({
             holder, end, target, side,
         }) => {
+            const link = linkAt(linkKey({ holder, path: end.path, target }));
+            if (!link) return [];
             const other = side === 'forward' ? reverseOf(edge) : edge.forward;
-            return {
-                holder, property: end.path[0], target, side, inverse: other?.verb ?? (other?.path ? 'path' : ''),
-            };
+            return [{ ...link, side, inverse: other?.verb ?? (other?.path ? 'path' : '') }];
         }));
     /** The edges recording a link. */
     const linkEdges = ((link) => raw.edges.filter((edge) => recordedLinks(edge).some((one) => linkKey(one) === linkKey(link))));
-    /** Every Entity's links that no edge records. */
+    /** Every link that no edge records. */
     const unrecordedLinks = (() => {
         const recorded = new Set(raw.edges.flatMap(recordedLinks).map(linkKey));
-        return Object.keys(raw.classes).flatMap(intrinsicLinks).filter((link) => !recorded.has(linkKey(link)));
+        return everyLink().filter((link) => !recorded.has(linkKey(link)));
     });
     /** The inverses the edges recording a class's row take, each once: verb ids, `'path'`, `''`. */
-    const rowInverses = ((holder, property) => [...new Set(raw.edges.flatMap(recordedLinks)
-        .filter((one) => one.holder === holder && one.property === property).map((one) => one.inverse))]);
+    const rowInverses = ((owner, property) => [...new Set(raw.edges.flatMap(recordedLinks)
+        .filter((one) => one.owner === owner && one.property === property).map((one) => one.inverse))]);
     /**
      * The fewest classes whose Subclasses together make up what one end of an edge reaches: its
      * class, or where it has exceptions, the classes beneath it that hold none. What JSON and RDF
@@ -376,19 +427,20 @@ export function openModel(raw) {
      * What a client needs of the edge rules without holding them: `reach`, each edge's reach at both
      * ends by id, as `edgeReach`; `reverseByVerb`, the reverse an edge named by each verb takes when
      * it states none, as `reverseOf`; `recorded`, the links each edge records, by id, as
-     * `recordedLinks`, where it records any; `unrecorded`, as `unrecordedLinks`.
+     * `recordedLinks`, where it records any; `unrecorded`, as `unrecordedLinks`; `held`, as `heldClasses`.
      */
     const edgeFacts = (() => ({
         reach: Object.fromEntries(raw.edges.map((edge) => [edge.id, { domain: edgeReach(edge, 'domain'), range: edgeReach(edge, 'range') }])),
         reverseByVerb: Object.fromEntries(Object.keys(raw.verbs ?? {}).map((id) => [id, reverseOf({ forward: { verb: id } })])),
         recorded: Object.fromEntries(raw.edges.map((edge) => [edge.id, recordedLinks(edge)]).filter(([, links]) => links.length)),
         unrecorded: unrecordedLinks(),
+        held: heldClasses(),
     }));
 
     return {
         raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows, heldTwice,
-        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, reverseOf, edgeEnds, intrinsicLinks, linkKey, recordedLinks, linkEdges, unrecordedLinks, rowInverses, edgeReach, edgeCover, edgeFacts, narrowingOf,
+        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, reverseOf, edgeEnds, everyLink, intrinsicLinks, heldClasses, referencedAs, linkKey, recordedLinks, linkEdges, unrecordedLinks, rowInverses, edgeReach, edgeCover, edgeFacts, narrowingOf,
         reachableProperties, holders, listedValues, valuePath, rowOf, rowsAt, heldAt, lastRows, everyRow, usedProperties, propertyIds,
         rowsOfDatatype, rowsUsing,
     };

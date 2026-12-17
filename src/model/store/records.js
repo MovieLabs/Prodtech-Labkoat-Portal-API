@@ -16,7 +16,8 @@
  * @module model/store/records
  */
 
-import { classIdOf, classType, datatypeIdOf, datatypeType } from '../openModel.js';
+import { renamedIn } from '../format.js';
+import { classIdOf, datatypeIdOf } from '../openModel.js';
 import { on } from '../serializations/findings.js';
 import { TERM_ID, isLocal, termEntry } from '../terms.js';
 
@@ -298,38 +299,35 @@ export function diffRecords(from, to) {
 }
 
 /**
- * Records with one term id replaced by another everywhere it appears, as a key or a value: a
- * vocabulary term in place of a term the Version names wrongly, or of a local term. The replaced
- * term's own `term` record goes.
+ * Records with one record's term put in place of another: a class, property, Controlled Vocabulary,
+ * datatype, verb or value takes a vocabulary term in place of one it names wrongly, or of a local
+ * term. Its own record is keyed by the new term, and every record naming it names the new one,
+ * where the shape says that kind is named (`renamedIn`): another kind of record the same term
+ * names keeps it. The old term's `term` record goes once no record names the term.
  *
  * @param {Array<object>} records - Every record of one Version
  * @param {string} from - e.g. `local:assetGroup`
  * @param {string} to - e.g. `mlv:c-0005b0`
+ * @param {string} kind - The kind of record renamed: class, property, vocabulary, datatype, verb or value
  * @returns {{records: Array<object>, changed: Array<object>, removed: Array<object>}} All records after
  *   the change, the ones whose body or key changed, and the ones that went
  */
-export function reidentify(records, from, to) {
-    const swaps = new Map([[from, to], [classType(from), classType(to)], [datatypeType(from), datatypeType(to)]]);
-    const swap = ((text) => swaps.get(text) ?? text);
-    const rewrite = ((value) => {
-        if (typeof value === 'string') return swap(value);
-        if (Array.isArray(value)) return value.map(rewrite);
-        if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, inner]) => [swap(key), rewrite(inner)]));
-        return value;
-    });
-    const removed = [];
+export function reidentify(records, from, to, kind) {
     const changed = [];
-    const after = records.flatMap((one) => {
-        if (one.kind === 'term' && one.key === from) {
-            removed.push(one);
-            return [];
-        }
-        const key = one.kind === 'edge' || one.kind === 'version' ? one.key : swap(one.key);
-        const body = rewrite(one.body);
-        if (key === one.key && canonical(body) === canonical(one.body)) return [one];
+    const fromIsClass = records.some((one) => one.kind === 'class' && one.key === from);
+    const rewritten = records.map((one) => {
+        if (one.kind === 'term') return one;
+        const key = one.kind === kind && one.key === from ? to : one.key;
+        const body = renamedIn(one.kind, one.body, kind, from, to, fromIsClass);
+        if (key === one.key && body === one.body) return one;
         const next = { ...one, ...record(one.version, one.kind, key, body) };
         changed.push({ was: one, now: next });
-        return [next];
+        return next;
     });
-    return { records: after, changed, removed };
+    const stillNamed = termIdsIn({
+        edges: [],
+        named: rewritten.filter((one) => one.kind !== 'term').map((one) => [one.kind === 'edge' || one.kind === 'version' ? null : one.key, one.body]),
+    }).has(from);
+    const removed = stillNamed ? [] : rewritten.filter((one) => one.kind === 'term' && one.key === from);
+    return { records: rewritten.filter((one) => !removed.includes(one)), changed, removed };
 }

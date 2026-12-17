@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import {
-    changed, excepting, nested, sharedTerm, slice,
+    DETAILS, REVISION_OF, changed, detailing, excepting, nested, sharedTerm, slice,
 } from '../../fixtures/slice.mjs';
 import { openModel } from '../../openModel.js';
 import { SERIALIZATIONS } from '../index.js';
@@ -48,6 +48,30 @@ test('a Subclass-only property used elsewhere is a warning, not a violation', ()
 
 test('an edge verb is a property beneath the generic verb, inverse of the intrinsic end', () => {
     assert.match(ontology, /omc:forAsset\n[^.]*rdfs:subPropertyOf omc:for[^.]*owl:inverseOf omc:hasAssetStructure/s);
+});
+
+// Asset holds Details, a Property class of the same term, whose Revision Of holds an Asset, and an edge runs along it.
+const detailed = (() => detailing((m) => m.edges.push({
+    id: 'local:e9', domain: 'mlv:c-000034', range: 'mlv:c-000034', forward: { path: [DETAILS, REVISION_OF] }, reverse: { verb: 'local:for' },
+})));
+
+test('an edge end through a Property class is a property between the Entities, defined by the path and inverse of the other end', () => {
+    const m = openModel(detailed());
+    const turtle = genOntology(m);
+    const blockNamed = ((name) => turtle.split('\n\n').find((one) => one.startsWith(`omc:${name}\n`)) ?? '');
+    assert.deepStrictEqual(checkTurtle(turtle, genShapes(m), m.raw.version.rdf.namespace).problems, [], 'it parses, and nothing dangles');
+    assert.match(blockNamed('isRevisionOfAsset'), /schema:domainIncludes omc:Asset ;.*?owl:propertyChainAxiom \( omc:hasDetails omc:isRevisionOf \) ;\s+owl:inverseOf omc:forAsset/s);
+    assert.match(blockNamed('forAsset'), /owl:inverseOf [^.]*omc:isRevisionOfAsset/);
+    assert.deepStrictEqual([/inverseOf/.test(blockNamed('isRevisionOf')), /isRevisionOfAsset(Usage|Value)Shape/.test(genShapes(m))], [false, false],
+        'the row\'s own property, whose subject is Details, is no inverse; and the path\'s property, never written, has no shape');
+});
+
+test('a path\'s property named as another property is is a clash the RDF check reports', () => {
+    const m = openModel(detailing((one) => {
+        one.edges.push({ id: 'local:e9', domain: 'mlv:c-000034', range: 'mlv:c-000034', forward: { path: [DETAILS, REVISION_OF] }, reverse: null, rdf: { forward: { name: 'hasDetails' } } });
+    }));
+    const said = SERIALIZATIONS.find((one) => one.name === 'rdf').check(m).filter((one) => /hasDetails/.test(one.message)).map((one) => one.severity);
+    assert.deepStrictEqual(said, ['error']);
 });
 
 test('an optional list holding at least two when given is, in SHACL, none or at least two', () => {

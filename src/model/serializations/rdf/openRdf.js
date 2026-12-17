@@ -48,8 +48,15 @@ export function openRdf(model) {
     const valueName = ((vocabularyId, value) => model.valuePath(vocabularyId, value).map((one) => pascal(model.label(one.term))).join('') || 'Value');
     const derivedVerbName = ((verbId) => camel(model.label(verbId)));
     const verbName = ((verbId) => model.verb(verbId)?.rdf?.name ?? derivedVerbName(verbId));
-    /** An edge direction's name as generated: its property's, or its verb's and its target's. */
-    const derivedEndName = (({ end, target }) => (end.path ? propertyName(end.path[end.path.length - 1]) : `${verbName(end.verb)}${className(target)}`));
+    /**
+     * An edge direction's name as generated: a path of one row is its property's; a longer path, its
+     * last property's and its target's (`isRevisionOfAsset`); a verb, the verb's and its target's.
+     */
+    const derivedEndName = (({ end, target }) => {
+        if (!end.path) return `${verbName(end.verb)}${className(target)}`;
+        const last = propertyName(end.path[end.path.length - 1]);
+        return end.path.length > 1 ? `${last}${className(target)}` : last;
+    });
     /** An edge direction's name, from `edgeEnds`. */
     const endName = ((one) => one.edge.rdf?.[one.side]?.name ?? derivedEndName(one));
 
