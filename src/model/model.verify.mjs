@@ -83,13 +83,17 @@ const named = changed((m) => {
     });
 });
 const EDGE_GROUPS = [
-    ['an intrinsic edge is listed by the class whose row holds it', ASSET, model, { intrinsic: [{ edge: 'mlv:e-000001', side: 'forward' }], reverses: [], verbs: [] }],
-    ['its verb back is listed by the class it reaches, as a reverse', STRUCTURE, model, { intrinsic: [], reverses: [{ edge: 'mlv:e-000001', side: 'reverse' }], verbs: [] }],
+    ['an intrinsic edge is listed by the class whose row holds it', ASSET, model, { intrinsic: [{ edge: 'mlv:e-000001', side: 'forward' }], verbs: [], reverses: [] }],
+    ['its verb back is listed by the class it reaches, as a reverse', STRUCTURE, model, { intrinsic: [], verbs: [], reverses: [{ edge: 'mlv:e-000001', side: 'reverse' }] }],
     ['an edge a verb names is listed by its domain after its intrinsic edges', ASSET, openModel(named), {
-        intrinsic: [{ edge: 'mlv:e-000001', side: 'forward' }], reverses: [], verbs: [{ edge: 'mlv:e-000002', side: 'forward' }],
+        intrinsic: [{ edge: 'mlv:e-000001', side: 'forward' }], verbs: [{ edge: 'mlv:e-000002', side: 'forward' }], reverses: [],
     }],
 ];
 for (const [name, classId, m, wanted] of EDGE_GROUPS) test(name, () => assert.deepStrictEqual(m.classEdges(classId), wanted));
+
+test('the groups come in the order every reader lists them: intrinsic, verbs, then reverses', () => {
+    assert.deepStrictEqual(Object.keys(model.classEdges(ASSET)), ['intrinsic', 'verbs', 'reverses']);
+});
 
 test('the edge facts give each class listing edges its groups, and no other class', () => {
     assert.deepStrictEqual(Object.keys(model.edgeFacts().byClass), [ASSET, STRUCTURE]);

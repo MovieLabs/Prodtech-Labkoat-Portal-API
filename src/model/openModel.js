@@ -425,12 +425,13 @@ export function openModel(raw) {
     const valuePath = ((vocabularyId, value) => pathTo(raw.vocabularies[vocabularyId]?.values ?? [], value));
     /**
      * The edges a class lists, as each direction starting at it, `{edge, side}` (`side` being
-     * `forward` or `reverse`), in three groups: `intrinsic`, held in one of its rows, in the order of
-     * its rows; `reverses`, the verb back to it of an intrinsic edge from another class; `verbs`, named
-     * by a verb, the reverse said with it. The last two are in the order the edges are stored.
+     * `forward` or `reverse`), in three groups, in the order every reader lists them: `intrinsic`, held
+     * in one of its rows, in the order of its rows; `verbs`, named by a verb, the reverse said with it;
+     * `reverses`, the verb back to it of an intrinsic edge from another class. The last two are in the
+     * order the edges are stored.
      *
      * @param {string} classId
-     * @returns {{intrinsic: object[], reverses: object[], verbs: object[]}}
+     * @returns {{intrinsic: object[], verbs: object[], reverses: object[]}}
      */
     const classEdges = ((classId) => {
         const starting = edgeEnds().filter((one) => one.holder === classId);
@@ -438,8 +439,8 @@ export function openModel(raw) {
         const direction = ((one) => ({ edge: one.edge.id, side: one.side }));
         return {
             intrinsic: starting.filter((one) => one.end.path).sort((a, b) => rowAt(a) - rowAt(b)).map(direction),
-            reverses: starting.filter((one) => one.side === 'reverse' && one.end.verb && one.edge.forward.path).map(direction),
             verbs: starting.filter((one) => one.side === 'forward' && one.end.verb).map(direction),
+            reverses: starting.filter((one) => one.side === 'reverse' && one.end.verb && one.edge.forward.path).map(direction),
         };
     });
 
