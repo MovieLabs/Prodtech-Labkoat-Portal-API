@@ -55,7 +55,7 @@ const recordAtPath = ((raw, path) => {
 
 /** Where a path of rows from a class stops leading to its target, in words. */
 const pathBreak = ((model, holder, path, target) => {
-    const said = path.map(model.label).join(' › ');
+    const said = model.pathLabel(path);
     let at = [holder];
     for (const [step, propertyId] of path.entries()) {
         if (!model.rowsAt(at, propertyId).length) {
@@ -282,7 +282,7 @@ export function checkModel(model) {
     model.unrecordedLinks().forEach(({
         holder, path, owner, property, target,
     }) => {
-        const from = path.length > 1 ? ` from ${model.label(holder)} (${path.map(model.label).join(' › ')})` : '';
+        const from = path.length > 1 ? ` from ${model.label(holder)} (${model.pathLabel(path)})` : '';
         add('error', on('class', owner), `${model.label(property)} holds ${model.label(target)}, an Entity, and no edge records it${from}`);
     });
     const edgeIds = new Set();

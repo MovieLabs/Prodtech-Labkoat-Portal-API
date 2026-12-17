@@ -43,7 +43,7 @@ export function checkJson(model) {
         }
         if (!json.isTyped(id) && !KEY.test(json.className(id))) add('error', on('class', id), `JSON name ${json.className(id)} is not letters and digits starting with a letter`);
         (c.json?.mergeKey ?? []).forEach((path) => {
-            const words = path.map(model.label).join(' › ');
+            const words = model.pathLabel(path);
             const missed = model.missedStep(id, path);
             if (!model.isEntity(id)) add('error', on('class', id), `has the merge key ${words}, which only an Entity has`);
             else if (missed >= 0) add('error', on('class', id), `merge key ${words}: ${model.label(path[missed])} is not a row where the key takes it`);

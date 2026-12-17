@@ -105,7 +105,7 @@ export function genEdgeRows(model) {
             const byPath = new Map();
             const holding = classIds.filter((classId) => {
                 if (end.verb || model.lastRows(classId, end.path).length) return true;
-                problems.push(`${edge.id}: ${model.label(classId)} is beneath ${model.label(edge[from])} but has no ${end.path.map(model.label).join(' › ')}, so cannot store it`);
+                problems.push(`${edge.id}: ${model.label(classId)} is beneath ${model.label(edge[from])} but has no ${model.pathLabel(end.path)}, so cannot store it`);
                 return false;
             });
             holding.forEach((classId) => ranges.forEach((_, rangeType) => {

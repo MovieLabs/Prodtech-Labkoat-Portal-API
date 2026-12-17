@@ -55,6 +55,8 @@ export function openModel(raw) {
     const prop = ((id) => raw.properties[id]);
     /** A thing's model name: its term's preferred label. */
     const label = ((id) => term(id)?.label ?? id);
+    /** A path of rows in words, its steps parted by a middle dot: `Participant · Participant Function · Role`. */
+    const pathLabel = ((path) => path.map(label).join(' · '));
 
     /** The classes a row holds. A row says what it holds; its term only names it (ADR-0010). */
     const classTypes = ((row) => (row?.types ?? []).map(classIdOf).filter(Boolean));
@@ -462,7 +464,7 @@ export function openModel(raw) {
     }));
 
     return {
-        raw, term, cls, prop, label, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
+        raw, term, cls, prop, label, pathLabel, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows, heldTwice,
         subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, reverseOf, edgeEnds, everyLink, intrinsicLinks, heldClasses, referencedAs, linkKey, recordedLinks, linkEdges, unrecordedLinks, rowInverses, edgeReach, edgeCover, classEdges, edgeFacts, narrowingOf,
         reachableProperties, holders, listedValues, valuePath, rowOf, rowsAt, heldAt, lastRows, everyRow, usedProperties, propertyIds,
