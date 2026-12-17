@@ -93,7 +93,7 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 - **An edge is one record of the Version** (OMC-Development ADR-0008), between two Entities, its
   `domain` holding the `forward` direction and its `range` the `reverse`. A direction is a `path` of
   rows to an intrinsic property, whose cardinality is the last row's, or a `verb` with a cardinality
-  of its own; both directions may be paths. A missing `reverse` is the forward verb's `pair`, and
+  of its own, which only limits it: a verb's direction with none reaches any number; both directions may be paths. A missing `reverse` is the forward verb's `pair`, and
   `null` is none, which the check warns of. Ask `openModel` for an edge's directions (`edgeEnds`,
   `reverseOf`), never read `reverse` yourself.
 - **A row reached from an Entity that holds an Entity is an edge, so an edge always records it**

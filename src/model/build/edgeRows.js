@@ -66,9 +66,12 @@ export function genEdgeRows(model) {
         if (end.verb) return json.verbKey(end.verb);
         return json.endsOnMap(classId, end.path) ? rangeType : json.keysAlong(classId, end.path).at(-1);
     });
-    /** How many a direction may hold: a verb's own cardinality, or the last row's; absent, any number. */
+    /**
+     * How many a direction may hold, undefined for any number: a verb's own cardinality, none setting no
+     * limit, or the last row's, none holding one.
+     */
     const maxItemsOf = ((end, classId) => {
-        if (end.verb) return end.cardinality ? (end.cardinality.maxItems ?? undefined) : 1;
+        if (end.verb) return end.cardinality?.maxItems ?? undefined;
         const [row] = model.lastRows(classId, end.path);
         if (!row) return undefined;
         return row.cardinality ? (row.cardinality.maxItems ?? undefined) : 1;

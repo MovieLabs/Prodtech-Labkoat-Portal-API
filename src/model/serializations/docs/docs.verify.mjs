@@ -56,7 +56,7 @@ test('a class\'s properties and relationships are Tables apart, as a document ci
     assert.match(properties.caption, /^Attributes for Asset/);
     assert.doesNotMatch(properties.markdown, /Relationships for/);
     assert.equal(edges.caption, 'Relationships for Asset');
-    assert.match(edges.markdown, /has→<br>←for/);
+    assert.match(edges.markdown, /has→\[…\]<br>←for\[…\]/);
 });
 
 test('a row a class specializes is written once per Specialization, named on the first, said to be suggested', () => {

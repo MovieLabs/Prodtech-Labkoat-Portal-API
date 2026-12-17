@@ -60,10 +60,16 @@ const EDGE_ROWS = [
         const row = rowAt('Asset', 'AssetStructure');
         return [row?.predicate, row?.inverse.path, row?.maxItems];
     }, ['AssetStructure', 'edges.for.Asset', 1]],
-    ['its back edge is a row under its verb, its RDF property the one the RDF writes, its reverse the property', () => {
+    ['its back edge is a row under its verb, its RDF property the one the RDF writes, its reverse the property, any number', () => {
         const row = rowAt('AssetStructure', 'edges.for.Asset');
-        return [row?.omcPredicate, row?.inverse.path];
-    }, ['omc:forAsset', 'AssetStructure']],
+        return [row?.omcPredicate, row?.inverse.path, row?.maxItems];
+    }, ['omc:forAsset', 'AssetStructure', undefined]],
+    ['a verb\'s direction given a cardinality reaches at most its max', () => {
+        const limited = slice();
+        const edge = limited.edges.find((one) => one.id === 'mlv:e-000001');
+        edge.reverse = { ...openModel(limited).reverseOf(edge), cardinality: { minItems: 0, maxItems: 1 } };
+        return genEdgeRows(openModel(limited)).document.rows.find((one) => one.domain === 'AssetStructure' && one.path === 'edges.for.Asset')?.maxItems;
+    }, 1],
     ['the inverse map pairs each predicate with its reverse\'s', () => [edgeRows.inverses.for, edgeRows.inverses.AssetStructure], ['AssetStructure', 'for']],
 ];
 for (const [name, got, wanted] of EDGE_ROWS) test(name, () => assert.deepStrictEqual(got(), wanted));

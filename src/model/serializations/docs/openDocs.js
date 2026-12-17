@@ -98,7 +98,7 @@ export function openDocs(model) {
     const directionWord = ((end) => (end.verb ? verbWord(end.verb) : camel(model.label(end.path[end.path.length - 1]))));
     /** Whether a direction of an edge may reach more than one. */
     const reachesMany = ((end) => {
-        if (end.verb) return Boolean(end.cardinality);
+        if (end.verb) return end.cardinality?.maxItems !== 1;
         const last = end.path[end.path.length - 1];
         return Object.keys(raw.classes).flatMap(model.allRows).some((row) => row.property === last && model.isList(row));
     });

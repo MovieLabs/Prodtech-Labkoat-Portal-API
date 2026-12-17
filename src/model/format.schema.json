@@ -672,7 +672,8 @@
           "description": "A verb of the Version (verbs)."
         },
         "cardinality": {
-          "$ref": "#/$defs/cardinality"
+          "$ref": "#/$defs/cardinality",
+          "description": "A verb's direction: how many it may reach. Absent, any number."
         }
       },
       "oneOf": [

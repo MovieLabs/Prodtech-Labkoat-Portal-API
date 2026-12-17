@@ -11,7 +11,7 @@ exports[`a verb edge is a row from its domain, its reverse after it, its far end
 
 | **Domain** | **Relationship** | **Range** | **Notes** |
 | --- | --- | --- | --- |
-| [*Asset*](mlv:c-000034) | has→<br>←for | [*Asset Structure\\[Mesh\\]*](mlv:c-000035) | A note. |
+| [*Asset*](mlv:c-000034) | has→[…]<br>←for[…] | [*Asset Structure\\[Mesh\\]*](mlv:c-000035) | A note. |
 `;
 
 exports[`every record of the slice, as the documents write it 1`] = `
