@@ -18,9 +18,6 @@ export const TERM_ID = new RegExp(FORMAT.$defs.termId.pattern);
 
 const LOCAL = 'local:';
 
-/** The id a Version gives a local term, from a token. */
-export const localId = ((token) => `${LOCAL}${token}`);
-
 /** Whether a term is local: its id is the Version's own, not the vocabulary's. */
 export const isLocal = ((id) => id.startsWith(LOCAL));
 

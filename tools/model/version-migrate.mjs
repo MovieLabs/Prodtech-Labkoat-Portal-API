@@ -8,18 +8,8 @@
  * Several migrations, comma-separated, run in that order on the records each leaves, and are written
  * once: a Version several format changes behind passes the shape check only when all are made.
  *
- * - `drop-mixins` takes the Mixin fields off every class, refusing a Version that has a Mixin.
- * - `drop-closed` takes the `closed` flag off every class: every class is closed.
- * - `rows-hold-types` copies each property record's types and vocabulary onto every class row using
- *   it, taking them off the record (ADR-0010).
- * - `type-always-required` takes `required` off each Type field, now every Type is required.
- * - `draft-to-local` writes every term and edge the Version holds itself as `local:` where it is
- *   written `draft:`, and takes the `status` off a local term's record.
- * - `verbs-camel-case` writes each verb's name in camelCase (`Features In` → `featuresIn`).
- * - `drop-layout` takes `json.layout` off the Version: where the JSON Schema writes each definition
- *   follows from the model.
- * - `drop-entity-map` takes `json.entityMap` off every property: a row is written as a map when its
- *   range names an abstract Entity.
+ * Each migration is described where `migrations.js` defines it; with none defined, the tool has
+ * nothing to run.
  *
  * `snapshot` rewrites the folder's files. `db` reads the Version from `model_records`, says what it
  * would change, and checks what it would load as a write does; only with `--write` does it write the
