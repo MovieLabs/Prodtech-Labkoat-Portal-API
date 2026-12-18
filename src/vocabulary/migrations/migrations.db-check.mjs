@@ -1,7 +1,7 @@
 /**
  * The vocabulary's own migrations against Mongo (ADR-0006, types 5 and 7): applied as a unit of
- * work, the seed facets and adding them again, and the Dictionaries migration on data in the shape
- * before it. What every database's migrations share is in `src/migrations.db-check.mjs`.
+ * work, the seed facets and adding them again, and the Dictionaries and definition full-stop migrations
+ * on data in the shape before them. What every database's migrations share is in `src/migrations.db-check.mjs`.
  */
 
 import assert from 'node:assert/strict';
@@ -16,6 +16,7 @@ import { addFacetSeeds } from '../store/facetSeeds.js';
 import { TAG_FACET_ID } from '../tags.js';
 
 import dictionaries from './0002-dictionaries.js';
+import definitionFullStops from './0004-definition-full-stops.js';
 
 import { vocabularyMigrations } from './index.js';
 
@@ -86,4 +87,21 @@ test('the Dictionaries migration organises data from before it, and changes noth
 
     await vocabCollection(VOCAB_VIEWS).insertOne({ ...named('Stray'), _id: 'view:stray', labelStyle: 'plain', member: [] });
     await assert.rejects(applyDictionaries(), { name: 'ValidationError' }, 'a view with no Dictionary and none named for it refuses it');
+});
+
+test('the full-stop migration ends each definition the rule ends, with history, and changes nothing run again', async () => {
+    await vocabCollection(VOCAB_TERMS).insertMany([
+        { ...named('Unended'), _id: 'mlv:c-0b0001', status: 'published', definition: { en: 'A frame rate (frames per second)', fr: 'Une suite ordonnée' } },
+        { ...named('Ended'), _id: 'mlv:c-0b0002', status: 'published', definition: { en: 'Already ended.' } },
+        { ...named('Unfinished'), _id: 'mlv:c-0b0003', status: 'published', definition: { en: 'One of the following:' } },
+    ]);
+    await forget(definitionFullStops.id);
+    const done = await applyMigration(definitionFullStops);
+    assert.deepStrictEqual(
+        [done.summary.terms.filter((id) => id.startsWith('mlv:c-0b')), (await term('mlv:c-0b0001')).definition, (await term('mlv:c-0b0003')).definition.en, await lastActor('mlv:c-0b0001')],
+        [['mlv:c-0b0001'], { en: 'A frame rate (frames per second).', fr: 'Une suite ordonnée.' }, 'One of the following:', 'migration:0004-definition-full-stops'],
+    );
+    await forget(definitionFullStops.id);
+    const rerun = await applyMigration(definitionFullStops);
+    assert.deepStrictEqual([rerun.summary.definitionsEnded, rerun.written], [0, 0], 'run again, it changes nothing');
 });

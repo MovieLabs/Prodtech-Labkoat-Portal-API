@@ -20,9 +20,10 @@ import indexes from './0000-indexes.js';
 import facetSeeds from './0001-facet-seeds.js';
 import dictionaries from './0002-dictionaries.js';
 import referenceIndexes from './0003-reference-indexes.js';
+import definitionFullStops from './0004-definition-full-stops.js';
 
 /** Every migration, in the order they apply. */
-const MIGRATIONS = [indexes, facetSeeds, dictionaries, referenceIndexes];
+const MIGRATIONS = [indexes, facetSeeds, dictionaries, referenceIndexes, definitionFullStops];
 
 /** The vocabulary's set. A rehearsal copies its records, id counters and ledger, not its history. */
 export const vocabularyMigrations = migrationSet({
