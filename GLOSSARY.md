@@ -23,8 +23,9 @@ The description of the Model's classes, properties and relationships.
 _Avoid_: schema, Entity Structure
 
 **Serialisation**:
-One encoding of the Meta-model, such as OMC-JSON or OMC-RDF.
-_Avoid_: format, schema (for RDF)
+One encoding of the Meta-model, such as OMC-JSON or OMC-RDF. The editors' **Format** select
+chooses whose names are shown: the Meta-model's own, or one Serialisation's.
+_Avoid_: schema (for RDF)
 
 **Store of record**:
 The one authoritative copy of a part of the Model.
