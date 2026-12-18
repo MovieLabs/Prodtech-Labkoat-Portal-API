@@ -47,7 +47,7 @@ const REFUSALS = [
     ['a row naming a property that does not exist', (m) => { m.classes['mlv:c-000034'].properties.push({ property: 'mlv:c-0000ZZ', required: false }); }, /shape|not a property/],
     ['an edge path that does not lead to its range', (m) => { m.edges[0].forward.path = ['mlv:c-000553']; }, /the path .* leads from Asset to .*, not to Asset Structure/],
     ['an edge to a class that is not an Entity', (m) => { m.edges[0].range = 'mlv:c-00004D'; }, /is not an Entity/],
-    ['two edges holding one verb to one Entity', (m) => { m.edges.push({ ...structuredClone(m.edges[0]), id: 'edge:12' }); }, /for to Asset is held by two edges/],
+    ['two edges holding one verb to one Entity', (m) => { m.edges.push({ ...structuredClone(m.edges[0]), id: 'edge:12' }); }, /its reverse, Asset Structure for Asset, is also the reverse of edge:11, Asset → Asset Structure along Asset Structure: JSON and RDF cannot tell the two apart/],
     ['an edge naming a verb the Version does not have', (m) => {
         m.edges[0].reverse.verb = 'local:has';
         m.terms['local:has'] = { label: 'Has', definition: '' };

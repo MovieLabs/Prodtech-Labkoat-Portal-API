@@ -307,7 +307,13 @@ export function checkModel(model) {
         });
     });
     const held = new Map();
-    model.edgeEnds().forEach(({ edge, end, holder, target }) => {
+    /** An edge as it is drawn: its domain to its range, and the verb or path its forward runs along. */
+    const runs = ((edge) => (edge.forward.path
+        ? `${model.label(edge.domain)} → ${model.label(edge.range)} along ${model.pathLabel(edge.forward.path)}`
+        : `${model.label(edge.domain)} ${model.label(edge.forward.verb)} ${model.label(edge.range)}`));
+    model.edgeEnds().forEach(({
+        edge, side, end, holder, target,
+    }) => {
         const where = on('edge', edge.id, `${edge.id} ${model.label(holder)} → ${model.label(target)}`);
         if (end.path) {
             // A path that stopped reaching its target keeps its edge, flagged rather than deleted.
@@ -322,10 +328,13 @@ export function checkModel(model) {
         // A symmetric edge (related, both ways) holds the same verb at both ends: one edge, not two.
         // Edges narrowed differently are different edges.
         const key = `${holder} ${end.verb} ${target} ${JSON.stringify(edge.narrow ?? null)}`;
-        if (held.has(key) && held.get(key) !== edge) {
-            add('error', { where: where.where, about: [...where.about, { kind: 'edge', key: held.get(key).id }] }, `${model.label(end.verb)} to ${model.label(target)} is held by two edges`);
+        const other = held.get(key);
+        if (other && other.edge !== edge) {
+            add('error', { where: `${edge.id} ${runs(edge)}`, about: [...where.about, { kind: 'edge', key: other.edge.id }] },
+                `its ${side}, ${model.label(holder)} ${model.label(end.verb)} ${model.label(target)}, is also the ${other.side} of ${other.edge.id}, ${runs(other.edge)}: `
+                + 'JSON and RDF cannot tell the two apart');
         }
-        held.set(key, edge);
+        held.set(key, { edge, side });
     });
 
     // What each serialization needs of the model; a model it cannot write is refused like any other.
