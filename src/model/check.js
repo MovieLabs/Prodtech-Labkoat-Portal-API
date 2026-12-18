@@ -287,7 +287,7 @@ export function checkModel(model) {
     });
     const edgeIds = new Set();
     raw.edges.forEach((edge) => {
-        const where = on('edge', edge.id, `edge ${edge.id} ${model.label(edge.domain)} → ${model.label(edge.range)}`);
+        const where = on('edge', edge.id, `${edge.id} ${model.label(edge.domain)} → ${model.label(edge.range)}`);
         if (edgeIds.has(edge.id)) add('error', where, 'the id is held by two edges');
         edgeIds.add(edge.id);
         [edge.domain, edge.range].forEach((id) => {
@@ -308,7 +308,7 @@ export function checkModel(model) {
     });
     const held = new Map();
     model.edgeEnds().forEach(({ edge, end, holder, target }) => {
-        const where = on('edge', edge.id, `edge ${edge.id} ${model.label(holder)} → ${model.label(target)}`);
+        const where = on('edge', edge.id, `${edge.id} ${model.label(holder)} → ${model.label(target)}`);
         if (end.path) {
             // A path that stopped reaching its target keeps its edge, flagged rather than deleted.
             if (raw.classes[holder] && !model.pathReaches(holder, end.path, target)) {

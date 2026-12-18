@@ -195,7 +195,8 @@ export function declarations(model) {
             });
             one.entityRange = true;
             const verbName = rdf.verbName(end.verb);
-            one.subPropertyOf = omc(verbName);
+            // A direction named as its own verb is that verb's property, not a narrower one.
+            if (verbName !== name) one.subPropertyOf = omc(verbName);
             one.labels.add(`${model.label(end.verb).toLowerCase()} ${model.label(target).toLowerCase()}`);
             const verb = property(verbName);
             verb.verbs.add(end.verb);

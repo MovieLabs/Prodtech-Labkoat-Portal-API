@@ -1,5 +1,7 @@
 /**
- * The RDF check: the names OMC-RDF derives must not collide, and each override is listed.
+ * The RDF check: the names OMC-RDF derives must not collide, and each override is listed. An edge's
+ * direction named as a verb is merged into that verb's own property, which is meant only for a
+ * direction of that verb ("the verb alone"); named as a property, it is merged into the property.
  *
  * @module model/serializations/rdf/check
  */
@@ -28,6 +30,7 @@ export function checkRdf(model) {
     Object.entries(raw.properties).forEach(([id, p]) => listOverride('property', id, p, 'property'));
     Object.entries(raw.vocabularies).forEach(([id, v]) => listOverride('vocabulary', id, v, 'value-set class'));
     Object.entries(raw.datatypes).forEach(([id, d]) => listOverride('datatype', id, d, 'datatype'));
+    Object.entries(raw.verbs).forEach(([id, v]) => listOverride('verb', id, v, 'verb'));
 
     const classes = Object.keys(raw.classes);
     classes.forEach((id) => {
@@ -43,7 +46,24 @@ export function checkRdf(model) {
         ...model.propertyIds().map((id) => [rdf.propertyName(id), named('property', id)]),
         // A path through a Property class is a property of its own; edges giving one name share it, as several chains.
         ...new Map(model.edgeEnds().filter(({ end }) => end.path?.length > 1).reverse()
-            .map((at) => [rdf.endName(at), named('edge', at.edge.id, `edge ${at.edge.id}`)])).entries(),
+            .map((at) => [rdf.endName(at), named('edge', at.edge.id)])).entries(),
     ], across('RDF property names'));
+
+    const verbNamed = new Map(Object.keys(raw.verbs).map((id) => [rdf.verbName(id), id]));
+    const propertyNamed = new Map(model.propertyIds().map((id) => [rdf.propertyName(id), id]));
+    model.edgeEnds().forEach((at) => {
+        const name = rdf.endName(at);
+        const place = on('edge', at.edge.id, at.edge.id);
+        const override = at.edge.rdf?.[at.side]?.name;
+        if (override) add('warning', place, `name override: RDF ${at.side} direction ${override}, in place of ${rdf.derivedEndName(at)}`);
+        const verb = verbNamed.get(name);
+        if (verb && verb !== at.end.verb) {
+            add('error', place, `its ${at.side} direction is named ${name}, the name of the verb ${model.label(verb)}: RDF would merge it into that verb's property`);
+        }
+        const property = propertyNamed.get(name);
+        if (at.end.verb && property) {
+            add('warning', place, `its ${at.side} direction is named ${name}, as the property ${model.label(property)} is: RDF merges the two into one property`);
+        }
+    });
     return findings;
 }

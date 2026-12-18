@@ -81,7 +81,7 @@ export function checkJson(model) {
         }));
     });
     raw.edges.forEach((edge) => ['domain', 'range'].filter((at) => empty(edge[at])).forEach((at) => {
-        add('error', on('edge', edge.id, `edge ${edge.id}`), `its ${at} ${model.label(edge[at])} has no concrete class beneath it for JSON to write`);
+        add('error', on('edge', edge.id, edge.id), `its ${at} ${model.label(edge[at])} has no concrete class beneath it for JSON to write`);
     }));
 
     // A class in no subset is filed beside its kind's groups, so it may not share a name with one.

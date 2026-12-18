@@ -90,6 +90,10 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   (`lastMade`)**. RDF's generators build their files as parts, each knowing the records it is about
   (`ontologyParts`, `shapeParts`, `aboutKey`); never read a record's Turtle back out of a file's text.
   A check reports name clashes through `serializations/findings.js`.
+- **RDF merges properties that share a name**, so an edge's direction named as a verb becomes that
+  verb's own property: right only for a direction of that verb ("the verb alone", written as the verb's
+  property, not a sub-property of itself), and an error for any other. A verb's direction named as a
+  property is merged with it, which the check warns of; every name override is listed as a warning.
 - **An edge is one record of the Version** (OMC-Development ADR-0008), between two Entities, its
   `domain` holding the `forward` direction and its `range` the `reverse`. A direction is a `path` of
   rows to an intrinsic property, whose cardinality is the last row's, or a `verb` with a cardinality
