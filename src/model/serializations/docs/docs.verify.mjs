@@ -76,6 +76,29 @@ test('a row a class specializes is written once per Specialization, named on the
     ]);
 });
 
+test('an attribute is named as text, its table being where it is defined; its type is linked', () => {
+    const { markdown } = openDocs(model).tableFor('properties', 'mlv:c-000034');
+    const names = markdown.split('\n').slice(2).map((line) => line.split(' | ')[0]);
+    names.forEach((name) => assert.doesNotMatch(name, /\]\(/));
+    assert.match(markdown, /\| Asset Structure →<br>←for \| \[\*Asset Structure\*\]\(mlv:c-000035\) \|/);
+});
+
+test('the inherited table is the attributes table, then a closed fold per class inherited from, from the root down', () => {
+    const tables = openDocs(model);
+    const { caption, markdown } = tables.tableFor('inherited', 'mlv:c-000043');
+    const own = tables.tableFor('properties', 'mlv:c-000043');
+    assert.equal(caption, own.caption);
+    assert.ok(markdown.startsWith(own.markdown.split('\n\nSubclasses')[0]));
+    const summaries = [...markdown.matchAll(/<details>\n<summary>(.*)<\/summary>\n\n\|/g)].map((found) => found[1]);
+    assert.deepStrictEqual(summaries, ['Inherited from Entity (3 attributes)', 'Inherited from Asset Structure (1 attribute)']);
+    assert.equal(markdown.match(/\n\n<\/details>/g).length, 2);
+    assert.ok(markdown.includes(tables.tableFor('properties', 'mlv:c-000552').markdown.split('\n\nSubclasses')[0]));
+});
+
+test('a class that inherits nothing has an inherited table with no folds', () => {
+    assert.doesNotMatch(openDocs(model).tableFor('inherited', 'mlv:c-000552').markdown, /<details>/);
+});
+
 test('a class with no relationships has a Table saying so, though its own view leaves the section out', () => {
     assert.deepStrictEqual(openDocs(model).tableFor('edges', 'mlv:c-000034'), { caption: 'Relationships for Asset', markdown: 'No relationships.' });
     assert.doesNotMatch(viewOf(model, 'class', 'mlv:c-000034'), /Relationships for/);
@@ -99,7 +122,7 @@ test('a values table has no Definition column where no term has a definition', (
 const REFUSED = [
     ['the values of a term that is not a Controlled Vocabulary', 'values', 'mlv:c-000034', /is not a Controlled Vocabulary of this Version, so it has no values/],
     ['the edges of a term that is not a class', 'edges', 'mlv:c-0000zz', /is not a class in the entity structure, so it has no edges/],
-    ['a view no document draws', 'rows', 'mlv:c-000034', /draws no rows table; it draws properties, edges, values/],
+    ['a view no document draws', 'rows', 'mlv:c-000034', /draws no rows table; it draws properties, inherited, edges, values/],
     ['a name every object answers to', 'toString', 'mlv:c-000034', /draws no toString table/],
 ];
 

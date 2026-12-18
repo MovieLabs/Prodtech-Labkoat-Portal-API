@@ -5,7 +5,7 @@
  *
  * - **Caption:** `Attributes for Asset (subclass of Entity)`.
  * - **Columns:** Attribute, Type, Notes.
- * - **Attribute:** the model name, linked by its term id to where its definition is. In italics
+ * - **Attribute:** the model name, as text: the table is where the attribute is defined. In italics
  *   where the attribute is the defined concept it holds (*Bounding Box*); `[…]` after it where it
  *   may hold more than one.
  * - **A relationship to an Entity** (an intrinsic edge, held by reference) ends in `→`, the Entity in
@@ -21,6 +21,10 @@
  * - **A row the class specializes**, its own or inherited, is written once per Specialization: the
  *   narrower range in the Type column (`Asset[Material]`), the attribute named on the first line
  *   only, and Notes saying it is suggested, what the row allows, then its own note.
+ *
+ * A document's `{{inherited=…}}` draws the same table followed by the rows the class inherits, one
+ * folded `<details>` per class they come from, from the root down, as the Meta-model editor groups
+ * them; each fold is that class's own rows, written as its own table writes them.
  *
  * A class's relationships table, `Relationships for Narrative Scene`, has the columns Domain,
  * Relationship, Range and Notes, a row for each edge from it, grouped as the model groups them
@@ -68,8 +72,15 @@ export const table = ((headers, rows) => [
     ...rows.map((row) => `| ${row.map(cell).join(' | ')} |`),
 ].join('\n'));
 
+const ATTRIBUTE_COLUMNS = ['Attribute', 'Type', 'Notes'];
+
+/** Text for HTML, `&`, `<` and `>` escaped. */
+const html = ((text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+
 /** The kind of record each Table is drawn from, by the view a document cites it with (`{{view=id}}`). */
-export const TABLE_VIEWS = { properties: 'class', edges: 'class', values: 'vocabulary' };
+export const TABLE_VIEWS = {
+    properties: 'class', inherited: 'class', edges: 'class', values: 'vocabulary',
+};
 
 /**
  * @param {object} model - From `openModel`
@@ -123,11 +134,7 @@ export function openDocs(model) {
         const kind = kindOf(row);
         // The attribute is the concept it holds: Bounding Box holding a Bounding Box.
         const isTheConcept = kind === 'structure' && model.classTypes(row).includes(row.property);
-        let shown = name;
-        if (markdown) {
-            const text = isTheConcept ? `*${name}*` : name;
-            shown = isLocal(row.property) ? text : `[${text}](${row.property})`;
-        }
+        const shown = markdown && isTheConcept ? `*${name}*` : name;
         const back = markdown && classId && kind === 'relationship'
             ? [...new Set(backEdges(classId, row.property).map(directionWord))].map((word) => `<br>←${word}`).join('')
             : '';
@@ -263,22 +270,35 @@ export function openDocs(model) {
 
     /**
      * A class's attributes table, for a document's `{{properties=…}}`: its caption, and the table with
-     * its Subclasses beneath it.
+     * its Subclasses beneath it. For `{{inherited=…}}`, the folds of what it inherits come between.
      *
      * @param {string} classId
+     * @param {{inherited?: boolean}} [options]
      * @returns {{caption: string, markdown: string}}
      */
-    const attributesTable = ((classId) => {
+    const attributesTable = ((classId, { inherited = false } = {}) => {
         const made = tableRows(classId);
         const subclasses = model.subclasses(classId);
         return {
             caption: caption(classId),
             markdown: [
-                made.length ? table(['Attribute', 'Type', 'Notes'], made) : 'No attributes of its own.',
+                made.length ? table(ATTRIBUTE_COLUMNS, made) : 'No attributes of its own.',
+                ...(inherited ? inheritedFolds(classId) : []),
                 subclasses.length && `Subclasses: ${subclasses.map(linked).join(', ')}.`,
             ].filter(Boolean).join('\n\n'),
         };
     });
+
+    /** A folded `<details>` for each class a class inherits rows from, from the root down. */
+    const inheritedFolds = ((classId) => [...new Set(model.allRows(classId).filter((row) => row.inherited).map((row) => row.from))]
+        .map((from) => {
+            const held = rows(from).map((row) => row.cells);
+            return [
+                `<details>\n<summary>Inherited from ${html(model.label(from))} (${held.length} ${held.length === 1 ? 'attribute' : 'attributes'})</summary>`,
+                table(ATTRIBUTE_COLUMNS, held),
+                '</details>',
+            ].join('\n\n');
+        }));
 
     /**
      * A class's relationships table, for a document's `{{edges=…}}`, or null where it has none.
@@ -360,6 +380,7 @@ export function openDocs(model) {
         }
         if (!Object.hasOwn(raw.classes, key)) return { refused: `${key} is not a class in the entity structure, so it has no ${view}` };
         if (view === 'properties') return attributesTable(key);
+        if (view === 'inherited') return attributesTable(key, { inherited: true });
         return relationshipsTable(key) ?? { caption: `Relationships for ${model.label(key)}`, markdown: 'No relationships.' };
     });
 

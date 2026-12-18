@@ -4,8 +4,8 @@ exports[`a verb edge is a row from its domain, its reverse after it, its far end
 | **Attribute** | **Type** | **Notes** |
 | --- | --- | --- |
 | Asset Name | [*Entity Name*](mlv:c-000560) | The name of the Asset. |
-| [Asset Structure](mlv:c-000035) →<br>←for | [*Asset Structure*](mlv:c-000035) | Describes the form of an Asset along with the attributes specific to that asset's form. |
-| [*Asset Function*](mlv:c-00004D) | [*Asset Function*](mlv:c-00004D) | Describes the use or purpose of an Asset within the production process. |
+| Asset Structure →<br>←for | [*Asset Structure*](mlv:c-000035) | Describes the form of an Asset along with the attributes specific to that asset's form. |
+| *Asset Function* | [*Asset Function*](mlv:c-00004D) | Describes the use or purpose of an Asset within the production process. |
 
 *Relationships for Asset*
 
@@ -30,9 +30,9 @@ exports[`every record of the slice, as the documents write it 1`] = `
 
 | **Attribute** | **Type** | **Notes** |
 | --- | --- | --- |
-| [*Identifier*](mlv:c-000020) […] | [*Identifier*](mlv:c-000020) | Required. A string of characters that uniquely identifies an object within a particular scope. |
+| *Identifier* […] | [*Identifier*](mlv:c-000020) | Required. A string of characters that uniquely identifies an object within a particular scope. |
 | Label | String | A label for the entity, primarily for human consumption in things like user interfaces. It should not be considered a canonical name. |
-| [Description](mlv:c-000553) | String | A brief description of the entity, primarily for human consumption. |
+| Description | String | A brief description of the entity, primarily for human consumption. |
 
 Subclasses: [*Asset*](mlv:c-000034), [*Asset Structure*](mlv:c-000035).
 
@@ -42,10 +42,10 @@ Subclasses: [*Asset*](mlv:c-000034), [*Asset Structure*](mlv:c-000035).
 
 | **Attribute** | **Type** | **Notes** |
 | --- | --- | --- |
-| [Identifier Scope](mlv:c-0003AC) | String | Required. The universe within which an identifier is valid and unique. |
-| [Identifier Value](mlv:c-000551) | String | Required. A string of characters that uniquely identifies an object within a particular scope. |
-| [Combined Form](mlv:c-00055a) | String | A combination of the Identifier Scope and Value that is useful for utilizing the identifier in a system. |
-| [URL](mlv:c-00055b) | String | A URL or IRI that can be used for resolving the Identifier Value within the Identifier Scope. |
+| Identifier Scope | String | Required. The universe within which an identifier is valid and unique. |
+| Identifier Value | String | Required. A string of characters that uniquely identifies an object within a particular scope. |
+| Combined Form | String | A combination of the Identifier Scope and Value that is useful for utilizing the identifier in a system. |
+| URL | String | A URL or IRI that can be used for resolving the Identifier Value within the Identifier Scope. |
 
 ## class mlv:c-000560
 
@@ -53,8 +53,8 @@ Subclasses: [*Asset*](mlv:c-000034), [*Asset Structure*](mlv:c-000035).
 
 | **Attribute** | **Type** | **Notes** |
 | --- | --- | --- |
-| [Full Name](mlv:c-000561) | String | The full name. |
-| [Alt Name](mlv:c-000562) | String | An alternative name. |
+| Full Name | String | The full name. |
+| Alt Name | String | An alternative name. |
 
 ## class mlv:c-000034
 
@@ -63,8 +63,8 @@ Subclasses: [*Asset*](mlv:c-000034), [*Asset Structure*](mlv:c-000035).
 | **Attribute** | **Type** | **Notes** |
 | --- | --- | --- |
 | Asset Name | [*Entity Name*](mlv:c-000560) | The name of the Asset. |
-| [Asset Structure](mlv:c-000035) →<br>←for | [*Asset Structure*](mlv:c-000035) | Describes the form of an Asset along with the attributes specific to that asset's form. |
-| [*Asset Function*](mlv:c-00004D) | [*Asset Function*](mlv:c-00004D) | Describes the use or purpose of an Asset within the production process. |
+| Asset Structure →<br>←for | [*Asset Structure*](mlv:c-000035) | Describes the form of an Asset along with the attributes specific to that asset's form. |
+| *Asset Function* | [*Asset Function*](mlv:c-00004D) | Describes the use or purpose of an Asset within the production process. |
 
 ## class mlv:c-00004D
 
@@ -118,10 +118,10 @@ Subclasses: [*Digital Audio*](mlv:c-000043), [*Digital Image*](mlv:c-00003D), [*
 
 | **Attribute** | **Type** | **Notes** |
 | --- | --- | --- |
-| [Audio Sample Rate](mlv:c-000443) | Integer | The average number of samples per second taken from the source audio input in KHz. |
-| [Audio Bit Rate](mlv:c-000445) | Integer | The number of bits in one second of sampled audio, expressed in Kbits per second. |
-| [Audio Sample Size](mlv:c-000444) | Integer | The number of bits per audio sample. |
-| [Codec](mlv:c-0003e4) | String | A system that compresses or decompresses digitized audio, video, or images. |
+| Audio Sample Rate | Integer | The average number of samples per second taken from the source audio input in KHz. |
+| Audio Bit Rate | Integer | The number of bits in one second of sampled audio, expressed in Kbits per second. |
+| Audio Sample Size | Integer | The number of bits per audio sample. |
+| Codec | String | A system that compresses or decompresses digitized audio, video, or images. |
 
 ## class mlv:c-00003D
 
@@ -129,7 +129,7 @@ Subclasses: [*Digital Audio*](mlv:c-000043), [*Digital Image*](mlv:c-00003D), [*
 
 | **Attribute** | **Type** | **Notes** |
 | --- | --- | --- |
-| [Codec](mlv:c-0003e4) | String | See the [Utility Data Types](/Utilities/UtilityDataTypes.md) for codec lists. |
+| Codec | String | See the [Utility Data Types](/Utilities/UtilityDataTypes.md) for codec lists. |
 
 ## class mlv:c-0003ef
 
@@ -137,8 +137,8 @@ Subclasses: [*Digital Audio*](mlv:c-000043), [*Digital Image*](mlv:c-00003D), [*
 
 | **Attribute** | **Type** | **Notes** |
 | --- | --- | --- |
-| [Geometry Type](mlv:c-0003f0) | String | Values from [*Geometry Type*](mlv:c-0003f0), suggested. A description of the general underlying form of a three-dimensional shape. |
-| [Level Of Detail](mlv:c-0003f5) | *Level of Detail Range* | Percentage of the screen that an object can reasonably take up. |
+| Geometry Type | String | Values from [*Geometry Type*](mlv:c-0003f0), suggested. A description of the general underlying form of a three-dimensional shape. |
+| Level Of Detail | *Level of Detail Range* | Percentage of the screen that an object can reasonably take up. |
 
 ## class mlv:c-00045a
 

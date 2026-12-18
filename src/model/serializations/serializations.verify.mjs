@@ -58,7 +58,7 @@ const VIEWS = [
         return [factsOf(shown), ['omc:forAsset', 'omc:hasAssetStructure'].map((one) => new RegExp(`^${one}$`, 'm').test(shown.snippet.text))];
     }, [['omc:hasAssetStructure', 'omc:forAsset'], [true, true]]],
     ['the documents show an edge as its attribute row with the back edge, and its relationships rows', () => factsOf(viewOf('docs', 'edge', 'edge:11')),
-        ['[Asset Structure](mlv:c-000035) →<br>←for', '1']],
+        ['Asset Structure →<br>←for', '1']],
     ['JSON shows a verb as its key', () => factsOf(viewOf('json', 'verb', 'local:for')), ['for']],
     ['RDF shows a verb as its super-property, declared', () => {
         const shown = viewOf('rdf', 'verb', 'local:for');
