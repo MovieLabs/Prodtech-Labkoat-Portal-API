@@ -1,9 +1,9 @@
 /**
  * Migration 0004: give every stored definition its final full stop, as `normaliseTerm` now does on
  * each save (`definitionText`), trimming the whitespace at its ends as a save does. Only a language
- * whose definition the rule changes is rewritten; a
- * definition it leaves alone (one already ended, or ending in a comma, colon or dash, or in a script
- * with its own endings) stays as it is, so run again it changes nothing.
+ * whose definition the rule changes is rewritten; a definition it leaves alone (one already ended,
+ * or ending in a comma, colon or dash, or in a script with its own endings) stays as it is, so run
+ * again it changes nothing.
  *
  * Compatible: the code deployed reads a definition with or without its stop.
  *
