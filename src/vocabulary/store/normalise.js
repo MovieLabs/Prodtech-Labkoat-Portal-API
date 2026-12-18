@@ -50,6 +50,22 @@ function manyLines(value) {
 }
 
 /**
+ * A definition: several lines allowed, ending in a full stop. The stop is added where a letter or
+ * digit comes before any closing brackets, quotes and emphasis marks at the end, so `(frames per
+ * second)` takes one and `"Music."` does not, nor a footnote number after a full stop. One ending
+ * in a comma, colon or dash looks unfinished, so it is left for a person.
+ *
+ * @param {*} value
+ * @returns {*} Unchanged if it is not a string
+ */
+function definitionText(value) {
+    const text = manyLines(value);
+    if (typeof text !== 'string' || !text) return text;
+    const ended = /[.?!]\p{N}+$/u.test(text);
+    return !ended && /[\p{L}\p{N}][)\]"'”’*_]*$/u.test(text) ? `${text}.` : text;
+}
+
+/**
  * Every value of a multilingual field, tidied.
  *
  * @param {object} field - e.g. `{ en: '...' }`
@@ -84,7 +100,7 @@ export function normaliseTerm(term) {
                 })),
             }
             : {}),
-        ...(term.definition ? { definition: localisedField(term.definition, manyLines) } : {}),
+        ...(term.definition ? { definition: localisedField(term.definition, definitionText) } : {}),
         ...(term.note
             ? {
                 note: term.note.map((entry) => ({
