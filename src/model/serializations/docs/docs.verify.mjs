@@ -83,14 +83,14 @@ test('an attribute is named as text, its table being where it is defined; its ty
     assert.match(markdown, /\| Asset Structure →<br>←for \| \[\*Asset Structure\*\]\(mlv:c-000035\) \|/);
 });
 
-test('the inherited table is the attributes table, then a closed fold per class inherited from, from the root down', () => {
+test('the inherited table is the attributes table, then a closed fold per class inherited from, nearest parent first', () => {
     const tables = openDocs(model);
     const { caption, markdown } = tables.tableFor('inherited', 'mlv:c-000043');
     const own = tables.tableFor('properties', 'mlv:c-000043');
     assert.equal(caption, own.caption);
     assert.ok(markdown.startsWith(own.markdown.split('\n\nSubclasses')[0]));
     const summaries = [...markdown.matchAll(/<details>\n<summary>(.*)<\/summary>\n\n\|/g)].map((found) => found[1]);
-    assert.deepStrictEqual(summaries, ['Inherited from Entity (3 attributes)', 'Inherited from Asset Structure (1 attribute)']);
+    assert.deepStrictEqual(summaries, ['Inherited from Asset Structure (1 attribute)', 'Inherited from Entity (3 attributes)']);
     assert.equal(markdown.match(/\n\n<\/details>/g).length, 2);
     assert.ok(markdown.includes(tables.tableFor('properties', 'mlv:c-000552').markdown.split('\n\nSubclasses')[0]));
 });

@@ -23,8 +23,8 @@
  *   only, and Notes saying it is suggested, what the row allows, then its own note.
  *
  * A document's `{{inherited=…}}` draws the same table followed by the rows the class inherits, one
- * folded `<details>` per class they come from, from the root down, as the Meta-model editor groups
- * them; each fold is that class's own rows, written as its own table writes them.
+ * folded `<details>` per class they come from, its nearest parent first; each fold is that class's
+ * own rows, written as its own table writes them.
  *
  * A class's relationships table, `Relationships for Narrative Scene`, has the columns Domain,
  * Relationship, Range and Notes, a row for each edge from it, grouped as the model groups them
@@ -289,8 +289,8 @@ export function openDocs(model) {
         };
     });
 
-    /** A folded `<details>` for each class a class inherits rows from, from the root down. */
-    const inheritedFolds = ((classId) => [...new Set(model.allRows(classId).filter((row) => row.inherited).map((row) => row.from))]
+    /** A folded `<details>` for each class a class inherits rows from, its nearest parent first. */
+    const inheritedFolds = ((classId) => model.ancestors(classId).filter((from) => rows(from).length)
         .map((from) => {
             const held = rows(from).map((row) => row.cells);
             return [
