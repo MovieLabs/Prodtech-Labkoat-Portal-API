@@ -83,20 +83,25 @@ test('an attribute is named as text, its table being where it is defined; its ty
     assert.match(markdown, /\| Asset Structure →<br>←for \| \[\*Asset Structure\*\]\(mlv:c-000035\) \|/);
 });
 
-test('the inherited table is the attributes table, then a closed fold per class inherited from, nearest parent first', () => {
+test('the inherited table is one table: the own rows, then a marked row naming each class inherited from, nearest parent first, and its rows', () => {
     const tables = openDocs(model);
     const { caption, markdown } = tables.tableFor('inherited', 'mlv:c-000043');
     const own = tables.tableFor('properties', 'mlv:c-000043');
     assert.equal(caption, own.caption);
-    assert.ok(markdown.startsWith(own.markdown.split('\n\nSubclasses')[0]));
-    const summaries = [...markdown.matchAll(/<details>\n<summary>(.*)<\/summary>\n\n\|/g)].map((found) => found[1]);
-    assert.deepStrictEqual(summaries, ['Inherited from Asset Structure (1 attribute)', 'Inherited from Entity (3 attributes)']);
-    assert.equal(markdown.match(/\n\n<\/details>/g).length, 2);
-    assert.ok(markdown.includes(tables.tableFor('properties', 'mlv:c-000552').markdown.split('\n\nSubclasses')[0]));
+    assert.ok(markdown.startsWith(`${own.markdown}\n`));
+    const lines = markdown.split('\n');
+    assert.ok(lines.every((line) => line.startsWith('|')), 'nothing but table lines');
+    const named = lines.flatMap((line, at) => (line.startsWith('| <!-- inherited -->') ? [[line, at]] : []));
+    assert.deepStrictEqual(named.map(([line]) => line), [
+        '| <!-- inherited -->**Inherited from Asset Structure (1 attribute)** |  |  |',
+        '| <!-- inherited -->**Inherited from Entity (3 attributes)** |  |  |',
+    ]);
+    const entityRows = tables.tableFor('properties', 'mlv:c-000552').markdown.split('\n\nSubclasses')[0].split('\n').slice(2);
+    assert.deepStrictEqual(lines.slice(named[1][1] + 1), entityRows);
 });
 
-test('a class that inherits nothing has an inherited table with no folds', () => {
-    assert.doesNotMatch(openDocs(model).tableFor('inherited', 'mlv:c-000552').markdown, /<details>/);
+test('a class that inherits nothing has an inherited table with no group', () => {
+    assert.doesNotMatch(openDocs(model).tableFor('inherited', 'mlv:c-000552').markdown, /inherited/);
 });
 
 test('a class with no relationships has a Table saying so, though its own view leaves the section out', () => {

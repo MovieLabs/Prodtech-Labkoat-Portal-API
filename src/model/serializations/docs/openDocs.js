@@ -22,9 +22,10 @@
  *   narrower range in the Type column (`Asset[Material]`), the attribute named on the first line
  *   only, and Notes saying it is suggested, what the row allows, then its own note.
  *
- * A document's `{{inherited=…}}` draws the same table followed by the rows the class inherits, one
- * folded `<details>` per class they come from, its nearest parent first; each fold is that class's
- * own rows, written as its own table writes them.
+ * A document's `{{inherited=…}}` draws the same table going on with the rows the class inherits, a
+ * group for each class they come from, its nearest parent first: a row in bold naming the class and
+ * marked `<!-- inherited -->`, then that class's own rows as its own table writes them. Any viewer
+ * shows one table; the Portal folds each group, closed to begin with.
  *
  * A class's relationships table, `Relationships for Narrative Scene`, has the columns Domain,
  * Relationship, Range and Notes, a row for each edge from it, grouped as the model groups them
@@ -74,8 +75,8 @@ export const table = ((headers, rows) => [
 
 const ATTRIBUTE_COLUMNS = ['Attribute', 'Type', 'Notes'];
 
-/** Text for HTML, `&`, `<` and `>` escaped. */
-const html = ((text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+/** What marks the row naming a group of inherited rows; the Portal's `markdownHtml.js` folds by it. */
+const INHERITED_MARK = '<!-- inherited -->';
 
 /** The kind of record each Table is drawn from, by the view a document cites it with (`{{view=id}}`). */
 export const TABLE_VIEWS = {
@@ -270,35 +271,35 @@ export function openDocs(model) {
 
     /**
      * A class's attributes table, for a document's `{{properties=…}}`: its caption, and the table with
-     * its Subclasses beneath it. For `{{inherited=…}}`, the folds of what it inherits come between.
+     * its Subclasses beneath it. For `{{inherited=…}}`, the same table goes on with the rows it
+     * inherits.
      *
      * @param {string} classId
      * @param {{inherited?: boolean}} [options]
      * @returns {{caption: string, markdown: string}}
      */
     const attributesTable = ((classId, { inherited = false } = {}) => {
-        const made = tableRows(classId);
+        const made = [...tableRows(classId), ...(inherited ? inheritedRows(classId) : [])];
         const subclasses = model.subclasses(classId);
         return {
             caption: caption(classId),
             markdown: [
                 made.length ? table(ATTRIBUTE_COLUMNS, made) : 'No attributes of its own.',
-                ...(inherited ? inheritedFolds(classId) : []),
                 subclasses.length && `Subclasses: ${subclasses.map(linked).join(', ')}.`,
             ].filter(Boolean).join('\n\n'),
         };
     });
 
-    /** A folded `<details>` for each class a class inherits rows from, its nearest parent first. */
-    const inheritedFolds = ((classId) => model.ancestors(classId).filter((from) => rows(from).length)
-        .map((from) => {
-            const held = rows(from).map((row) => row.cells);
-            return [
-                `<details>\n<summary>Inherited from ${html(model.label(from))} (${held.length} ${held.length === 1 ? 'attribute' : 'attributes'})</summary>`,
-                table(ATTRIBUTE_COLUMNS, held),
-                '</details>',
-            ].join('\n\n');
-        }));
+    /**
+     * The rows a class inherits, a group for each class they come from, its nearest parent first:
+     * a row marked `<!-- inherited -->` naming the class, then that class's own rows.
+     */
+    const inheritedRows = ((classId) => model.ancestors(classId).flatMap((from) => {
+        const held = rows(from).map((row) => row.cells);
+        if (!held.length) return [];
+        const named = `${INHERITED_MARK}**Inherited from ${model.label(from)} (${held.length} ${held.length === 1 ? 'attribute' : 'attributes'})**`;
+        return [[named, ...ATTRIBUTE_COLUMNS.slice(1).map(() => '')], ...held];
+    }));
 
     /**
      * A class's relationships table, for a document's `{{edges=…}}`, or null where it has none.
