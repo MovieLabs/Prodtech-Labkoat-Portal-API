@@ -566,6 +566,19 @@ export function modelStore({
             return made;
         },
 
+        /**
+         * The terms a Version's documents may cite, as its Build's docs tables carry them: those its
+         * model names and its Dictionaries' members.
+         *
+         * @param {string} version
+         * @returns {Promise<string[]>} Term ids, in id order
+         */
+        async docTerms(version) {
+            const held = await needRecords(version);
+            const { raw } = await this.modelJson(version);
+            return [...Object.keys(raw.terms), ...Object.keys(await docTermsOf(held, raw))].sort();
+        },
+
         /** A Version's model check. */
         async check(version) {
             const { raw, missing, problems } = await this.modelJson(version);

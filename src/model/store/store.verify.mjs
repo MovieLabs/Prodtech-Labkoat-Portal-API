@@ -301,6 +301,7 @@ test('a Build\'s docs tables carry its Dictionaries\' terms with their status, r
     assert.deepStrictEqual([named[GREENERY], named[ASSET].status], [greenery, raw.terms[ASSET].status ?? null], 'naming one, its terms come with their status, as the model\'s do');
     vocab.set(GREENERY, { ...vocab.get(GREENERY), status: 'published' });
     assert.equal((await docTerms())[GREENERY].status, 'published', 'read from the vocabulary at each Build');
+    assert.deepStrictEqual(await store.docTerms('d3.0'), Object.keys(await docTerms()), 'and served as the ids the docs tables carry');
     await settings({ frozen: true });
     assert.ok(await store.getRecord('d3.0', 'term', GREENERY), 'freezing copies it');
     vocab.set(GREENERY, vocabTermOf(GREENERY, { ...greenery, label: 'Renamed' }));

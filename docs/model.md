@@ -50,7 +50,10 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   serialization's names or rules, nor where in model.json's shape a block sits.
 - **A Doc Editor Table is served whole**: `/api/model/v1/versions/:version/tables/:view/:key`
   answers `{caption, markdown}`, or refuses with 422 and the reason the Version has no such Table,
-  both from `openDocs`'s `tableFor`, which also makes the published `tables.json`.
+  both from `openDocs`'s `tableFor`, which also makes the published `tables.json`. The ids of the
+  terms a document may cite, the model's and its Dictionaries', as `tables.json` carries them, are
+  served at `/versions/:version/docs/terms`, so the Doc Editor marks a reference the Build will not
+  resolve.
 - **A new serialization** is a folder under `serializations/` with its blocks, names, check, view
   and generators, listed in `serializations/index.js`. The model's part of the format does not
   change, and the editor gains its tab with no Portal change.

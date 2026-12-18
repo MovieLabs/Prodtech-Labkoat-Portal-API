@@ -76,6 +76,15 @@ router.get('/versions/:version/tables/:view/:key', authenticated, async (req, re
     }
 });
 
+/** The ids of the terms a Version's documents may cite, as its Build's docs tables carry them: `{terms}`. */
+router.get('/versions/:version/docs/terms', authenticated, async (req, res, next) => {
+    try {
+        res.json({ terms: await store.docTerms(req.params.version) });
+    } catch (err) {
+        writeFailed(err, res, next);
+    }
+});
+
 /** Every Version, in id order, the one a reader takes when it names none marked `default: true`. */
 router.get('/versions', authenticated, async (req, res, next) => {
     try {
