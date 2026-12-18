@@ -5,7 +5,7 @@
  * @module model/store/collections
  */
 
-import { getTerms } from '../../vocabulary/store/read.js';
+import { getDictionaryTerms, getTerms } from '../../vocabulary/store/read.js';
 
 import { modelStore } from './store.js';
 import { viewVocabularies } from './viewVocabularies.js';
@@ -63,5 +63,5 @@ export const createModelIndexes = (() => modelRecords().createIndex({ version: 1
 
 /** The store over Mongo, the vocabulary and its views. */
 export const mongoModelStore = (() => modelStore({
-    records: modelRecords, bases: modelBases, vocabTerms: getTerms, viewVocabularies,
+    records: modelRecords, bases: modelBases, vocabTerms: getTerms, dictionaryTerms: getDictionaryTerms, viewVocabularies,
 }));

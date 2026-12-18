@@ -152,7 +152,8 @@ the Version's records.
 
 - **A term is a record when the Version holds it**: a copy of a vocabulary term once the Version is
   frozen (OMC-Development ADR-0006). Freezing copies every term it
-  names, id, labels, definition and status, and a frozen Version reads nothing from the vocabulary.
+  names and every member of its Dictionaries, id, labels, definition and status, and a frozen Version
+  reads nothing from the vocabulary.
   Its forks keep the copies, so a patch builds as its release did; deleting a copy makes the fork read
   that term from the vocabulary again, and a copy is never saved with new wording. Every other term
   comes from the vocabulary when model.json is assembled, so a vocabulary edit reaches every Version
@@ -218,8 +219,12 @@ the Version's records.
   `GET /versions/:v/build?kind=test|publication`): the records as snapshot files, model.json, the
   JSON Schema, subclass table and generalConfig, the ontology and shapes, the edge document, the
   docs tables and term names (`docs/tables.json`, which the model repo's `scripts/docs/resolve.mjs`
-  reads), and a report of the check. **Where each goes is settings, not code**: `build/outputs.js`
-  gives each output a default path template (`{version}`), and a Version moves one or leaves it out
+  reads), and a report of the check. A document may cite any term of the Version's Dictionaries
+  (`dictionaries`), so `tables.json` carries those beside the model's, every term with its status,
+  read from the vocabulary at each Build until the Version is frozen; an unpublished one does not
+  refuse a publication Build, and the resolver warns where a document cites it. **Where each goes is
+  settings, not code**: `build/outputs.js` gives each output a default path template (`{version}`),
+  and a Version moves one or leaves it out
   (null) in its record's `build.paths`. A test Build takes any Version and writes under
   `build/<version>/`; only a publication Build writes where consumers read (`publication` outputs),
   and it is refused unless the Version is frozen, error-free and every term published.

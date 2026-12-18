@@ -22,21 +22,29 @@ import { genEdgeRows } from './edgeRows.js';
 const json = ((value) => `${JSON.stringify(value, null, 2)}\n`);
 
 /**
- * What a document cites, for the docs resolver: each term's name and definition, and each Table a
- * term has, by term id and then view, as the Doc Editor is served them.
+ * What a document cites, for the docs resolver: each term's name, definition and status, the model's
+ * and its Dictionaries' alike, and each Table a term has, by term id and then view, as the Doc Editor
+ * is served them.
  *
  * @param {object} model
- * @returns {{terms: Object<string, {label: string, definition: string}>, tables: Object<string, Object<string, {caption: string, markdown: string}>>}}
+ * @param {Object<string, {label: string, definition: string, status?: string}>} docTerms - The
+ *   Dictionaries' terms the model does not name
+ * @returns {{terms: Object<string, {label: string, definition: string, status: string|null}>, tables: Object<string, Object<string, {caption: string, markdown: string}>>}}
  */
-const docsTables = ((model) => {
+const docsTables = ((model, docTerms) => {
     const docs = openDocs(model);
     const { raw } = model;
     const byTerm = {};
     Object.entries(TABLE_VIEWS).forEach(([view, kind]) => Object.keys(raw[SECTION[kind]]).forEach((id) => {
         byTerm[id] = { ...byTerm[id], [view]: docs.tableFor(view, id) };
     }));
+    const entry = ((label, term) => ({ label, definition: term.definition ?? '', status: term.status ?? null }));
+    const terms = {
+        ...Object.fromEntries(Object.entries(docTerms).map(([id, term]) => [id, entry(term.label, term)])),
+        ...Object.fromEntries(Object.keys(raw.terms).map((id) => [id, entry(model.label(id), raw.terms[id])])),
+    };
     return {
-        terms: Object.fromEntries(Object.keys(raw.terms).sort().map((id) => [id, { label: model.label(id), definition: raw.terms[id].definition ?? '' }])),
+        terms: Object.fromEntries(Object.keys(terms).sort().map((id) => [id, terms[id]])),
         tables: Object.fromEntries(Object.keys(byTerm).sort().map((id) => [id, byTerm[id]])),
     };
 });
@@ -94,7 +102,7 @@ export const OUTPUTS = [
         id: 'edges', label: 'Edge document (omc-util)', path: 'build/{version}/omc-edges.json', make: (({ model }) => json(genEdgeRows(model).document)),
     },
     {
-        id: 'docsTables', label: 'Docs tables and term names', path: 'build/{version}/docs/tables.json', make: (({ model }) => json(docsTables(model))),
+        id: 'docsTables', label: 'Docs tables and term names', path: 'build/{version}/docs/tables.json', make: (({ model, docTerms }) => json(docsTables(model, docTerms))),
     },
     {
         id: 'report', label: 'Build report', path: 'build/{version}/REPORT.md', make: report,

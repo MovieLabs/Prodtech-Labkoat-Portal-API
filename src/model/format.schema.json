@@ -59,7 +59,7 @@
           "items": { "type": "string", "minLength": 1 },
           "minItems": 1,
           "uniqueItems": true,
-          "description": "The vocabulary's Dictionaries a client looks for this Version's terms in, beside the terms in none. Absent, it looks at every term."
+          "description": "The vocabulary's Dictionaries a client looks for this Version's terms in, beside the terms in none. Absent, it looks at every term. Their members are the terms the Version's documents may cite beside the model's, and freezing copies them."
         },
         "defaultVerb": {
           "$ref": "#/$defs/verbId",

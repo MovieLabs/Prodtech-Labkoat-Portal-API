@@ -55,6 +55,8 @@ export function plannedOutputs(version, kind) {
  * @param {object} params.version - The Version record's body, with its id
  * @param {Array<object>} params.records - The Version's records
  * @param {object} params.raw - Its model.json
+ * @param {Object<string, object>} [params.docTerms] - The terms its documents may cite that the model
+ *   does not name, by id: its Dictionaries' members
  * @param {Array<object>} params.findings - Its model check's findings
  * @param {'test'|'publication'} params.kind
  * @param {string[]} [params.only] - Just these outputs, by id
@@ -62,12 +64,12 @@ export function plannedOutputs(version, kind) {
  *   publication Build is refused
  */
 export function makeBuild({
-    version, records, raw, findings, kind, only = null,
+    version, records, raw, docTerms = {}, findings, kind, only = null,
 }) {
     const refusals = publicationRefusals(version, findings);
     if (kind === 'publication' && refusals.length) return { files: [], refusals };
     const context = {
-        version, records, raw, model: openModel(raw), findings, kind, refusals,
+        version, records, raw, docTerms, model: openModel(raw), findings, kind, refusals,
     };
     const files = plannedOutputs(version, kind)
         .filter((output) => !only || only.includes(output.id))

@@ -15,9 +15,12 @@
  * - **A Version imports Controlled Vocabularies** from the view it names (`vocabularyView`), read
  *   each time model.json is assembled while it is edited. An imported vocabulary's record holds only
  *   its settings, so a save giving it values is refused.
- * - **Freezing a Version copies what it reads into its records**: each term it names, and the view's
- *   vocabulary values, and it stops naming the view. Nothing it builds then changes when the
- *   vocabulary does, and nothing in it can be written again: freezing is final (ADR-0006). Its forks
+ * - **A Version's documents may cite its Dictionaries' terms** (`dictionaries`), which a Build's docs
+ *   tables carry beside the terms the model names, read from the vocabulary at each Build.
+ * - **Freezing a Version copies what it reads into its records**: each term it names, each member of
+ *   its Dictionaries, and the view's vocabulary values, and it stops naming the view. Nothing it
+ *   builds then changes when the vocabulary does, and nothing in it can be written again: freezing is
+ *   final (ADR-0006). Its forks
  *   keep the copies; a Patch takes the vocabulary's later wording of a term only when asked
  *   (`takeTerms`), and deleting a copy makes a fork read that term live.
  * - **A fork keeps its base**, its parent's records as they were when it was made, in a collection of
@@ -67,12 +70,17 @@ const findingKey = ((f) => `${f.severity}|${f.where}|${f.message}`);
  * @param {function(): object} deps.records - The records collection (Mongo's interface: find,
  *   findOne, insertOne, insertMany, replaceOne, deleteOne, deleteMany)
  * @param {function(string[]): Promise<Map<string, object>>} deps.vocabTerms - Vocabulary terms by id
+ * @param {function(string[]): Promise<Map<string, object>>} [deps.dictionaryTerms] - The vocabulary
+ *   terms in any of some Dictionaries, by id; without it a Version naming Dictionaries cannot be built
+ *   or frozen
  * @param {function(string): Promise<Object<string, Array<object>>>} [deps.viewVocabularies] - The Controlled
  *   Vocabularies a view holds, by id (`viewVocabularies.js`); without it a view cannot be read
  * @returns {object} The store
  */
 export function modelStore({
-    records, vocabTerms, viewVocabularies = (async () => { throw new Error('views are not read here'); }), bases,
+    records, vocabTerms, bases,
+    dictionaryTerms = (async () => { throw new Error('Dictionaries are not read here'); }),
+    viewVocabularies = (async () => { throw new Error('views are not read here'); }),
 }) {
     const stamp = ((one, actor) => ({ ...one, modified: new Date().toISOString(), modifiedBy: actor ?? 'unknown' }));
 
@@ -100,6 +108,23 @@ export function modelStore({
     const assembled = ((...lists) => assembleFrom(lists, vocabTerms, viewVocabularies));
 
     const findingsOf = ((raw) => checkModel(openModel(raw)));
+
+    /**
+     * The terms a Version's documents may cite that its model does not name: the members of the
+     * Dictionaries it names, read from the vocabulary now unless it is frozen, each copy it holds
+     * standing in for the vocabulary's.
+     *
+     * @param {Array<object>} held - Every record of the Version
+     * @param {object} raw - Its model.json
+     * @returns {Promise<Object<string, {label: string, definition: string, status?: string}>>} By id, in id order
+     */
+    const docTermsOf = (async (held, raw) => {
+        const { frozen, dictionaries } = versionOf(held).body;
+        const live = frozen || !dictionaries ? new Map() : await dictionaryTerms(dictionaries);
+        const found = new Map([...live].map(([id, term]) => [id, termEntry(term)]));
+        held.filter((one) => one.kind === 'term').forEach((one) => found.set(one.key, one.body));
+        return Object.fromEntries([...found].filter(([id]) => !raw.terms[id]).sort(([a], [b]) => (a < b ? -1 : 1)));
+    });
 
     /**
      * What a change to a Version's records does to its findings; refused if it breaks model.json's
@@ -180,9 +205,10 @@ export function modelStore({
     });
 
     /**
-     * Freeze a Version: each term it names that it does not hold yet, as the vocabulary now gives it,
-     * becomes a `term` record; each imported vocabulary's values, as the view now gives them, go into
-     * its record beside its settings; and the Version stops naming the view.
+     * Freeze a Version: each term it names, and each member of the Dictionaries it names, that it does
+     * not hold yet, as the vocabulary now gives it, becomes a `term` record; each imported vocabulary's
+     * values, as the view now gives them, go into its record beside its settings; and the Version stops
+     * naming the view.
      */
     const freeze = (async (before, raw, body, actor, expected) => {
         const versionRecord = versionOf(before);
@@ -194,7 +220,7 @@ export function modelStore({
             now: stamp(record(version, 'vocabulary', id, one), actor),
         }));
         const held = new Set(before.filter((one) => one.kind === 'term').map((one) => one.key));
-        const terms = Object.entries(raw.terms).filter(([id]) => !held.has(id))
+        const terms = Object.entries({ ...raw.terms, ...(await docTermsOf(before, raw)) }).filter(([id]) => !held.has(id))
             .map(([id, entry]) => ({ was: null, now: stamp(record(version, 'term', id, entry), actor) }));
         const next = stamp(record(version, 'version', version, frozen), actor);
         const changed = [{ was: versionRecord, now: next }, ...copies, ...terms];
@@ -574,7 +600,7 @@ export function modelStore({
             const { raw } = await this.modelJson(version);
             const { findings } = await this.check(version);
             return makeBuild({
-                version: { ...versionOf(held).body, id: version }, records: held, raw, findings, kind, only,
+                version: { ...versionOf(held).body, id: version }, records: held, raw, docTerms: await docTermsOf(held, raw), findings, kind, only,
             });
         },
 

@@ -240,6 +240,18 @@ export async function getTerms(ids) {
 }
 
 /**
+ * The terms in any of some Dictionaries, whatever their status, by id, in one query.
+ *
+ * @param {string[]} keys - Dictionary keys
+ * @returns {Promise<Map<string, object>>}
+ */
+export async function getDictionaryTerms(keys) {
+    if (!keys.length) return new Map();
+    const docs = await vocabCollection(VOCAB_TERMS).find({ dictionary: { $in: keys } }).toArray();
+    return new Map(docs.map((doc) => [doc._id, doc]));
+}
+
+/**
  * Where a term is used: the terms holding a member for it, and the views doing the same.
  *
  * This is the query the change-everywhere / separate-copy prompt is built on, so it is on the

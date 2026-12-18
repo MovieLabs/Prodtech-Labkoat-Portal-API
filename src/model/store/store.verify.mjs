@@ -127,6 +127,7 @@ const fresh = (async () => {
         records: () => collection,
         bases: () => bases,
         vocabTerms: vocabTermsOf(vocab),
+        dictionaryTerms: (async (keys) => new Map([...vocab].filter(([, term]) => (term.dictionary ?? []).some((key) => keys.includes(key))))),
         viewVocabularies: (async (viewId) => {
             if (viewId !== VIEW) throw new Error(`No such view: ${viewId}`);
             return structuredClone(VIEW_HOLDS);
@@ -282,6 +283,28 @@ test('freezing copies every term the Version names into its records, and a froze
     await refused(store.takeTerms('r3.0', [ASSET], 'a'), /frozen/, 'taking a term');
     await store.createVersion({ id: 'r3.0.1', forkedFrom: 'r3.0' }, 'a');
     await refused(store.mergePlan('r3.0.1'), /frozen/, 'a Patch merged into it');
+});
+
+test('a Build\'s docs tables carry its Dictionaries\' terms with their status, read live until freezing copies them', async () => {
+    const { store, vocab } = await withFork('d3.0');
+    const GREENERY = 'mlv:c-0009c0';
+    const greenery = { label: 'Greenery', definition: 'Plant material.', status: 'review' };
+    vocab.set(GREENERY, { ...vocabTermOf(GREENERY, greenery), dictionary: ['omc'] });
+    const docTerms = (async () => JSON.parse((await store.build('d3.0', { kind: 'test', only: ['docsTables'] })).files[0].body).terms);
+    const settings = (async (change) => {
+        const current = await store.getRecord('d3.0', 'version', 'd3.0');
+        await store.saveRecord('d3.0', 'version', 'd3.0', { ...current.body, ...change }, 'a', current.modified);
+    });
+    assert.equal((await docTerms())[GREENERY], undefined, 'a Version naming no Dictionary has none of its terms');
+    await settings({ dictionaries: ['omc'] });
+    const named = await docTerms();
+    assert.deepStrictEqual([named[GREENERY], named[ASSET].status], [greenery, raw.terms[ASSET].status ?? null], 'naming one, its terms come with their status, as the model\'s do');
+    vocab.set(GREENERY, { ...vocab.get(GREENERY), status: 'published' });
+    assert.equal((await docTerms())[GREENERY].status, 'published', 'read from the vocabulary at each Build');
+    await settings({ frozen: true });
+    assert.ok(await store.getRecord('d3.0', 'term', GREENERY), 'freezing copies it');
+    vocab.set(GREENERY, vocabTermOf(GREENERY, { ...greenery, label: 'Renamed' }));
+    assert.deepStrictEqual((await docTerms())[GREENERY], { ...greenery, status: 'published' }, 'so a frozen Version\'s docs keep the wording it was frozen with');
 });
 
 test('a Patch keeps its release\'s copies, lists the terms the vocabulary now words otherwise, and takes the wording chosen', async () => {
