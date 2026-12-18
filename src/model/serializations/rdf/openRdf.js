@@ -57,11 +57,13 @@ export function openRdf(model) {
         const last = propertyName(end.path[end.path.length - 1]);
         return end.path.length > 1 ? `${last}${className(target)}` : last;
     });
+    /** The name an edge's own override gives a direction, from `edgeEnds`; undefined for none. */
+    const endOverride = ((one) => one.edge.rdf?.[one.side]?.name);
     /** An edge direction's name, from `edgeEnds`. */
-    const endName = ((one) => one.edge.rdf?.[one.side]?.name ?? derivedEndName(one));
+    const endName = ((one) => endOverride(one) ?? derivedEndName(one));
 
     return {
         className, derivedClassName, propertyName, derivedPropertyName, propertyLabel, vocabularyName, derivedVocabularyName, valueName,
-        datatypeName, derivedDatatypeName, verbName, derivedVerbName, endName, derivedEndName,
+        datatypeName, derivedDatatypeName, verbName, derivedVerbName, endName, derivedEndName, endOverride,
     };
 }

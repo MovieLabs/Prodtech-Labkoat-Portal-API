@@ -29,8 +29,8 @@ export const blocks = {
             type: 'object',
             additionalProperties: false,
             properties: {
-                forward: { ...direction, title: 'Override the forward direction', description: 'Overrides the forward direction\'s generated name ({verb}{Range}).' },
-                reverse: { ...direction, title: 'Override the reverse direction', description: 'Overrides the reverse direction\'s generated name ({verb}{Range}).' },
+                forward: { ...direction, title: 'Override the forward direction', description: 'Overrides the forward direction\'s generated name.' },
+                reverse: { ...direction, title: 'Override the reverse direction', description: 'Overrides the reverse direction\'s generated name.' },
             },
         },
     },

@@ -59,6 +59,15 @@ test('a class\'s properties and relationships are Tables apart, as a document ci
     assert.match(edges.markdown, /has→\[…\]<br>←for\[…\]/);
 });
 
+test('a verb\'s direction limited to one is written without […]', () => {
+    const limited = openModel(changed((m) => {
+        m.verbs = { ...m.verbs, 'local:has': { pair: 'local:for' }, 'local:for': { pair: 'local:has' } };
+        m.terms['local:has'] = { label: 'Has', definition: '' };
+        m.edges.push({ id: 'edge:14', domain: 'mlv:c-000034', range: 'mlv:c-000035', forward: { verb: 'local:has', cardinality: { minItems: 0, maxItems: 1 } } });
+    }));
+    assert.match(openDocs(limited).tableFor('edges', 'mlv:c-000034').markdown, /has→<br>←for\[…\]/);
+});
+
 test('a row a class specializes is written once per Specialization, named on the first, said to be suggested', () => {
     const { markdown } = openDocs(openModel(specializing())).tableFor('properties', MATERIAL_SET);
     assert.deepStrictEqual(markdown.split('\n').slice(2, 4), [

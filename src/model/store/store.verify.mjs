@@ -17,7 +17,7 @@ import { genJsonSchema } from '../serializations/json/index.js';
 import { isLocal, vocabTermOf } from '../terms.js';
 
 import {
-    canonical, diffRecords, fromRecords, fromSnapshot, record, reidentify, termIdsIn, toRecords, toSnapshot,
+    canonical, diffRecords, fromRecords, fromSnapshot, record, reidentify, toRecords, toSnapshot,
 } from './records.js';
 import { BASE_FOLDER, modelStore } from './store.js';
 import { vocabulariesIn } from './viewVocabularies.js';
@@ -45,7 +45,6 @@ const RECORDS = [
     ['only local terms are records', () => records.filter((one) => one.kind === 'term' && !isLocal(one.key)), []],
     ['a snapshot holds one record per line, in id order', () => files['classes.jsonl'].trim().split('\n').map((line) => JSON.parse(line).key), Object.keys(raw.classes).sort()],
     ['a snapshot reads back as the same records', () => [fromSnapshot(files).length, diffRecords(records, fromSnapshot(files))], [records.length, []]],
-    ['an edge is not taken for a term', () => termIdsIn({ ...raw, edges: [{ ...raw.edges[0], id: 'edge:99' }] }).has('edge:99'), false],
     ['a view\'s vocabulary takes the terms under it, each broader only by a term inside it, each once', () => vocabulariesIn({
         view: { _id: 'v' },
         terms: new Map(),

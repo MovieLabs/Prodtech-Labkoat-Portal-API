@@ -56,8 +56,7 @@ export function toRecords(raw) {
 }
 
 /**
- * Every term id a model refers to, in its keys and its values, a property type's included. An
- * edge's own id is not a term's.
+ * Every term id a model refers to, in its keys and its values, a property type's included.
  *
  * @param {object} raw - A model.json, its `terms` ignored
  * @returns {Set<string>}
@@ -78,7 +77,7 @@ export function termIdsIn(raw) {
             });
         }
     });
-    walk({ ...raw, terms: null, edges: raw.edges.map(({ id: _id, ...edge }) => edge) });
+    walk({ ...raw, terms: null });
     return ids;
 }
 

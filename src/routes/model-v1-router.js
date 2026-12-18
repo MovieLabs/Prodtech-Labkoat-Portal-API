@@ -262,7 +262,7 @@ router.post('/snapshot', authenticated, async (req, res, next) => {
     }
 });
 
-/** What the edge rules give, for a client that does not hold them: `{reach: {[edgeId]: {domain, range}}, reverseByVerb: {[verbId]: end|null}}`. */
+/** What the edge rules give, for a client that does not hold them: `openModel`'s `edgeFacts`. */
 router.get('/versions/:version/edges/facts', authenticated, async (req, res, next) => {
     try {
         res.json(openModel((await store.modelJson(req.params.version)).raw).edgeFacts());

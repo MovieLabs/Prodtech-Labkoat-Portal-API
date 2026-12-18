@@ -237,6 +237,8 @@ export function openModel(raw) {
 
     /** A verb's record, or undefined. */
     const verb = ((verbId) => raw.verbs?.[verbId]);
+    /** The most a verb's direction reaches: its cardinality's max; undefined, with none or a max of null, for any number. */
+    const verbMax = ((end) => end.cardinality?.maxItems ?? undefined);
     /** An edge's reverse direction: its own, else its forward verb's pair, else null. */
     const reverseOf = ((edge) => {
         if (edge.reverse !== undefined) return edge.reverse;
@@ -466,7 +468,7 @@ export function openModel(raw) {
     return {
         raw, term, cls, prop, label, pathLabel, classIdOf, classTypes, datatypeIdOf, datatype, valueTypes, kindOf, isEntity, isIntrinsic, isList,
         ancestors, subclasses, descendants, hierarchyRoot, inHierarchy, isGeneric, ownRows, allRows, heldTwice,
-        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, reverseOf, edgeEnds, everyLink, intrinsicLinks, heldClasses, referencedAs, linkKey, recordedLinks, linkEdges, unrecordedLinks, rowInverses, edgeReach, edgeCover, classEdges, edgeFacts, narrowingOf,
+        subclassOnlyRows, subclassTable, withSubclasses, missedStep, pathChoices, pathReaches, verb, verbMax, reverseOf, edgeEnds, everyLink, intrinsicLinks, heldClasses, referencedAs, linkKey, recordedLinks, linkEdges, unrecordedLinks, rowInverses, edgeReach, edgeCover, classEdges, edgeFacts, narrowingOf,
         reachableProperties, holders, listedValues, valuePath, rowOf, rowsAt, heldAt, lastRows, everyRow, usedProperties, propertyIds,
         rowsOfDatatype, rowsUsing,
     };

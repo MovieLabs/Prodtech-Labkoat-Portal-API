@@ -26,7 +26,7 @@
  * Relationship, Range and Notes, a row for each edge from it, grouped as the model groups them
  * (`classEdges`), the groups an editor lists too:
  *
- * - **A verb edge**, `features→<br>←featuresIn`, `[…]` after a verb that may reach more than one.
+ * - **A verb edge**, `features→[…]<br>←featuresIn[…]`, `[…]` after a verb that may reach more than one.
  * - **Then each intrinsic edge's back edge**, on the class it reaches: `for→`, noted as the inverse of
  *   the attribute. So one edge record is written in both places it is read.
  * - **An end narrowed** to a Controlled Vocabulary value is written `Asset[Script]`, or
@@ -98,7 +98,7 @@ export function openDocs(model) {
     const directionWord = ((end) => (end.verb ? verbWord(end.verb) : camel(model.label(end.path[end.path.length - 1]))));
     /** Whether a direction of an edge may reach more than one. */
     const reachesMany = ((end) => {
-        if (end.verb) return end.cardinality?.maxItems !== 1;
+        if (end.verb) return (model.verbMax(end) ?? Infinity) > 1;
         const last = end.path[end.path.length - 1];
         return Object.keys(raw.classes).flatMap(model.allRows).some((row) => row.property === last && model.isList(row));
     });

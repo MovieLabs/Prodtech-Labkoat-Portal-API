@@ -10,14 +10,14 @@
 const recordOf = ((kind, key) => (kind === 'version' ? { kind } : { kind, key }));
 
 /**
- * Where a finding is: about one record, in the words `kind key` unless others are given.
+ * Where a finding is: about one record, in the words `kind key` (an edge's id alone) unless others are given.
  *
  * @param {string} kind - `version`, `class`, `property`, `vocabulary`, `datatype`, `verb` or `edge`
  * @param {string} [key] - None for the Version
  * @param {string} [words] - What a reader sees, where `kind key` would not say it
  * @returns {{where: string, about: Array<{kind: string, key?: string}>}}
  */
-export const on = ((kind, key, words = kind === 'version' ? 'version' : `${kind} ${key}`) => ({ where: words, about: [recordOf(kind, key)] }));
+export const on = ((kind, key, words = { version: 'version', edge: key }[kind] ?? `${kind} ${key}`) => ({ where: words, about: [recordOf(kind, key)] }));
 
 /**
  * Where a finding about no single record is, in words; the records come with it as it is raised,

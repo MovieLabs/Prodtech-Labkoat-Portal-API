@@ -27,7 +27,8 @@ const madeFor = lastMade((model) => {
  * Every RDF name in the model, by record, for a tree drawn in RDF's names.
  *
  * @param {object} model - From `openModel`
- * @returns {{classes: object, properties: object, vocabularies: object, datatypes: object, values: object}}
+ * @returns {{classes: object, properties: object, vocabularies: object, datatypes: object, values: object, edges: object,
+ *   verbs: object, overridden: Object<string, string[]>}} `edges`, `verbs` and `overridden` as `edgeNames` gives them
  */
 export function rdfNames(model) {
     const { raw } = model;
@@ -39,7 +40,7 @@ export function rdfNames(model) {
         datatypes: Object.fromEntries(Object.keys(raw.datatypes).map((id) => [id, rdf.datatypeName(id)])),
         values: Object.fromEntries([...vocabularies.values()].map((vocabulary) => [vocabulary.id,
             Object.fromEntries(vocabulary.values.map((value) => [value.term, value.local]))])),
-        ...edgeNames(model, rdf.endName, rdf.verbName, rdf.derivedEndName),
+        ...edgeNames(model, rdf.endName, rdf.verbName, ((one) => Boolean(rdf.endOverride(one)))),
     };
 }
 
@@ -47,7 +48,8 @@ export function rdfNames(model) {
  * @param {object} model - From `openModel`
  * @param {'version'|'class'|'property'|'vocabulary'|'datatype'|'edge'|'verb'} kind
  * @param {string} key
- * @returns {{facts: Array<{label: string, value: string}>, derived: object, snippet: {language: string, text: string}|null}}
+ * @returns {{facts: Array<{label: string, value: string}>, derived: object, snippet: {language: string, text: string}|null,
+ *   titles?: {forward?: string, reverse?: string}}} `titles`, for an edge, each override group's title
  */
 export function rdfView(model, kind, key) {
     const { raw } = model;

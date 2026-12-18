@@ -43,7 +43,8 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
 - **Each serialization has its own check.** Findings carry `layer` (`model`, `json`, `rdf`), and a
   serialization's error refuses a Build as a model error does.
 - **A serialization shows the editor a record as it writes it** (`view.js`: its names, what each
-  override replaces, and the generated fragment) and every name it gives a Version (`names`), served at
+  override replaces and each override's title, and the generated fragment) and every name it gives a
+  Version (`names`, with the edge directions an override names, `overridden`), served at
   `/api/model/v1/versions/:version/serializations/:name[/:kind/:key]`. The Portal draws each block's
   fields from its shape in `/format/editing` (`editingFormat` in `format.js`), so it holds no
   serialization's names or rules, nor where in model.json's shape a block sits.
@@ -90,10 +91,12 @@ class, property, vocabulary or edge *is*; nothing in it is JSON or RDF.
   (`lastMade`)**. RDF's generators build their files as parts, each knowing the records it is about
   (`ontologyParts`, `shapeParts`, `aboutKey`); never read a record's Turtle back out of a file's text.
   A check reports name clashes through `serializations/findings.js`.
-- **RDF merges properties that share a name**, so an edge's direction named as a verb becomes that
-  verb's own property: right only for a direction of that verb ("the verb alone", written as the verb's
-  property, not a sub-property of itself), and an error for any other. A verb's direction named as a
-  property is merged with it, which the check warns of; every name override is listed as a warning.
+- **RDF merges properties that share a name.** Properties, verbs and the paths through a Property
+  class share one set of names, and a clash among them is an error. An edge's direction named as a
+  verb becomes that verb's own property: right only for a direction of that verb ("the verb alone",
+  written as the verb's property, not a sub-property of itself), and an error for any other. A
+  direction named as a property other than the one its path is, is merged with it, which the check
+  warns of; every name override is listed as a warning.
 - **An edge is one record of the Version** (OMC-Development ADR-0008), between two Entities, its
   `domain` holding the `forward` direction and its `range` the `reverse`. A direction is a `path` of
   rows to an intrinsic property, whose cardinality is the last row's, or a `verb` with a cardinality
@@ -180,7 +183,8 @@ the Version's records.
 - **A Version may name a `defaultVerb`**, the verb a new edge is named by until it is given another;
   the check gives an error for one that is not among its verbs. `GET /versions/:v/edges/facts` gives a client
   each edge's reach, the reverse each verb gives, the links each edge records and those no edge
-  records, so it need not hold `edgeReach`, `reverseOf`, `recordedLinks` or `unrecordedLinks`.
+  records, and the edges each class lists, grouped (`byClass`), so it need not hold `edgeReach`,
+  `reverseOf`, `recordedLinks`, `unrecordedLinks` or `classEdges`.
 - **`GET /versions` marks one Version `default: true`**: the last, in id order read as numbers
   (`v3.10` after `v3.9`), that is not a fork. A reader that names no Version takes it.
 - **A save is refused only when it is stale (409), its Version is frozen, or it breaks model.json's

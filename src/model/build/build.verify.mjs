@@ -70,6 +70,12 @@ const EDGE_ROWS = [
         edge.reverse = { ...openModel(limited).reverseOf(edge), cardinality: { minItems: 0, maxItems: 1 } };
         return genEdgeRows(openModel(limited)).document.rows.find((one) => one.domain === 'AssetStructure' && one.path === 'edges.for.Asset')?.maxItems;
     }, 1],
+    ['a verb\'s direction with no cardinality reaches any number', () => {
+        const open = slice();
+        const edge = open.edges.find((one) => one.id === 'edge:11');
+        edge.reverse = { verb: edge.reverse.verb };
+        return genEdgeRows(openModel(open)).document.rows.find((one) => one.domain === 'AssetStructure' && one.path === 'edges.for.Asset')?.maxItems;
+    }, undefined],
     ['the inverse map pairs each predicate with its reverse\'s', () => [edgeRows.inverses.for, edgeRows.inverses.AssetStructure], ['AssetStructure', 'for']],
 ];
 for (const [name, got, wanted] of EDGE_ROWS) test(name, () => assert.deepStrictEqual(got(), wanted));

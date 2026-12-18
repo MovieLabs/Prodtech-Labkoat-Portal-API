@@ -91,6 +91,15 @@ const EDGE_GROUPS = [
 ];
 for (const [name, classId, m, wanted] of EDGE_GROUPS) test(name, () => assert.deepStrictEqual(m.classEdges(classId), wanted));
 
+test('a class\'s intrinsic edges are listed in the order of its rows, not of the edges', () => {
+    const two = openModel(changed((m) => {
+        m.terms['local:basedOn'] = { label: 'Based On', definition: 'What it is made from.' };
+        m.classes[ASSET].properties.unshift({ property: 'local:basedOn', types: [`class:${STRUCTURE}`], required: false });
+        m.edges.push({ id: 'edge:12', domain: ASSET, range: STRUCTURE, forward: { path: ['local:basedOn'] }, reverse: null });
+    }));
+    assert.deepStrictEqual(two.classEdges(ASSET).intrinsic.map((one) => one.edge), ['edge:12', 'edge:11']);
+});
+
 test('the groups come in the order every reader lists them: intrinsic, verbs, then reverses', () => {
     assert.deepStrictEqual(Object.keys(model.classEdges(ASSET)), ['intrinsic', 'verbs', 'reverses']);
 });

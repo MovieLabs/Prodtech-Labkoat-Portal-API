@@ -96,12 +96,24 @@ const DIRECTION_NAMES = [
         ['warning', 'name override: RDF reverse direction hasAssetStructure, in place of forAsset'],
         ['warning', 'its reverse direction is named hasAssetStructure, as the property Asset Structure is: RDF merges the two into one property'],
     ]],
+    ['an intrinsic direction named as a property not its own is a warning', () => rdfFindings(renamed({ forward: { name: 'hasAssetFunction' } })), [
+        ['warning', 'name override: RDF forward direction hasAssetFunction, in place of hasAssetStructure'],
+        ['warning', 'its forward direction is named hasAssetFunction, as the property Asset Function is: RDF merges the two into one property'],
+    ]],
     ['a direction named as its own verb is that verb\'s property, not a sub-property of itself', () => {
         const block = genOntology(renamed({ reverse: { name: 'for' } })).split('\n\n').find((one) => /^omc:for$/m.test(one)) ?? '';
         return [Boolean(block), /rdfs:subPropertyOf/.test(block)];
     }, [true, false]],
 ];
 for (const [name, got, wanted] of DIRECTION_NAMES) test(name, () => assert.deepStrictEqual(got(), wanted));
+
+test('a verb named as a property is a clash, its override listed', () => {
+    const m = slice();
+    m.verbs['local:for'] = { ...m.verbs['local:for'], rdf: { name: 'hasAssetStructure' } };
+    const said = SERIALIZATIONS.find((one) => one.name === 'rdf').check(openModel(m))
+        .filter((one) => one.about.some((about) => about.kind === 'verb')).map((one) => one.severity);
+    assert.deepStrictEqual(said.sort(), ['error', 'warning']);
+});
 
 test('an optional list holding at least two when given is, in SHACL, none or at least two', () => {
     const optional = openModel(changed((m) => Object.assign(m.classes['mlv:c-000034'].properties.find((row) => row.property === 'local:assetName'), {

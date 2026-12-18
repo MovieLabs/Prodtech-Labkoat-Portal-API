@@ -50,10 +50,12 @@ const VERSION_ID = new RegExp(formatSchema().$defs.versionId.pattern);
 const RENAMED_KINDS = ['class', 'property', 'vocabulary', 'datatype'];
 /** How many keys a create tries before it gives up on a race. */
 const CREATE_ATTEMPTS = 5;
-/** An edge's key: `edge:` and a number. */
-const EDGE_KEY = /^edge:(\d+)$/;
+/** An edge's key, its number captured. */
+const EDGE_KEY = new RegExp(formatSchema().$defs.edgeId.pattern);
 /** The key of the edge numbered `n`. */
 const edgeKey = ((n) => `edge:${n}`);
+/** The highest number an edge among `records` has, 0 for none. */
+const highestEdge = ((records) => Math.max(0, ...records.filter((one) => one.kind === 'edge').map((one) => Number(EDGE_KEY.exec(one.key)?.[1] ?? 0))));
 /** Compares Version ids as people read them: `v3.10` after `v3.9`. */
 const byVersionId = new Intl.Collator(undefined, { numeric: true }).compare;
 /** Where a fork's base is kept among its snapshot files. */
@@ -132,7 +134,7 @@ export function modelStore({
     const edgesFollowing = (async (before, next, actor) => {
         const [now, was] = (await assembled([...before.filter((one) => one._id !== next._id), next], before)).map(({ raw }) => openModel(raw));
         const has = new Set(now.everyLink().map(now.linkKey));
-        let last = Math.max(0, ...before.filter((one) => one.kind === 'edge').map((one) => Number(EDGE_KEY.exec(one.key)?.[1] ?? 0)));
+        let last = highestEdge(before);
         /** The verb a new edge for a row takes: the one every edge recording the row has as its inverse. */
         const inverseOf = ((link) => {
             const inverses = now.rowInverses(link.owner, link.property);
@@ -163,7 +165,7 @@ export function modelStore({
         });
     });
 
-    const describe = ((kind, key) => (kind === 'version' ? `Version ${key}` : `${kind} ${key}`));
+    const describe = ((kind, key) => ({ version: `Version ${key}`, edge: key }[kind] ?? `${kind} ${key}`));
 
     /** Write records as a change produced them, each only as it was read; one changed since is refused as stale. */
     const writeChanged = (async (changed) => {
@@ -285,9 +287,7 @@ export function modelStore({
         async createEdge(version, body, actor) {
             if (body && typeof body === 'object' && 'id' in body) throw new ValidationError(['An edge\'s id is its key, which the service gives; send the body without one']);
             for (let attempt = 1; ; attempt += 1) {
-                const taken = (await needRecords(version)).filter((one) => one.kind === 'edge')
-                    .map((one) => Number(EDGE_KEY.exec(one.key)?.[1] ?? 0));
-                const key = edgeKey(Math.max(0, ...taken) + 1);
+                const key = edgeKey(highestEdge(await needRecords(version)) + 1);
                 try {
                     return { key, ...(await this.saveRecord(version, 'edge', key, body, actor)) };
                 } catch (err) {
@@ -520,7 +520,7 @@ export function modelStore({
             // A property a row uses is the Version's whether or not it has a record of its own.
             const exists = (kind === 'edge' && raw.edges.some((one) => one.id === key))
                 || (kind === 'property' && model.holders(key).length > 0) || raw[SECTION[kind]]?.[key];
-            if (kind !== 'version' && !exists) throw new ValidationError([`No ${kind} ${key} in Version ${version}`]);
+            if (kind !== 'version' && !exists) throw new ValidationError([`No ${describe(kind, key)} in Version ${version}`]);
             return serialization.view(model, kind, key);
         },
 
@@ -705,7 +705,7 @@ export function modelStore({
         async merge(fork, choices, actor) {
             const { plan, sides } = await mergeSides(fork);
             const unsettled = plan.conflicts.filter((one) => !['fork', 'parent'].includes(choices?.[`${one.kind}|${one.key}`]));
-            if (unsettled.length) throw new ValidationError(unsettled.map((one) => `${one.kind} ${one.key} changed in both: choose the fork's or the parent's`));
+            if (unsettled.length) throw new ValidationError(unsettled.map((one) => `${describe(one.kind, one.key)} changed in both: choose the fork's or the parent's`));
             const parent = plan.into;
             const taking = [...plan.taken, ...plan.conflicts.filter((one) => choices[`${one.kind}|${one.key}`] === 'fork')];
             const changes = taking.map((one) => {
