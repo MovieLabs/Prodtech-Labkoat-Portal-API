@@ -100,6 +100,12 @@ test('the inherited table is one table: the own rows, then a marked row naming e
     assert.deepStrictEqual(lines.slice(named[1][1] + 1), entityRows);
 });
 
+test('an inherited table of a class with no rows of its own says so in its first row', () => {
+    const lines = openDocs(model).tableFor('inherited', 'mlv:c-000481').markdown.split('\n');
+    assert.equal(lines[2], '| *No attributes of its own.* |  |  |');
+    assert.match(lines[3], /^\| <!-- inherited -->\*\*Inherited from Asset Structure/);
+});
+
 test('a class that inherits nothing has an inherited table with no group', () => {
     assert.doesNotMatch(openDocs(model).tableFor('inherited', 'mlv:c-000552').markdown, /inherited/);
 });

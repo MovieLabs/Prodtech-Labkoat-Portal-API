@@ -74,6 +74,7 @@ export const table = ((headers, rows) => [
 ].join('\n'));
 
 const ATTRIBUTE_COLUMNS = ['Attribute', 'Type', 'Notes'];
+const NO_OWN = 'No attributes of its own.';
 
 /** What marks the row naming a group of inherited rows; the Portal's `markdownHtml.js` folds by it. */
 const INHERITED_MARK = '<!-- inherited -->';
@@ -279,12 +280,15 @@ export function openDocs(model) {
      * @returns {{caption: string, markdown: string}}
      */
     const attributesTable = ((classId, { inherited = false } = {}) => {
-        const made = [...tableRows(classId), ...(inherited ? inheritedRows(classId) : [])];
+        const own = tableRows(classId);
+        const held = inherited ? inheritedRows(classId) : [];
+        // A class with only inherited rows says so in the table's first row.
+        const made = [...(own.length || !held.length ? own : [[`*${NO_OWN}*`, ...ATTRIBUTE_COLUMNS.slice(1).map(() => '')]]), ...held];
         const subclasses = model.subclasses(classId);
         return {
             caption: caption(classId),
             markdown: [
-                made.length ? table(ATTRIBUTE_COLUMNS, made) : 'No attributes of its own.',
+                made.length ? table(ATTRIBUTE_COLUMNS, made) : NO_OWN,
                 subclasses.length && `Subclasses: ${subclasses.map(linked).join(', ')}.`,
             ].filter(Boolean).join('\n\n'),
         };
