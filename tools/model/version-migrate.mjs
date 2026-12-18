@@ -29,8 +29,9 @@ const write = args.includes('--write');
 const names = String(named ?? '').split(',').filter(Boolean);
 
 if (!names.length || !names.every((one) => MIGRATIONS[one]) || !target || !['snapshot', 'db'].includes(mode)) {
-    console.error(`usage: node tools/model/version-migrate.mjs <${Object.keys(MIGRATIONS).join('|')}>[,…] snapshot <folder>\n`
-        + '       node tools/model/version-migrate.mjs <migration>[,…] db <version> [--write]');
+    console.error('usage: node tools/model/version-migrate.mjs <migration>[,…] snapshot <folder>\n'
+        + '       node tools/model/version-migrate.mjs <migration>[,…] db <version> [--write]\n'
+        + `migrations: ${Object.keys(MIGRATIONS).join(', ') || 'none defined'}`);
     process.exit(1);
 }
 const options = {

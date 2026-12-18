@@ -1,6 +1,6 @@
 /**
  * Merge several property terms of a Version into one: every row, edge path and other value naming
- * one of them names the term kept, and their own records go. Pure, like the migrations.
+ * one of them names the term kept, and their own records go. Pure: a Version's records in, changed, with what changed.
  *
  * @module model/store/mergeTerms
  */
