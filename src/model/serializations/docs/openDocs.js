@@ -39,6 +39,7 @@
  * @module model/serializations/docs/openDocs
  */
 
+import { definitionText } from '../../../vocabulary/store/normalise.js';
 import { isLocal } from '../../terms.js';
 import { broaderOf } from '../../vocabularyRules.js';
 import { camel } from '../casing.js';
@@ -53,12 +54,8 @@ const DATATYPE = {
 
 /** A cell's text, with the pipes and line breaks a table cannot hold taken out. */
 const cell = ((text) => String(text ?? '').replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').trim());
-/** A sentence, ending in a full stop. */
-const sentence = ((text) => {
-    const trimmed = String(text ?? '').trim();
-    if (!trimmed) return '';
-    return /[.!?)]$/.test(trimmed) ? trimmed : `${trimmed}.`;
-});
+/** A definition as a sentence, ended as the vocabulary stores one; a Version's own terms are not stored through it. */
+const sentence = ((text) => definitionText(String(text ?? '')));
 
 /**
  * @param {string[]} headers

@@ -10,6 +10,8 @@
  * and match nothing when a schema looks one up. A carriage return inside a value breaks a CSV row in
  * a way that only shows up in whatever opens the file.
  *
+ * A definition also gets its final full stop (`definitionText`), the one visible change made here.
+ *
  * **Here rather than in the form**, because it has to hold for every writer: the editor, a build
  * script posting a term, and whatever comes next. A client may tidy as well, for the person typing;
  * it cannot be the only place it happens.
@@ -50,19 +52,26 @@ function manyLines(value) {
 }
 
 /**
- * A definition: several lines allowed, ending in a full stop. The stop is added where a letter or
- * digit comes before any closing brackets, quotes and emphasis marks at the end, so `(frames per
- * second)` takes one and `"Music."` does not, nor a footnote number after a full stop. One ending
- * in a comma, colon or dash looks unfinished, so it is left for a person.
+ * Ends in a letter of a script whose sentences end in "." (Latin, Greek, Cyrillic) or a digit, then
+ * any closing brackets, quotes, emphasis marks and spaces before them. Chinese, Thai and Devanagari
+ * have their own endings, so a definition in one is left as written.
+ */
+const TAKES_A_STOP = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}]\p{M}*[\s\p{Pe}\p{Pi}\p{Pf}"'*_`]*$/u;
+/** Already ended by a footnote, numbered or markdown `[^1]`, after a word's full stop, question or exclamation mark. */
+const FOOTNOTED = /\p{L}\p{M}*[.?!][\p{Pe}\p{Pf}"']*(?:\p{N}+|\[\^[^\]]+\])$/u;
+
+/**
+ * A definition: several lines allowed, ending in a full stop. `(frames per second)` and `„Musik“`
+ * take one; `"Music."`, `synonyms.[^1]` and `一个镜头` do not. One ending in a comma, colon or
+ * dash looks unfinished, so it is left for a person.
  *
  * @param {*} value
  * @returns {*} Unchanged if it is not a string
  */
-function definitionText(value) {
+export function definitionText(value) {
     const text = manyLines(value);
     if (typeof text !== 'string' || !text) return text;
-    const ended = /[.?!]\p{N}+$/u.test(text);
-    return !ended && /[\p{L}\p{N}][)\]"'”’*_]*$/u.test(text) ? `${text}.` : text;
+    return TAKES_A_STOP.test(text) && !FOOTNOTED.test(text) ? `${text}.` : text;
 }
 
 /**
