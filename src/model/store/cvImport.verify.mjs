@@ -22,7 +22,7 @@ const OWN = [
             { property: 'mlv:c-0000dd', types: ['string'], vocabulary: 'mlv:c-0000dd', required: false },
         ],
     }),
-    record(v, 'edge', 'local:e1', {
+    record(v, 'edge', 'edge:1', {
         domain: 'mlv:c-000001', range: 'mlv:c-000001', forward: { verb: 'local:has' }, narrow: { range: 'local:mixFinal' },
     }),
     record(v, 'term', 'local:mix', { label: 'Mix', definition: '' }),
@@ -48,7 +48,7 @@ const CASES = [
         () => [rowAt(imported, 'local:mix').vocabulary, rowAt(imported, 'mlv:c-0000dd').vocabulary, bodyOf(imported, 'term', 'local:mix')],
         ['mlv:c-0000bb', 'mlv:c-0000bb', { label: 'Mix', definition: '' }]],
     ['a local value is the vocabulary\'s term wherever it is named, and its own term goes',
-        () => [bodyOf(imported, 'edge', 'local:e1').narrow.range, bodyOf(imported, 'term', 'local:mixFinal'), bodyOf(imported, 'term', 'local:dupFinal')],
+        () => [bodyOf(imported, 'edge', 'edge:1').narrow.range, bodyOf(imported, 'term', 'local:mixFinal'), bodyOf(imported, 'term', 'local:dupFinal')],
         ['mlv:c-0000cc', undefined, undefined]],
     ['the Version imports from the view', () => bodyOf(imported, 'version', v).vocabularyView, 'view:cv'],
     ['a head made from the model\'s own term takes its place, the property sharing it moving too',

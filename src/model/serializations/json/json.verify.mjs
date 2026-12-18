@@ -228,7 +228,7 @@ const COLLECTING_CHECKS = [
         m.terms['local:empty'] = { label: 'Empty', definition: '' };
         m.classes['local:empty'] = { abstract: true, is_a: m.version.entity, properties: [] };
         m.classes['local:kit'].properties[0].types = ['class:local:empty'];
-        m.edges.find((edge) => edge.id === 'local:e2').range = 'local:empty';
+        m.edges.find((edge) => edge.id === 'edge:2').range = 'local:empty';
     }), ['Includes holds Empty, which has no concrete class beneath it for JSON to write', 'its range Empty has no concrete class beneath it for JSON to write']],
     ['a list over an abstract Entity with an upper bound is an error: a map cannot hold one', () => collectingErrors((m) => {
         m.classes[COLLECTION].properties[0].cardinality = { minItems: 0, maxItems: 3 };

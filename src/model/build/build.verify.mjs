@@ -66,7 +66,7 @@ const EDGE_ROWS = [
     }, ['omc:forAsset', 'AssetStructure', undefined]],
     ['a verb\'s direction given a cardinality reaches at most its max', () => {
         const limited = slice();
-        const edge = limited.edges.find((one) => one.id === 'mlv:e-000001');
+        const edge = limited.edges.find((one) => one.id === 'edge:11');
         edge.reverse = { ...openModel(limited).reverseOf(edge), cardinality: { minItems: 0, maxItems: 1 } };
         return genEdgeRows(openModel(limited)).document.rows.find((one) => one.domain === 'AssetStructure' && one.path === 'edges.for.Asset')?.maxItems;
     }, 1],
@@ -87,10 +87,10 @@ const CONCRETE_CLASS_ROWS = [
         [[], [['Asset'], ['Asset']]]],
     ['a path from an abstract Entity that a class beneath it does not have is a problem there, not a row', () => {
         const m = narrating();
-        m.edges.push({ id: 'local:e5', domain: 'local:narrative', range: 'local:narrative', forward: { path: ['local:lead'] }, reverse: null });
+        m.edges.push({ id: 'edge:5', domain: 'local:narrative', range: 'local:narrative', forward: { path: ['local:lead'] }, reverse: null });
         const rows = genEdgeRows(openModel(m));
         return [rows.problems, rows.document.rows.filter((one) => one.path === 'Lead').map((one) => one.domain)];
-    }, [['local:e5: Prop is beneath Narrative but has no Lead, so cannot store it'], ['Scene']]],
+    }, [['edge:5: Prop is beneath Narrative but has no Lead, so cannot store it'], ['Scene']]],
     ['a verb from any Entity to any Entity is one spread group each way', () => ['informs', 'informedBy'].map((verb) => [
         narrated.document.spread[verb]?.inverse, narrated.document.spread[verb]?.connects.length, narrated.document.spread[verb]?.connects[0].range.length]),
     [['informedBy', 1, 6], ['informs', 1, 6]]],

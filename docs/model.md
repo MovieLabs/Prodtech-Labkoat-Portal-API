@@ -167,9 +167,9 @@ the Version's records.
   a save giving it values is refused. Freezing a Version copies the values into its records and drops
   the view. A clash with a vocabulary of its own, a settings-only record the view no longer holds, and a
   view that cannot be read come back from `store.check` as model errors.
-- **An edge is keyed by its id**: an `mlv:e-…` id it already has, or a
-  `local:e…` id the service gives it when it is created (`POST /versions/:v/edges`, one past the
-  highest `local:e` number). A client never picks one.
+- **An edge is keyed by its id**, `edge:` and a number, which the service gives it when it is
+  created (`POST /versions/:v/edges`, one past the highest number). A client never picks one. An
+  edge is the Version's own, never a vocabulary term.
 - **A Version may list `dictionaries`**, the keys of the vocabulary's Dictionaries a client looks for
   its terms in, beside the terms in no Dictionary: each once, and at least one, since a Version
   looking everywhere leaves the field out. The service stores the list and reads nothing from it.

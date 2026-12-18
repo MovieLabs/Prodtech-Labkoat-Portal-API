@@ -18,6 +18,7 @@ const rdfName = openRdf(openModel(slice())).propertyName('mlv:c-0003AC');
 const REFUSALS = [
     ['a model record carrying a serialization\'s name', (m) => { m.properties['mlv:c-0003AC'] = { alias: 'scope' }; }, /shape/],
     ['a term with no name', (m) => { m.terms['mlv:c-0003e4'].label = ''; }, /shape/],
+    ['an edge id that is not edge: and a number', (m) => { m.edges[0].id = 'mlv:e-000001'; }, /shape/],
     ['a class that is its own parent', (m) => { m.classes['mlv:c-000043'].is_a = 'mlv:c-000043'; }, /own ancestor/, 'model'],
     ['Subclasses JSON has no Type to choose among', (m) => { delete m.classes['mlv:c-000035'].json; }, /nothing in JSON says which/, 'json'],
     ['a name override on an Entity, whose name is its entityType', (m) => { m.classes['mlv:c-000034'].json = { ...m.classes['mlv:c-000034'].json, name: 'Thing' }; }, /on an Entity/, 'json'],
@@ -46,7 +47,7 @@ const REFUSALS = [
     ['a row naming a property that does not exist', (m) => { m.classes['mlv:c-000034'].properties.push({ property: 'mlv:c-0000ZZ', required: false }); }, /shape|not a property/],
     ['an edge path that does not lead to its range', (m) => { m.edges[0].forward.path = ['mlv:c-000553']; }, /the path .* leads from Asset to .*, not to Asset Structure/],
     ['an edge to a class that is not an Entity', (m) => { m.edges[0].range = 'mlv:c-00004D'; }, /is not an Entity/],
-    ['two edges holding one verb to one Entity', (m) => { m.edges.push({ ...structuredClone(m.edges[0]), id: 'mlv:e-000002' }); }, /for to Asset is held by two edges/],
+    ['two edges holding one verb to one Entity', (m) => { m.edges.push({ ...structuredClone(m.edges[0]), id: 'edge:12' }); }, /for to Asset is held by two edges/],
     ['an edge naming a verb the Version does not have', (m) => {
         m.edges[0].reverse.verb = 'local:has';
         m.terms['local:has'] = { label: 'Has', definition: '' };

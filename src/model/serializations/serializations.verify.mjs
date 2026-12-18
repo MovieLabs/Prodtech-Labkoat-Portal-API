@@ -44,20 +44,20 @@ const EDGE_NAMES = [
 for (const [name, edge, verb] of EDGE_NAMES) {
     test(`${name} names each direction of an edge as it writes it, and the verb`, () => {
         const named = serialization(name).names(model);
-        assert.deepStrictEqual([named.edges['mlv:e-000001'], named.verbs['local:for']], [edge, verb]);
+        assert.deepStrictEqual([named.edges['edge:11'], named.verbs['local:for']], [edge, verb]);
     });
 }
 
 const VIEWS = [
     ['JSON shows an edge as where each direction is kept, and the rows OMC-JSON stores it in', () => {
-        const shown = viewOf('json', 'edge', 'mlv:e-000001');
+        const shown = viewOf('json', 'edge', 'edge:11');
         return [factsOf(shown), JSON.parse(shown.snippet.text).map(({ on, path, inverse }) => [on, path, inverse])];
     }, [['AssetStructure', 'edges.for'], [['Asset', 'AssetStructure', 'edges.for.Asset'], ['AssetStructure', 'edges.for.Asset', 'AssetStructure']]]],
     ['RDF shows an edge as its directions\' names, and their declarations picked by the record they are about', () => {
-        const shown = viewOf('rdf', 'edge', 'mlv:e-000001');
+        const shown = viewOf('rdf', 'edge', 'edge:11');
         return [factsOf(shown), ['omc:forAsset', 'omc:hasAssetStructure'].map((one) => new RegExp(`^${one}$`, 'm').test(shown.snippet.text))];
     }, [['omc:hasAssetStructure', 'omc:forAsset'], [true, true]]],
-    ['the documents show an edge as its attribute row with the back edge, and its relationships rows', () => factsOf(viewOf('docs', 'edge', 'mlv:e-000001')),
+    ['the documents show an edge as its attribute row with the back edge, and its relationships rows', () => factsOf(viewOf('docs', 'edge', 'edge:11')),
         ['[Asset Structure](mlv:c-000035) →<br>←for', '1']],
     ['JSON shows a verb as its key', () => factsOf(viewOf('json', 'verb', 'local:for')), ['for']],
     ['RDF shows a verb as its super-property, declared', () => {
@@ -69,7 +69,7 @@ const VIEWS = [
 for (const [name, got, wanted] of VIEWS) test(name, () => assert.deepStrictEqual(got(), wanted));
 
 test('RDF lists the directions an override names, and titles each override by the direction it renames', () => {
-    const edge = raw.edges.find((one) => one.id === 'mlv:e-000001');
+    const edge = raw.edges.find((one) => one.id === 'edge:11');
     const overridden = openModel({ ...raw, edges: raw.edges.map((one) => (one === edge ? { ...one, rdf: { reverse: { name: 'servesAsset' } } } : one)) });
     const rdf = serialization('rdf');
     assert.deepStrictEqual(

@@ -84,8 +84,8 @@ export const collecting = (() => changed((m) => {
     m.classes[COLLECTION] = { abstract: false, is_a: ROOT, properties: [includes(ROOT)] };
     m.classes[KIT] = { abstract: false, is_a: ROOT, properties: [includes('mlv:c-000034')] };
     m.edges.push(
-        { id: 'local:e1', domain: COLLECTION, range: ROOT, forward: { path: ['local:includes'] }, reverse: null },
-        { id: 'local:e2', domain: KIT, range: 'mlv:c-000034', forward: { path: ['local:includes'] }, reverse: null },
+        { id: 'edge:1', domain: COLLECTION, range: ROOT, forward: { path: ['local:includes'] }, reverse: null },
+        { id: 'edge:2', domain: KIT, range: 'mlv:c-000034', forward: { path: ['local:includes'] }, reverse: null },
     );
 }));
 
@@ -122,8 +122,8 @@ export const narrating = (() => {
     m.verbs['local:informs'] = { pair: 'local:informedBy' };
     m.verbs['local:informedBy'] = { pair: 'local:informs' };
     m.edges.push(
-        { id: 'local:e3', domain: NARRATIVE, range: 'mlv:c-000034', forward: { path: ['local:source'] }, reverse: null },
-        { id: 'local:e4', domain: ROOT, range: ROOT, forward: { verb: 'local:informs' }, reverse: { verb: 'local:informedBy' } },
+        { id: 'edge:3', domain: NARRATIVE, range: 'mlv:c-000034', forward: { path: ['local:source'] }, reverse: null },
+        { id: 'edge:4', domain: ROOT, range: ROOT, forward: { verb: 'local:informs' }, reverse: { verb: 'local:informedBy' } },
     );
     return m;
 });
@@ -172,6 +172,6 @@ export const specializing = ((specializations) => {
 /** The slice with an edge from Asset Structure to every Entity but Asset Structure: its range the root Entity, less that exception. */
 export const excepting = (() => changed((m) => {
     m.edges.push({
-        id: 'mlv:e-000003', domain: 'mlv:c-000035', range: 'mlv:c-000552', forward: { verb: 'local:for' }, reverse: null, except: { range: ['mlv:c-000035'] },
+        id: 'edge:13', domain: 'mlv:c-000035', range: 'mlv:c-000552', forward: { verb: 'local:for' }, reverse: null, except: { range: ['mlv:c-000035'] },
     });
 }));

@@ -50,8 +50,10 @@ const VERSION_ID = new RegExp(formatSchema().$defs.versionId.pattern);
 const RENAMED_KINDS = ['class', 'property', 'vocabulary', 'datatype'];
 /** How many keys a create tries before it gives up on a race. */
 const CREATE_ATTEMPTS = 5;
-/** A new edge's key: `local:e` and a number. */
-const EDGE_KEY = /^local:e(\d+)$/;
+/** An edge's key: `edge:` and a number. */
+const EDGE_KEY = /^edge:(\d+)$/;
+/** The key of the edge numbered `n`. */
+const edgeKey = ((n) => `edge:${n}`);
 /** Compares Version ids as people read them: `v3.10` after `v3.9`. */
 const byVersionId = new Intl.Collator(undefined, { numeric: true }).compare;
 /** Where a fork's base is kept among its snapshot files. */
@@ -140,7 +142,7 @@ export function modelStore({
         const added = [...making.values()].map((link) => {
             last += 1;
             const inverse = inverseOf(link);
-            return stamp(record(next.version, 'edge', `local:e${last}`, {
+            return stamp(record(next.version, 'edge', edgeKey(last), {
                 domain: link.holder, range: link.target, forward: { path: link.path }, ...(inverse ? { reverse: { verb: inverse } } : {}),
             }), actor);
         });
@@ -272,7 +274,7 @@ export function modelStore({
         },
 
         /**
-         * Create an edge under one past the highest `local:e` key. A create that loses a race for
+         * Create an edge under one past the highest edge number. A create that loses a race for
          * that key tries the next, a few times; a body naming its own id is refused, the key being its id.
          *
          * @param {string} version
@@ -285,7 +287,7 @@ export function modelStore({
             for (let attempt = 1; ; attempt += 1) {
                 const taken = (await needRecords(version)).filter((one) => one.kind === 'edge')
                     .map((one) => Number(EDGE_KEY.exec(one.key)?.[1] ?? 0));
-                const key = `local:e${Math.max(0, ...taken) + 1}`;
+                const key = edgeKey(Math.max(0, ...taken) + 1);
                 try {
                     return { key, ...(await this.saveRecord(version, 'edge', key, body, actor)) };
                 } catch (err) {

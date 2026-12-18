@@ -79,14 +79,14 @@ test('the edge facts a client is given are each edge\'s reach at both ends, and 
 const named = changed((m) => {
     m.verbs['local:shows'] = {};
     m.edges.push({
-        id: 'mlv:e-000002', domain: ASSET, range: STRUCTURE, forward: { verb: 'local:shows' }, reverse: null,
+        id: 'edge:12', domain: ASSET, range: STRUCTURE, forward: { verb: 'local:shows' }, reverse: null,
     });
 });
 const EDGE_GROUPS = [
-    ['an intrinsic edge is listed by the class whose row holds it', ASSET, model, { intrinsic: [{ edge: 'mlv:e-000001', side: 'forward' }], verbs: [], reverses: [] }],
-    ['its verb back is listed by the class it reaches, as a reverse', STRUCTURE, model, { intrinsic: [], verbs: [], reverses: [{ edge: 'mlv:e-000001', side: 'reverse' }] }],
+    ['an intrinsic edge is listed by the class whose row holds it', ASSET, model, { intrinsic: [{ edge: 'edge:11', side: 'forward' }], verbs: [], reverses: [] }],
+    ['its verb back is listed by the class it reaches, as a reverse', STRUCTURE, model, { intrinsic: [], verbs: [], reverses: [{ edge: 'edge:11', side: 'reverse' }] }],
     ['an edge a verb names is listed by its domain after its intrinsic edges', ASSET, openModel(named), {
-        intrinsic: [{ edge: 'mlv:e-000001', side: 'forward' }], verbs: [{ edge: 'mlv:e-000002', side: 'forward' }], reverses: [],
+        intrinsic: [{ edge: 'edge:11', side: 'forward' }], verbs: [{ edge: 'edge:12', side: 'forward' }], reverses: [],
     }],
 ];
 for (const [name, classId, m, wanted] of EDGE_GROUPS) test(name, () => assert.deepStrictEqual(m.classEdges(classId), wanted));
@@ -146,7 +146,7 @@ test('a verb paired with itself is symmetric, and pairs back', () => assert.deep
 
 test('a symmetric edge holding one verb at both ends is one edge, not two', () => {
     assert.deepStrictEqual(said(changed((m) => {
-        m.edges.push({ id: 'mlv:e-000002', domain: ASSET, range: ASSET, forward: { verb: 'local:related' } });
+        m.edges.push({ id: 'edge:12', domain: ASSET, range: ASSET, forward: { verb: 'local:related' } });
         m.verbs['local:related'] = { pair: 'local:related' };
         m.terms['local:related'] = { label: 'Related', definition: '' };
     }), 'error'), []);
@@ -297,7 +297,7 @@ test('an edge naming no reverse takes its forward verb\'s pair', () => {
         ...raw,
         verbs: { 'local:for': { pair: 'local:has' }, 'local:has': { pair: 'local:for' } },
         terms: { ...raw.terms, 'local:has': { label: 'Has', definition: '' } },
-        edges: [{ id: 'mlv:e-000009', domain: STRUCTURE, range: ASSET, forward: { verb: 'local:for' } }],
+        edges: [{ id: 'edge:19', domain: STRUCTURE, range: ASSET, forward: { verb: 'local:for' } }],
     }).edgeEnds();
     assert.deepStrictEqual([ends.length, ends[1].end.verb], [2, 'local:has']);
 });

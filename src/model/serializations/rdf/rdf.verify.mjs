@@ -52,7 +52,7 @@ test('an edge verb is a property beneath the generic verb, inverse of the intrin
 
 // Asset holds Details, a Property class of the same term, whose Revision Of holds an Asset, and an edge runs along it.
 const detailed = (() => detailing((m) => m.edges.push({
-    id: 'local:e9', domain: 'mlv:c-000034', range: 'mlv:c-000034', forward: { path: [DETAILS, REVISION_OF] }, reverse: { verb: 'local:for' },
+    id: 'edge:9', domain: 'mlv:c-000034', range: 'mlv:c-000034', forward: { path: [DETAILS, REVISION_OF] }, reverse: { verb: 'local:for' },
 })));
 
 test('an edge end through a Property class is a property between the Entities, defined by the path and inverse of the other end', () => {
@@ -68,7 +68,7 @@ test('an edge end through a Property class is a property between the Entities, d
 
 test('a path\'s property named as another property is is a clash the RDF check reports', () => {
     const m = openModel(detailing((one) => {
-        one.edges.push({ id: 'local:e9', domain: 'mlv:c-000034', range: 'mlv:c-000034', forward: { path: [DETAILS, REVISION_OF] }, reverse: null, rdf: { forward: { name: 'hasDetails' } } });
+        one.edges.push({ id: 'edge:9', domain: 'mlv:c-000034', range: 'mlv:c-000034', forward: { path: [DETAILS, REVISION_OF] }, reverse: null, rdf: { forward: { name: 'hasDetails' } } });
     }));
     const said = SERIALIZATIONS.find((one) => one.name === 'rdf').check(m).filter((one) => /hasDetails/.test(one.message)).map((one) => one.severity);
     assert.deepStrictEqual(said, ['error']);

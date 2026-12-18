@@ -192,7 +192,7 @@ Subclasses: [*CG Model*](mlv:c-00043f).
 | --- | --- | --- | --- |
 | [*Asset Structure*](mlv:c-000035) | for→[…] | [*Asset*](mlv:c-000034) | The inverse of Asset's Asset Structure attribute. |
 
-## edge mlv:e-000001
+## edge edge:11
 
 | **Domain** | **Relationship** | **Range** | **Notes** |
 | --- | --- | --- | --- |

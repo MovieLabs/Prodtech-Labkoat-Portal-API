@@ -28,7 +28,7 @@ const related = openModel(changed((m) => {
     m.verbs = { ...m.verbs, 'local:has': { pair: 'local:for' }, 'local:for': { pair: 'local:has' } };
     m.terms['local:has'] = { label: 'Has', definition: '' };
     m.edges.push({
-        id: 'mlv:e-000004', domain: 'mlv:c-000034', range: 'mlv:c-000035', forward: { verb: 'local:has' }, narrow: { range: 'local:mesh' }, docs: { note: 'A note.' },
+        id: 'edge:14', domain: 'mlv:c-000034', range: 'mlv:c-000035', forward: { verb: 'local:has' }, narrow: { range: 'local:mesh' }, docs: { note: 'A note.' },
     });
 }));
 

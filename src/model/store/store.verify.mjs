@@ -45,7 +45,7 @@ const RECORDS = [
     ['only local terms are records', () => records.filter((one) => one.kind === 'term' && !isLocal(one.key)), []],
     ['a snapshot holds one record per line, in id order', () => files['classes.jsonl'].trim().split('\n').map((line) => JSON.parse(line).key), Object.keys(raw.classes).sort()],
     ['a snapshot reads back as the same records', () => [fromSnapshot(files).length, diffRecords(records, fromSnapshot(files))], [records.length, []]],
-    ['a local edge is not taken for a term', () => termIdsIn({ ...raw, edges: [{ ...raw.edges[0], id: 'local:eNew' }] }).has('local:eNew'), false],
+    ['an edge is not taken for a term', () => termIdsIn({ ...raw, edges: [{ ...raw.edges[0], id: 'edge:99' }] }).has('edge:99'), false],
     ['a view\'s vocabulary takes the terms under it, each broader only by a term inside it, each once', () => vocabulariesIn({
         view: { _id: 'v' },
         terms: new Map(),
@@ -213,12 +213,12 @@ test('an empty Version is made only with its settings, and can then be saved to'
     assert.deepStrictEqual([empty.copied, (await store.saveRecord('empty', 'datatype', DATATYPE, datatype.body, 'a')).record.body], [0, datatype.body]);
 });
 
-test('a new edge is keyed by the service, each the next local:e number, and one naming its own id is refused', async () => {
+test('a new edge is keyed by the service, each one past the highest edge number, and one naming its own id is refused', async () => {
     const { store } = await fresh();
     const edge = { domain: ASSET, range: STRUCTURE, forward: { verb: 'local:for' } };
     const made = await store.createEdge(version, edge, 'a');
-    assert.deepStrictEqual([made.key, Boolean(made.record), (await store.createEdge(version, edge, 'a')).key], ['local:e1', true, 'local:e2']);
-    await refused(store.createEdge(version, { ...edge, id: 'local:mine' }, 'a'), /its key/, 'an edge naming its own id');
+    assert.deepStrictEqual([made.key, Boolean(made.record), (await store.createEdge(version, edge, 'a')).key], ['edge:12', true, 'edge:13']);
+    await refused(store.createEdge(version, { ...edge, id: 'edge:50' }, 'a'), /its key/, 'an edge naming its own id');
 });
 
 test('an Entity\'s row to an Entity and the edges recording it are kept in step', async () => {
@@ -364,13 +364,13 @@ test('a term shared by a property and a class is replaced on the one record give
     const held = [
         record('t', 'class', 'local:asset', { properties: [{ property: 'local:rev', types: ['class:local:rev'], required: false }] }),
         record('t', 'class', 'local:rev', { properties: [{ property: 'local:revOf', types: ['class:local:asset'], required: false }] }),
-        record('t', 'edge', 'local:e1', { domain: 'local:asset', range: 'local:asset', forward: { path: ['local:rev', 'local:revOf'] }, reverse: null }),
+        record('t', 'edge', 'edge:1', { domain: 'local:asset', range: 'local:asset', forward: { path: ['local:rev', 'local:revOf'] }, reverse: null }),
         record('t', 'term', 'local:rev', { label: 'Revision Details', definition: '' }),
     ];
     const seen = ((done) => {
         const body = ((kind, key) => done.records.find((one) => one.kind === kind && one.key === key)?.body);
         return [body('class', 'local:asset').properties[0], Object.keys(Object.fromEntries(done.records.filter((one) => one.kind === 'class').map((one) => [one.key, 1]))),
-            body('edge', 'local:e1').forward.path, done.removed.map((one) => one.key)];
+            body('edge', 'edge:1').forward.path, done.removed.map((one) => one.key)];
     });
     assert.deepStrictEqual(seen(reidentify(held, 'local:rev', 'mlv:c-0009fd', 'property')), [
         { property: 'mlv:c-0009fd', types: ['class:local:rev'], required: false }, ['local:asset', 'local:rev'], ['mlv:c-0009fd', 'local:revOf'], [],
@@ -386,7 +386,7 @@ test('a renamed property is renamed where a serialization names it, and a rename
     const held = [
         record('t', 'version', 't', { json: { schemaVersion: 'https://example.com/s', referenceProperty: 'local:ident' } }),
         record('t', 'class', 'local:sync', { properties: [] }),
-        record('t', 'edge', 'local:e1', { domain: 'local:asset', range: 'local:asset', forward: { verb: 'local:has' }, narrow: { range: 'local:sync' } }),
+        record('t', 'edge', 'edge:1', { domain: 'local:asset', range: 'local:asset', forward: { verb: 'local:has' }, narrow: { range: 'local:sync' } }),
     ];
     const body = ((done, kind) => done.records.find((one) => one.kind === kind).body);
     assert.deepStrictEqual(body(reidentify(held, 'local:ident', 'mlv:c-0009fd', 'property'), 'version').json.referenceProperty, 'mlv:c-0009fd');
